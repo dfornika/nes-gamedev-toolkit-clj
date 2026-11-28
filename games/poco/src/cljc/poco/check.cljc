@@ -88,25 +88,43 @@
 
 (defn- door-problems []
   (concat
-   (for [[name {:keys [door]}] world/rooms
-         :when (and (not door) (seq (door-blocks name)))]
-     (str name " has door blocks at " (pr-str (vec (door-blocks name))) " (column, row) but no :door to say where they lead"))
-   (for [[name {:keys [door]}] world/rooms
-         :when (and door (empty? (door-blocks name)))]
-     (str name " has a :door but no door block (d) to walk into"))
-   (for [[name {:keys [door]}] world/rooms
-         :when door
-         problem (let [{:keys [to x y]} door]
-                   (cond
-                     (not (by-name to)) [(str name "'s door goes to " to ", which isn't a room")]
-                     :else
-                     (concat
-                      (when (feet-blocked? to x y)
-                        [(str name "'s door puts the player at x " x ", y " y " in " to ", which is in a wall (block column "
-                              (quot (+ x 7) 16) ", row " (quot (+ y 28) 16) ")")])
-                      (when-not (= name (get-in by-name [to :door :to]))
-                        [(str name "'s door goes to " to ", but " to "'s door doesn't come back"
-                              (when-let [other (get-in by-name [to :door :to])] (str " (it goes to " other ")")))]))))]
+   (for [[name room] world/rooms
+         :let [ds (world/doors room) blocks (door-blocks name)]
+         problem
+         (concat
+          (when (and (empty? ds) (seq blocks))
+            [(str name " has door blocks at " (pr-str (vec blocks)) " (column, row) but no :door to say where they lead")])
+          (when (and (seq ds) (empty? blocks))
+            [(str name " has a :door but no door block (d) to walk into")])
+          (when (some #(and (:at %) (not (some #{(:at %)} blocks))) ds)
+            (for [{:keys [at]} ds :when (and at (not (some #{at} blocks)))]
+              (str name " has a door at column " (first at) ", row " (second at) ", but the map draws no door block (d) there")))
+          (when (and (seq ds) (some (complement :at) ds))
+            (let [named (set (keep :at ds))
+                  left (remove named blocks)]
+              (when (empty? left)
+                [(str name " has a :door with no :at, but every door block is named by another")])))
+          (when (and (> (count ds) 1) (some (complement :at) ds) (> (count (remove :at ds)) 1))
+            [(str name " has more than one door with no :at: say which block each is in")])
+          (when (seq ds)
+            (let [named (set (keep :at ds))
+                  loose (remove named blocks)]
+              (when (and (every? :at ds) (seq loose))
+                [(str name " has door blocks at " (pr-str (vec loose)) " (column, row) that no :door is at")]))))]
+     problem)
+   (for [[name room] world/rooms
+         {:keys [to x y] :as door} (world/doors room)
+         problem (cond
+                   (not (by-name to)) [(str name "'s door goes to " to ", which isn't a room")]
+                   :else
+                   (concat
+                    (when (feet-blocked? to x y)
+                      [(str name "'s door puts the player at x " x ", y " y " in " to ", which is in a wall (block column "
+                            (quot (+ x 7) 16) ", row " (quot (+ y 28) 16) ")")])
+                    (when-not (some #(= name (:to %)) (world/doors (by-name to)))
+                      [(str name "'s door goes to " to ", but " to "'s doors don't come back"
+                            (when-let [others (seq (map :to (world/doors (by-name to))))]
+                              (str " (they go to " (apply str (interpose ", " others)) ")")))])))]
      problem)))
 
 (defn- pickup-problems []

@@ -199,6 +199,19 @@
       (is (= (:facing back) (facing m)))
       (is (= [(:x back) (:y back)] (where m)) "in front of the door"))))
 
+(deftest every-door-leads-where-it-says
+  (doseq [[name room] world/rooms
+          {:keys [at to x y] door-facing :facing} (world/doors room)
+          :let [[c r] (or at (door-block name))
+                m (game)]]
+    (go-to! m name (* 16 c) (- (* 16 (inc r)) 20))
+    (harness/poke-at! m :facing (.indexOf art/directions :up))
+    (walk-out! m :up 80)
+    (harness/frames! m 3)
+    (is (= to (room m)) (str "the door at " [c r] " of " name " goes to " to))
+    (is (= [x y] (where m)) (str "the door at " [c r] " of " name " puts you where it says"))
+    (is (= door-facing (facing m)))))
+
 (defn- inside-the-house! [m]
   (let [{:keys [x y]} (:door (the home))]
     (go-to! m house x y)))

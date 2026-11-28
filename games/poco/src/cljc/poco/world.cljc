@@ -12,7 +12,10 @@
     R  road: the path in gray (only in a room with `:palettes :streets`)
 
   A door takes you inside (or back out): `:door` says where to, and where
-  you appear there. Walk into any `d` block.
+  you appear there. Walk into any `d` block. A room with more than one door
+  has `:doors` instead, a list of them, each with the block it's in
+  (`:at [column row]`) as well as where it goes: two houses, two rooms. A
+  door with no `:at` is every `d` block that isn't named by another.
 
   `:npcs` are people standing in a room, who talk when faced and A is
   pressed; `:enemies` stand there too (and will do more). Neither can be
@@ -208,6 +211,12 @@
             "TTTTTTTT=TTTTTTT"]}]])
 
 (def room-names (mapv first rooms))
+
+(defn doors
+  "A room's doors, as a list: its `:doors`, or its one `:door`. Those that
+  name their block (`:at`) come first, so one without is only what's left."
+  [room]
+  (sort-by (comp nil? :at) (or (:doors room) (some-> (:door room) vector))))
 
 (defn room-number
   "The number the game keeps for the room called `name`."

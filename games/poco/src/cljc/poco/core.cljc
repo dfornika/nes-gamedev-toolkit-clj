@@ -479,20 +479,26 @@
   (sub/sub
    :enter-door
    "If the player's feet are in a door, go through it: into the room it
-  leads to (see :door in poco.world), at the place it says."
+  leads to (see :door and :doors in poco.world), at the place it says."
    [(rt/probe (gen/whole :player/x) (quot (+ (:left feet) (:right feet)) 2)
               (gen/whole :player/y) (:top feet))
     (rt/on-kinds
      [:door]
      (by-room
       (fn [name]
-        (if-let [{:keys [to x y facing]} (get-in (into {} world/rooms) [name :door])]
-          [(gen/move :room [:imm (world/room-number to)])
+        ;; after the probe, :rt/px is the x of the block the feet are in, and Y its row
+        (for [{:keys [at to x y facing]} (world/doors (get (into {} world/rooms) name))
+              :let [skip (asm/genlabel "door")]]
+          [(when at
+             (let [[c r] at]
+               [[:lda :rt/px] [:and [:imm 0xF0]] [:cmp [:imm (* 16 c)]] [:bne skip]
+                [:cpy [:imm r]] [:bne skip]]))
+           (gen/move :room [:imm (world/room-number to)])
            (gen/move16 :player/x [:imm (gen/fixed x)])
            (gen/move16 :player/y [:imm (gen/fixed y)])
            (gen/move :facing [:imm (.indexOf art/directions facing)])
-           (rt/restart)]
-          []))))]))
+           (rt/restart)
+           [:label skip]]))))]))
 
 (def pick-up
   (sub/sub
