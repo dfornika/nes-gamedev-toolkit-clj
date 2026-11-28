@@ -473,14 +473,19 @@
     (when (blocked-at? b ax ay)
       (is false (str "leaving " a " " edge " at " v " arrives in a wall of " b)))))
 
+(defn- free-block?
+  "Is the block drawn as `ch` one the player can stand in?"
+  [ch]
+  (not (#{:solid :sign} (get-in art/metatiles [(get world/legend ch) :kind] :empty))))
+
 (deftest the-top-of-a-room-is-a-wall-except-at-its-gap
-  (let [rows (:rows (the home))
+  (let [rows (vec (:rows (the home)))
         top (first rows)
-        clear-below? (fn [c] (every? #(= \. (get-in (vec rows) [% c])) [1 2]))   ; open ground under it, to stand in
-        gap (first (keep-indexed (fn [c ch] (when (and (= \= ch) (clear-below? c)) c)) top))      ; a path through the top row
-        wall (first (keep-indexed (fn [c ch] (when (and (= \T ch) (clear-below? c)) c)) top))]
-    (is (some? gap) "(this test wants a gap in the top of the start room, drawn as a path, with open ground under it)")
-    (is (some? wall) "(and trees in the top row, with open ground under them)")
+        clear-below? (fn [c] (every? #(free-block? (get-in rows [% c])) [1 2]))   ; open ground under it, to stand in
+        gap (first (keep-indexed (fn [c ch] (when (and (free-block? ch) (clear-below? c)) c)) top))
+        wall (first (keep-indexed (fn [c ch] (when (and (not (free-block? ch)) (clear-below? c)) c)) top))]
+    (is (some? gap) "(this test wants a gap in the top of the start room, with open ground under it)")
+    (is (some? wall) "(and a wall in the top row, with open ground under it)")
     (let [m (go-to! (game) home (* 16 wall) 16)]
       (walk! m :up 120)
       (is (= home (room m)) "walking up in the trees")
