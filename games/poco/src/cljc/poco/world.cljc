@@ -68,7 +68,7 @@
     {:palettes :indoors   ; its own backdrop and palettes: black (see :palette-sets in tiles.edn)
      :door {:to :home, :x 72, :y 76, :facing :down}
      ;; the item lying in the room, and which block it's in (column, row)
-     :pickup {:item :sword, :at [7 8]}
+     :pickup {:item :sword, :at [7 7]}
      ;; someone to talk to: `kind` says which picture (sprites/npcs/poses.edn), x and y
      ;; where (the top left of their 16x32), and `says` what they say (two lines).
      :npcs [{:kind :dad, :x 112, :y 72

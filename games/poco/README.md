@@ -144,6 +144,8 @@ number, so a new picture costs a few bytes of data, not code.
 
 **Rooms in the ROM:** a room is stored as one byte a block (`poco.blocks`: 240 bytes, which kind of block), its 64 attribute bytes, and what's solid; one set of four tables says which tiles make up each kind of block, and `draw-blocks` writes them out when you walk in. (The plain way, cartridj's `pack`, is about 2,000 bytes a room, because every block is four different tiles, which don't pack: about 530 bytes now.) The tests read video memory back (the test harness keeps what's written through `$2006`/`$2007`) to check every room is drawn as its map says.
 
+**Checking the map:** `clojure -T:build check` (also run first by `clojure -T:build rom`), or `(poco.check/report)` in the REPL, says in words what's wrong with the map: exits with no way back, gaps that don't line up with the gap on the other side (named by rows or columns of blocks), doors that go nowhere or arrive in a wall, and pickups that aren't where the map draws them. The tests fail on the same problems.
+
 ## In the game
 
 D-pad: walk. A: read a sign or talk to someone (face them, close up; A or B closes the text). People and the teenager can't be walked through. B: hold it to hold the stick (once you've picked it up) or the wooden sword up, and walk about with it up; let go to swing it. The wooden sword, which lies on the floor in front of the dad in the house (it reaches 16 pixels instead of 10, and takes two hits off instead of one: `sword-reach`, `sword-damage`; the swing pictures still show the stick): it hits what's just in front of you, and the teenager wanders about, and explodes after three hits. Start: the items screen (D-pad moves the cursor; Start or B goes back). Select: back to the title.

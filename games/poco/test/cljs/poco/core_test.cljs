@@ -7,6 +7,7 @@
             [poco.art :as art]
             [poco.menu :as menu]
             [cartridj.screen :as screen]
+            [poco.check :as check]
             [poco.items :as items]
             [poco.talk :as talk]
             [poco.core :as poco]
@@ -439,39 +440,10 @@
 (deftest every-message-fits
   (is (= (* 64 (count talk/messages)) (count talk/table))))
 
-(deftest the-world-is-consistent
-  (testing "every exit goes somewhere, and back"
-    (let [exits (into {} (for [[name {:keys [exits]}] world/rooms] [name exits]))
-          opposite {:left :right, :right :left, :up :down, :down :up}]
-      (doseq [[name es] exits, [edge to] es]
-        (is (= name (get-in exits [to (opposite edge)])) (str name " " edge " -> " to)))))
-  (testing "every door goes somewhere, and back"
-    (let [doors (into {} (for [[name {:keys [door]}] world/rooms :when door] [name door]))]
-      (doseq [[name {:keys [to]}] doors]
-        (is (= name (get-in doors [to :to])) (str name " -> " to))))))
-
-(defn- blocked-at?
-  "Are the player's feet at x y (which can be off the screen a little, as
-  they're on the way out) in a wall, in `room`?"
-  [room x y]
-  (let [rows (:rows (get (into {} world/rooms) room))
-        kind (fn [px py]
-               (let [c (quot px 16) r (quot py 16)]
-                 (if (or (neg? c) (neg? r) (> c 15) (> r 14))
-                   :empty
-                   (get-in art/metatiles [(get world/legend (get-in rows [r c])) :kind] :empty))))]
-    (boolean (some (fn [[dx dy]] (#{:solid :sign} (kind (+ x dx) (+ y dy))))
-                   [[3 26] [12 26] [3 31] [12 31]]))))
-
-(deftest every-way-out-of-a-room-arrives-somewhere-free
-  (doseq [[a {:keys [exits]}] world/rooms
-          [edge b] exits
-          v (range 0 240)
-          :let [[x y] (case edge :right [240 v] :left [-1 v] :down [v 208] :up [v -12])
-                [ax ay] (case edge :right [2 v] :left [222 v] :down [v 2] :up [v 200])]
-          :when (not (blocked-at? a x y))]
-    (when (blocked-at? b ax ay)
-      (is false (str "leaving " a " " edge " at " v " arrives in a wall of " b)))))
+(deftest the-map-has-no-mistakes
+  ;; poco.check says in words what's wrong with the map (`clojure -T:build check` prints the same)
+  (doseq [problem (check/problems)]
+    (is false problem)))
 
 (defn- free-block?
   "Is the block drawn as `ch` one the player can stand in?"
