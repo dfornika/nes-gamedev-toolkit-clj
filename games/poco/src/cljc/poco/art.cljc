@@ -67,8 +67,9 @@
 (def steps
   "How many pictures a direction has: standing (0), the walk's four (1 to
   4), the swing's (5 and 6), then the walk's four again with the weapon
-  held up (7 to 10): the swing's first picture from the top down to the
-  waist, over the walk's legs."
+  held up (7 to 10): the swing's first picture down to the knees (see
+  `raised-cut`),
+  over the walk's feet."
   (let [{:keys [walk swing]} (:down poses)]
     (+ 1 (count walk) (count swing) (count walk))))
 
@@ -102,20 +103,29 @@
          [tile (- width 8 dx) dy (bit-xor (or attributes 0) 0x40)])))
 
 (defn pieces
-  "What to draw for `picture` (a name or [top bottom] from `poses`), mirrored if `flip?`."
-  [picture flip?]
-  (let [frame (fn [name]
-                (or (frames name)
-                    (:sprites (first (:frames art)))
-                    (throw (ex-info "No player pictures at all: run clojure -T:build import" {}))))
-        found (if (vector? picture)
-                (let [[top bottom] picture]
-                  (vec (concat (filter #(< (nth % 2) 16) (frame top))
-                               (remove #(< (nth % 2) 16) (frame bottom)))))
-                (frame picture))]
-    (if flip?
-      (flip-pieces found (width found))
-      found)))
+  "What to draw for `picture` (a name or [top bottom] from `poses`), mirrored
+  if `flip?`. A [top bottom] is the top picture's pieces above `cut` pixels
+  down (16, the waist, unless given) with the bottom picture's from there."
+  ([picture flip?] (pieces picture flip? 16))
+  ([picture flip? cut]
+   (let [frame (fn [name]
+                 (or (frames name)
+                     (:sprites (first (:frames art)))
+                     (throw (ex-info "No player pictures at all: run clojure -T:build import" {}))))
+         found (if (vector? picture)
+                 (let [[top bottom] picture]
+                   (vec (concat (filter #(< (nth % 2) cut) (frame top))
+                                (remove #(< (nth % 2) cut) (frame bottom)))))
+                 (frame picture))]
+     (if flip?
+       (flip-pieces found (width found))
+       found))))
+
+(def raised-cut
+  "Walking with the weapon held up is the first swing picture down to here
+  (pixels down), and the walk's legs below it: just the bottom row of tiles,
+  so the walk's swinging arms don't show."
+  24)
 
 (defn- character-pose
   "The {:stand :walk :flip?} of a character of `kind` facing `direction`."
@@ -159,7 +169,7 @@
 (defn pose-pieces
   "The pieces for a direction and a step: 0 is standing, 1 to 4 the walk
   cycle, 5 and 6 the swing of the stick, and 7 on the walk with the weapon
-  held up (the swing's first picture on top of the walk's legs). A picture
+  held up (the swing's first picture on top of the walk's feet: see `raised-cut`). A picture
   that hasn't been imported yet is drawn as the direction's standing one."
   [direction step]
   (let [{:keys [stand walk swing flip?]} (poses direction)
@@ -170,7 +180,7 @@
                   (let [legs (nth walk (- step plain))]
                     [(first swing) (if (vector? legs) (second legs) legs)]))
         have? (every? frames (if (vector? picture) picture [picture]))]
-    (pieces (if have? picture stand) flip?)))
+    (pieces (if have? picture stand) flip? (if (< step plain) 16 raised-cut))))
 
 ;; ---------------------------------------------------------------------------
 ;; The pictures, as a table in the ROM

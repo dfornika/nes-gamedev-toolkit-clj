@@ -97,7 +97,7 @@ bin/fetch-art /mnt/c/Users/you/art/poco/resources/assets && clojure -T:build til
 Name each picture `player-NN.png`. `sprites/player/poses.edn` says which is
 which: for each direction (`:down :up :left :right`) a `:stand` picture and a
 `:walk` cycle of four and a `:swing` of two (08 and 09 facing us, 10 and 11
-facing away, 12 and 13 facing right: the first is the weapon held up while B is held, the second as it comes down when B is let go). Walking with it held up isn't drawn separately: it's the first swing picture's top half over the walk's legs (poses 7 to 10), until there are pictures for it. `(poco.art/missing)` lists the ones named but not
+facing away, 12 and 13 facing right: the first is the weapon held up while B is held, the second as it comes down when B is let go). Walking with it held up isn't drawn separately: it's the first swing picture down to the knees over the bottom row of the walk's tiles, the feet (poses 7 to 10, `raised-cut` in `art.cljc`), until there are pictures for it. `(poco.art/missing)` lists the ones named but not
 imported yet; they're drawn as that direction's standing picture, so the
 game always works. Left is drawn as right, mirrored (`:left {:mirror :right}`), so
 side-on art only needs to be made facing right.
