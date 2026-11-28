@@ -6,6 +6,7 @@
             [cartridj.chr :as chr]
             [poco.art :as art]
             [poco.menu :as menu]
+            [poco.items :as items]
             [poco.talk :as talk]
             [poco.core :as poco]
             [poco.world :as world]
@@ -229,6 +230,24 @@
     (let [[[_ {:keys [x y w h]}]] (draw {:rt.state :room :player player :facing :right :swing 5})]
       (is (= [(+ 100 13) (+ 50 26) poco/swing-reach 6] [x y w h])))))
 
+(def sword-bit (bit-shift-left 1 (first (keep-indexed (fn [i {:keys [id]}] (when (= id :sword) i)) items/items))))
+
+(deftest the-sword-reaches-further-and-hits-harder
+  (testing "a stick can't reach him from 14 pixels; the sword can, and it takes two hits off"
+    (let [m (in-the-park! 14 :right)]
+      (tap! m :b)
+      (harness/frames! m 16)
+      (is (= 3 (teenager-hp m)) "the stick falls short"))
+    (let [m (in-the-park! 14 :right)]
+      (harness/poke-at! m :items (bit-or 2r1111 sword-bit))
+      (tap! m :b)
+      (harness/frames! m 16)
+      (is (= 1 (teenager-hp m)) "the sword hits for two")
+      (harness/frames! m 20)
+      (tap! m :b)
+      (harness/frames! m 16)
+      (is (zero? (teenager-hp m)) "and doesn't count below zero"))))
+
 (deftest the-dad-can-be-talked-to
   (let [m (inside-the-house! (game))
         {:keys [x y]} (first (:npcs (get (into {} world/rooms) :house)))
@@ -242,10 +261,19 @@
       (is (> x1 (+ x 9)) "he's in the way: the player's feet stop before his")
       (is (< x1 (+ x 40)) "but only just"))
     (is (= :left (facing m)))
-    (testing "A talks to him, and A closes the box"
+    (testing "A talks to him: the first time he gives the wooden sword; A closes the box"
+      (is (zero? (bit-and sword-bit (harness/peek-at m :items))))
       (tap! m :a)
       (harness/frames! m 3)
       (is (= :talk (state m)))
+      (is (= (talk/number [:gift :house :dad]) (harness/peek-at m :message)))
+      (is (pos? (bit-and sword-bit (harness/peek-at m :items))) "and the player has it")
+      (tap! m :a)
+      (harness/frames! m 3)
+      (is (= :room (state m))))
+    (testing "after that he just talks"
+      (tap! m :a)
+      (harness/frames! m 3)
       (is (= (talk/number [:npc :house :dad]) (harness/peek-at m :message)))
       (tap! m :a)
       (harness/frames! m 3)
