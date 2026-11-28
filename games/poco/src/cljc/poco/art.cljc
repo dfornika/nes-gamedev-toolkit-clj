@@ -305,21 +305,34 @@
                     [:sprites (map chr/tile (:tiles art))]
                     [:cursor [cursor]]]))
 
-(def metatiles
-  "The 16x16 blocks that backgrounds are made of: four tiles, and which of
-  the four background palettes (`palettes`) colors them. :kind says what
-  it's like to walk into: :solid blocks the player, :empty doesn't."
-  (let [names (fn [palettes] (into {} (map-indexed (fn [i name] [name i])) palettes))
-        ;; the world's palette names, and the indoor ones in the same four places
-        palette-numbers (merge (names (get-in background [:indoors :palettes])) (names (:palettes background)))]
+(defn palette-set
+  "The backdrop and four background palettes (names, see palettes.edn) of a
+  set: `nil` is the world's, otherwise a name from :palette-sets in
+  tiles.edn (:indoors, :streets...), which a room asks for with :palettes."
+  [set-name]
+  (if set-name
+    (or (get-in background [:palette-sets set-name])
+        (throw (ex-info (str "tiles.edn has no palette set " (pr-str set-name) ": "
+                             (pr-str (keys (:palette-sets background)))) {})))
+    (select-keys background [:backdrop :palettes])))
+
+(defn metatiles-in
+  "The 16x16 blocks that backgrounds are made of, as colored by palette set
+  `set-name` (see `palette-set`): four tiles, and which of that set's four
+  palettes colors them (nil if it doesn't have the tile's palette: the
+  block can't be used in a room with that set). :kind says what it's like
+  to walk into: :solid blocks the player, :empty doesn't."
+  [set-name]
+  (let [numbers (into {} (map-indexed (fn [i name] [name i])) (:palettes (palette-set set-name)))]
     (into {} (for [{:keys [id palette kind]} (:metatiles background)]
                [id (cond-> {:tiles (tileset/block tiles id)
-                            :palette (or (palette-numbers palette)
-                                         (throw (ex-info (str "tiles.edn: " (pr-str id) " is in the palette " (pr-str palette)
-                                                              ", which isn't one of the palettes: " (pr-str (:palettes background))
-                                                              " or indoors " (pr-str (get-in background [:indoors :palettes])))
-                                                         {})))}
+                            :palette (numbers palette)
+                            :palette-name palette}
                      kind (assoc :kind kind))]))))
+
+(def metatiles
+  "The blocks, as the world's palettes color them (`metatiles-in nil`)."
+  (metatiles-in nil))
 
 ;; ---------------------------------------------------------------------------
 ;; Colors
@@ -343,10 +356,12 @@
     ;; that shows another guest loads its own over them
     :sprites    sprite-palettes}))
 
-(def indoor-palettes
-  "The palettes of a room that's `:indoors` (see tiles.edn): the same
-  sprites, another backdrop and background palettes."
-  (let [{:keys [backdrop palettes]} (:indoors background)]
+(defn palettes-in
+  "The 32 bytes of palette memory for palette set `set-name` (see
+  `palette-set`): its backdrop and background palettes, and the same
+  sprites."
+  [set-name]
+  (let [{:keys [backdrop palettes]} (palette-set set-name)]
     (palette/palettes
      {:backdrop   (palette/color backdrop)
       :background (mapv (:colors background) palettes)
