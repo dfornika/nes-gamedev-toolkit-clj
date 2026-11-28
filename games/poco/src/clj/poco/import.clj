@@ -22,14 +22,33 @@
 (def pictures
   "The folders of PNGs, one picture per frame: the characters share the
   sprite palettes, so they're imported together."
-  ["resources/assets/sprites/player" "resources/assets/sprites/enemies" "resources/assets/sprites/effects"])
+  ["resources/assets/sprites/player" "resources/assets/sprites/enemies" "resources/assets/sprites/effects"
+   "resources/assets/sprites/npcs"])
 (def output "resources/assets/sprites/sprites.edn")
 
+(defn- in-game
+  "The names of every picture to import: all of the player's, enemies' and
+  effects', and of the people's (sprites/npcs) just the ones that
+  npcs/poses.edn uses: the others aren't in the game yet, and their colors
+  would have to fit too."
+  []
+  (let [names (fn [dir] (for [f (.listFiles (io/file dir))
+                              :let [n (.getName f)]
+                              :when (.endsWith n ".png")]
+                          (subs n 0 (- (count n) 4))))
+        used (->> (edn/read-string (slurp "resources/assets/sprites/npcs/poses.edn"))
+                  (tree-seq coll? seq)
+                  (filter keyword?)
+                  (map name)
+                  (filter #(re-find #"-\d+$" %)))]
+    (vec (distinct (concat (mapcat names (butlast pictures)) used)))))
+
 (defn import-sprites
-  "`only` is a vector of picture names (\"player-03\"), or nil for all."
+  "`only` is a vector of picture names (\"player-03\"), or nil for all that
+  are in the game (see `in-game`)."
   [only]
   (let [art (sprites/import! pictures output
-                             :only only
+                             :only (or only (in-game))
                              ;; the player's palettes are always loaded; everyone else
                              ;; brings what the player's don't have (see cartridj.sprites)
                              :shared #{:player}

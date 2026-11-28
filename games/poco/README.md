@@ -113,8 +113,9 @@ room that has that character in it loads them (`:npcs` and `:enemies` in
 guest's colors, not two: the importer says so if a character needs more than
 there's room for, and the game won't build with two guests in a room. A
 character that only uses the player's colors costs nothing. Right now the
-four shared palettes are all spoken for (the importer says what they are),
-and the teenager fits in them, so there's no guest.
+player takes three (brown, crimson and steel blue, in pairs, with skin), and
+the fourth slot is the room's guest: the teenager's (black, steel blue, skin)
+in the park, Bruno's (black, skin) in the house.
 
 **The teenager** (`enemies/poses.edn`): a standing picture and two steps for
 each way he faces (right, down, up; left is right mirrored). Three modes: he
