@@ -468,8 +468,8 @@
 
 (deftest the-top-of-a-room-is-a-wall-except-at-its-gap
   (let [rows (vec (:rows (the home)))
-        top (first rows)
-        clear-below? (fn [c] (every? #(free-block? (get-in rows [% c])) [1 2]))   ; open ground under it, to stand in
+        top (second rows)   ; (the first is the bar)
+        clear-below? (fn [c] (every? #(free-block? (get-in rows [% c])) [2]))   ; open ground under it, to stand in
         gap (first (keep-indexed (fn [c ch] (when (and (free-block? ch) (clear-below? c)) c)) top))
         wall (first (keep-indexed (fn [c ch] (when (and (not (free-block? ch)) (clear-below? c)) c)) top))]
     (is (some? gap) "(this test wants a gap in the top of the start room, with open ground under it)")

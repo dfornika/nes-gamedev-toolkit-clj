@@ -692,7 +692,7 @@
 (def draw-hearts
   (sub/sub
    :draw-hearts
-   "The player's hearts, in the top left of the screen: a full one for
+   "The player's hearts, in the black bar at the top of the screen: a full one for
   each they have, and an outline for each they've lost."
    (let [full (tileset/tile art/sprite-tiles :heart)
          empty (tileset/tile art/sprite-tiles :heart-empty)
@@ -700,7 +700,7 @@
          oam (fn [i field] [:+ :oam (+ (* 4 i) field)])]
      [[:ldx :rt/oam-next]
       (for [i (range max-hearts)]
-        [[:lda [:imm 7]] [:sta (oam i 0) :x]
+        [[:lda [:imm 3]] [:sta (oam i 0) :x]
          [:lda :hearts]
          [:cmp [:imm (inc i)]]
          (gen/if-flag :carry [:lda [:imm full]] [:lda [:imm empty]])

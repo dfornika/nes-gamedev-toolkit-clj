@@ -23,7 +23,7 @@ Change something, save, run that line again: a new game, in under a second.
 
 | File | What's in it |
 |------|--------------|
-| `src/cljc/poco/world.cljc` | **The rooms**, drawn with letters (`T` tree, `~` water, `=` path, `#` brick, `d` door, `_` wooden floor, `s` a stick to pick up, `S` a sign, `F` and `C` a burning cauldron, `R` a gray road, `s` the sword). Add a room, add a door to it. |
+| `src/cljc/poco/world.cljc` | **The rooms**, drawn with letters (`T` tree, `~` water, `=` path, `#` brick, `d` door, `_` wooden floor, `s` a stick to pick up, `S` a sign, `F` and `C` a burning cauldron, `R` a gray road, `s` the sword, `B` the black bar at the top: the first row, always). Add a room, add a door to it. |
 | `resources/assets/tiles.edn` | **The background's tiles**: each a cell of a tilesheet (`tiles/outdoors.png`) or a drawing in text (`. 1 2 3`), its palette by name, and what it's like to walk into (`:kind`). `:over` draws one on another (the stick on the floor). The colors are in `palettes.edn`. See "Drawing the background". |
 | `src/cljc/poco/art.cljc` | **How things look**: reads those files, and puts the pictures and colors together; which picture is which step of the walk (`poses`, from `poses.edn`). |
 | `resources/assets/items.edn`, `palettes.edn` | **The items**, as data: each one's drawing (text, a letter a pixel), palette (by name), words, and whether you start with it. `src/cljc/poco/items.cljc` reads and checks them (`cartridj.assets`). |
@@ -152,6 +152,8 @@ D-pad: walk. A: read a sign or talk to someone (face them, close up; A or B clos
 Walk through a gap in the trees into the next room, or into the brick house's door to go inside (and out again through the door at the bottom). There's a stick lying on the floor inside: walk over it to pick it up (then look in the items screen). You start without it; `starting` in `poco.items` says what you begin with. Walking diagonally is no faster than straight: both directions are slowed to 0.7071 (1 / the square root of 2) of the speed.
 
 **Hearts and damage:** the player starts with `max-hearts` (3, in `core.cljc`), drawn as sprites in the top left (a full heart for each left, an outline for each lost: `art/hearts`, in the red of one of the player's palettes). An enemy that touches the player (and isn't stunned) takes a heart off them, and then they flicker for `invincible-frames` (60), when nothing can hurt them. With no hearts left it's game over: back to the title, and Start gives a new game with all of them.
+
+**The bar:** the first row of every room's map (`BBBBBBBBBBBBBBBB`, 16 pixels) is a black bar across the top of the screen, where the hearts are. It's the last color of `:wood` (the dark brown it was is black now; the bricks' outlines and the text box are black too), so it's the same in every room. A room's top, and its gap for an exit up, is the second row; leaving by the top is walking up into the bar. The map check says if a first row isn't the bar.
 
 ## Looking inside
 

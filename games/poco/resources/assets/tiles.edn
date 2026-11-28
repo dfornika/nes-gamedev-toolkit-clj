@@ -62,6 +62,14 @@
             "................" "................" "................" "................"
             "................" "................" "................" "................"]}
 
+  ;; the black bar across the top of the screen, for the hearts: black is the last color of
+  ;; :wood, so it's the same in every room (and not a wall: leaving by the top is walking into it)
+  {:id :bar, :palette :wood
+   :pixels ["3333333333333333" "3333333333333333" "3333333333333333" "3333333333333333"
+            "3333333333333333" "3333333333333333" "3333333333333333" "3333333333333333"
+            "3333333333333333" "3333333333333333" "3333333333333333" "3333333333333333"
+            "3333333333333333" "3333333333333333" "3333333333333333" "3333333333333333"]}
+
   ;; the wooden sword lying on the floor (see-through where the floor shows)
   {:id :sword, :palette :wood, :over :void, :kind :pickup
    :pixels ["................"
