@@ -353,6 +353,24 @@
           (harness/frames! m 4)
           (is (not= at (where m)) "walks again afterwards"))))))
 
+(deftest rooms-have-palette-sets
+  (testing "a block is colored by the palettes of the room's set"
+    (is (= 3 (:palette ((art/metatiles-in nil) :path))) "the brown path, in the world's fourth palette")
+    (is (= 2 (:palette ((art/metatiles-in :streets) :road))) "the gray road: the streets' third")
+    (is (nil? (:palette ((art/metatiles-in nil) :road))) "but the world has no gray palette")
+    (is (= 3 (:palette ((art/metatiles-in :streets) :brick)) (:palette ((art/metatiles-in :indoors) :brick))
+           (:palette ((art/metatiles-in nil) :brick))) "the brick is in the same place in all of them"))
+  (testing "the home room has the streets' palettes"
+    (is (= :streets (:palettes (get (into {} world/rooms) :home)))))
+  (testing "a room can't use a block its palettes don't have"
+    (is (thrown-with-msg? js/Error #"room's palettes"
+                          (#'world/metatiles-for :test {:palettes :streets :rows ["~."]}))
+        "water in a room with no water palette")
+    (is (thrown-with-msg? js/Error #"room's palettes"
+                          (#'world/metatiles-for :test {:rows ["R."]}))
+        "a gray road in a room with the world's palettes")
+    (is (map? (#'world/metatiles-for :test {:palettes :streets :rows ["R.T"]})))))
+
 (deftest left-is-right-mirrored
   (is (= (dissoc (art/poses :right) :flip?) (dissoc (art/poses :left) :flip?)))
   (is (:flip? (art/poses :left)))

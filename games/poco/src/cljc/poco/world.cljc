@@ -9,6 +9,7 @@
     d  door          _  black floor (indoors)   s  the wooden sword, to pick up
     S  sign (solid): face it and press A to read it
     F  flame, C  cauldron (solid; a burning cauldron is a flame over a cauldron)
+    R  road: the path in gray (only in a room with `:palettes :streets`)
 
   A door takes you inside (or back out): `:door` says where to, and where
   you appear there. Walk into any `d` block.
@@ -38,32 +39,33 @@
 (def legend
   {\. :grass, \f :flowers, \T :tree, \~ :water, \= :path, \# :brick,
    \d :door, \_ :void, \s :sword, \S :sign
-   \F :flame, \C :cauldron})
+   \F :flame, \C :cauldron, \R :road})
 
 (def rooms
   "[[name {:rows (15 of 16 characters) :exits {:up :down :left :right room-name}}] ...]"
   [[:home
     {:exits {:up :river, :right :park}
+     :palettes :streets   ; no water here: the third palette is gray, for the road
      :door {:to :house, :x 120, :y 176, :facing :up}
      :sign ["WELCOME TO" "PORT COQUITLAM!"]
      :rows ["TTTTTTT..TTTTTTT"
-            "T......==......T"
-            "T..f...==..T...T"
-            "T......==......T"
-            "T..####==..f...T"
-            "T..#dd#==......T" ; the house's door
-            "T......========="  ; the gap on the right
-            "T......========="
-            "T...f..========="
-            "T.S....==......T"
-            "T.T....==...f..T"
-            "T......==......T"
-            "T..f...==...T..T"
-            "T......==......T"
+            "T......RR......T"
+            "T..f...RR..T...T"
+            "T......RR......T"
+            "T..####RR..f...T"
+            "T..#dd#RR......T" ; the house's door
+            "T......RRRRRRRRR"  ; the gap on the right
+            "T......RRRRRRRRR"
+            "T...f..RRRRRRRRR"
+            "T.S....RR......T"
+            "T.T....RR...f..T"
+            "T......RR......T"
+            "T..f...RR...T..T"
+            "T......RR......T"
             "TTTTTTTTTTTTTTTT"]}]
 
    [:house
-    {:indoors true   ; its own backdrop and palettes: black (see tiles.edn)
+    {:palettes :indoors   ; its own backdrop and palettes: black (see :palette-sets in tiles.edn)
      :door {:to :home, :x 72, :y 76, :facing :down}
      ;; the item lying in the room, and which block it's in (column, row)
      :pickup {:item :sword, :at [7 8]}
@@ -156,12 +158,28 @@
   "The room the game starts in, and where the player stands."
   {:room :home :x 24 :y 96})
 
+(defn- metatiles-for
+  "The blocks of room `name`, colored by its palette set, and only those
+  its rows use: it's an error to use a block whose palette the set doesn't have."
+  [name {:keys [rows] :as room}]
+  (let [set-name (:palettes room)
+        all (art/metatiles-in set-name)
+        used (distinct (for [row rows, ch row] (or (legend ch)
+                                                   (throw (ex-info (str "The room " (pr-str name) " has " (pr-str ch) ", which isn't in the legend") {})))))]
+    (into {} (for [id used
+                   :let [{:keys [palette palette-name] :as m} (all id)]]
+               (do (when-not palette
+                     (throw (ex-info (str "The room " (pr-str name) " uses " (pr-str id) ", which is in the palette "
+                                          (pr-str palette-name) ", but the room's palettes (" (pr-str (or set-name :world)) ": "
+                                          (pr-str (:palettes (art/palette-set set-name))) ") don't have it.") {})))
+                   [id (dissoc m :palette-name)])))))
+
 (def screens
   "Each room as a screen for cartridj.runtime, named for the room: {:home
   screen ...}. Plus the title."
   (merge
-   (into {} (for [[name {:keys [rows]}] rooms]
-              [name (screen/screen {:metatiles art/metatiles :legend legend :rows rows
+   (into {} (for [[name room] rooms]
+              [name (screen/screen {:metatiles (metatiles-for name room) :legend legend :rows (:rows room)
                                     :font-base (tileset/tile art/tiles :font)})]))
    {:title (screen/screen
             {:metatiles {:sky {:tiles [0 0 0 0] :palette 3}}

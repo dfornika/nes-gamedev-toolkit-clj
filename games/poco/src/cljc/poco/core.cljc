@@ -187,16 +187,22 @@
                  [:inx]
                  [:cpx [:imm 16]])])
 
+(defn- palette-table
+  "The label of the ROM table of palette set `set-name`'s 16 background bytes."
+  [set-name]
+  (keyword (str "palettes-" (name (or set-name :world)))))
+
 (defn world-palettes
   "Inside draw-screen: the background palettes of room `name`, and the
-  backdrop color: the world's, or the indoor ones (see :indoors in
-  tiles.edn). (A function: each use needs labels of its own.)"
+  backdrop color: the world's, or those of the palette set the room asks
+  for (see :palette-sets in tiles.edn). (A function: each use needs labels
+  of its own.)"
   [name]
-  (let [indoors? (:indoors (get (into {} world/rooms) name))]
+  (let [set-name (:palettes (get (into {} world/rooms) name))]
     [(video-address 0x3F00)
-     [:lda [:imm (if indoors? (first art/indoor-palettes) art/backdrop)]]
+     [:lda [:imm (first (art/palettes-in set-name))]]
      [:sta :ppudata]
-     (copy-palettes (if indoors? :indoor-palettes :world-palettes) 1)]))
+     (copy-palettes (palette-table set-name) 1)]))
 
 (defn item-palettes
   "Inside draw-screen: the items screen's background palettes."
@@ -1176,9 +1182,9 @@
     :screens (assoc world/screens :items menu/screen-data)
     :tables (merge
              art/picture-tables
-             {:world-palettes (vec (take 16 art/palettes))
-              :indoor-palettes (vec (take 16 art/indoor-palettes))
-              :item-palettes menu/palettes
+             (into {} (for [set-name (cons nil (keys (:palette-sets art/background)))]
+                        [(palette-table set-name) (vec (take 16 (art/palettes-in set-name)))]))
+             {:item-palettes menu/palettes
               :bit-of menu/bit-of
               :slot-x (mapv #(first (menu/slot-pixels %)) (range items/slots))
               :slot-y (mapv #(second (menu/slot-pixels %)) (range items/slots))

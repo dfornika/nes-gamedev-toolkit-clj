@@ -11,11 +11,17 @@
  ;; the four palettes a room is drawn in, in order: a metatile's :palette is one of these
  :palettes [:grass :trees :water :wood]
 
- ;; the rooms that are indoors (`:indoors` in poco.world) have a backdrop and four
- ;; palettes of their own, in the same four places: a tile's :palette is a name from
- ;; either list (the last, :wood, is in both: so the brick is the same indoors and out)
- :indoors {:backdrop :black
-           :palettes [:flame :iron :screen :wood]}
+ ;; Other sets of four palettes, and a backdrop, for rooms that ask for one (`:palettes`
+ ;; in poco.world): a tile's :palette is a name from the set of the room it's in (the
+ ;; world's, above, if the room doesn't ask), and a room can only use tiles whose palette
+ ;; its set has. :wood is in the fourth place in all of them, so the brick and the door can
+ ;; be anywhere, and the text box (always in the fourth) looks the same.
+ :palette-sets
+ {:indoors {:backdrop :black
+            :palettes [:flame :iron :screen :wood]}
+  ;; streets: no water, so the third palette is a gray one, for roads
+  :streets {:backdrop :green
+            :palettes [:grass :trees :iron :wood]}}
 
  :sheets {:outdoors {:png "tiles/outdoors.png" :cell [16 16]}}
 
@@ -41,6 +47,10 @@
 
   {:id :door, :palette :wood, :kind :door
    :source {:sheet :outdoors, :cell [6 0]}}
+
+  ;; the path, gray: the same drawing, in the gray palette (rooms with the :streets set)
+  {:id :road, :palette :iron
+   :source {:sheet :outdoors, :cell [4 0]}}
 
   {:id :floor, :palette :wood
    :source {:sheet :outdoors, :cell [7 0]}}
