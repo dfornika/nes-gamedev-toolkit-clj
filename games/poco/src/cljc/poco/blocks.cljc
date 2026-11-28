@@ -1,0 +1,81 @@
+(ns poco.blocks
+  "The rooms as blocks, not tiles.
+
+  A room's 1024 bytes of background (960 tiles and 64 attribute bytes) don't
+  pack well: every block is four different tiles, so there are hardly any
+  runs (cartridj.screen/pack: about 2000 bytes a room). But a room is only
+  16 by 15 *blocks*, and there are few kinds of block. So the cartridge
+  keeps, for each room, one byte a block (which kind of block it is: 240
+  bytes), and the 64 attribute bytes; and one set of four tables (the tile
+  in each corner of each kind of block). `draw-blocks` writes the four tiles
+  of every block to video memory.
+
+  The blocks' numbers are their places in `numbering`: every room uses the
+  same ones."
+  (:require [cartridj.screen :as screen]
+            [poco.art :as art]
+            [zeropage.asm :as asm]
+            [zeropage.gen :as gen]
+            [zeropage.sub :as sub]))
+
+(def numbering
+  "The blocks' names in order: a block's number is its place."
+  (screen/metatile-order art/metatiles))
+
+(def corner-tables
+  "The tables of the tile at each corner of each block, by block number: {:block/tl [...] ...}."
+  (let [{:keys [tl tr bl br]} (screen/metatile-tables art/metatiles)]
+    {:block/tl tl :block/tr tr :block/bl bl :block/br br}))
+
+(defn room-tables
+  "The tables for room `name`, with its :rows (as in poco.world), its
+  `legend` and its `screen` (what cartridj.screen/screen made of it): its
+  blocks (240 bytes), attributes (64) and what's solid (as the runtime
+  looks it up), under :blocks/name, :attrs/name and :solid/name."
+  [name legend rows screen]
+  (let [number (zipmap numbering (range))
+        n (clojure.core/name name)]
+    {(keyword "blocks" n) (vec (for [row rows, ch row] (number (legend ch))))
+     (keyword "attrs" n) (:attributes screen)
+     (keyword "solid" n) (screen/kind-columns (:solid screen))}))
+
+(def draw-blocks
+  (sub/sub
+   :draw-blocks
+   "Write the 15 rows of blocks that :rt/pointer points at (16 block numbers
+  a row) as tiles to video memory, from wherever PPUADDR points: the row's
+  top halves (two tiles a block), then its bottom halves, and so on down.
+  (See `draw-attributes` for what comes after.)"
+   (let [row (asm/genlabel "blockrow")
+         top (asm/genlabel "tophalf")
+         bottom (asm/genlabel "bottomhalf")
+         half (fn [label left right]
+                [[:ldy :rt/temp]
+                 [:lda [:imm 16]] [:sta :rt/temp2]
+                 [:label label]
+                 [:lda [:ind :rt/pointer] :y] [:tax]
+                 [:lda left :x] [:sta :ppudata]
+                 [:lda right :x] [:sta :ppudata]
+                 [:iny]
+                 [:dec :rt/temp2]
+                 [:bne label]])]
+     [[:lda [:imm 0]] [:sta :rt/temp]
+      [:label row]
+      (half top :block/tl :block/tr)
+      (half bottom :block/bl :block/br)
+      [:lda :rt/temp] [:clc] [:adc [:imm 16]] [:sta :rt/temp]
+      [:cmp [:imm 240]]
+      [:bne row]])))
+
+(def draw-attributes
+  (sub/sub
+   :draw-attributes
+   "Write the 64 bytes that :rt/pointer points at to video memory (the
+  attribute table, after the tiles)."
+   (let [more (asm/genlabel "attribute")]
+     [[:ldy [:imm 0]]
+      [:label more]
+      [:lda [:ind :rt/pointer] :y] [:sta :ppudata]
+      [:iny]
+      [:cpy [:imm 64]]
+      [:bne more]])))
