@@ -318,25 +318,40 @@
     (let [m (game)]
       (tap! m :b)
       (is (zero? (pose m)))))
-  (testing "with it, B swings: the two swing pictures in turn, standing still"
+  (testing "with it, holding B holds the weapon up, and letting go swings it"
     (let [m (doto (game) (harness/poke-at! :items 2r1111))
           start (where m)]
-      (harness/hold! m :b) (harness/frame! m)
-      (harness/hold! m :right)
+      (harness/hold! m :b) (harness/frames! m 2)
       (is (= 5 (pose m)) "the first picture")
-      (let [seen (loop [n 0 seen []]       ; the rest of the swing: 11 frames
-                   (if (= n 11)
-                     seen
-                     (do (harness/frame! m) (recur (inc n) (conj seen (pose m))))))]
-        (is (= #{5 6} (set seen)))
-        (is (= [5 6] (map first (partition-by identity seen))) "one picture, then the other"))
-      (is (= start (where m)) "it didn't walk, though right was held")
-      (harness/hold! m)
-      (harness/frame! m)
-      (is (zero? (pose m)) "standing again")
-      (harness/hold! m :right)
-      (harness/frames! m 4)
-      (is (not= start (where m)) "walks again afterwards"))))
+      (harness/frames! m 30)
+      (is (= 5 (pose m)) "still held up as long as B is")
+      (is (= start (where m)) "standing")
+      (testing "walking while it's up: the walk's legs under the raised weapon"
+        (harness/hold! m :b :right)
+        (let [seen (loop [n 0 seen []]
+                     (if (= n 24)
+                       seen
+                       (do (harness/frame! m) (recur (inc n) (conj seen (pose m))))))]
+          (is (every? #{5 7 8 9 10} seen) "poses 7 to 10 (or 5, for a moment)")
+          (is (<= 3 (count (set seen))) "the legs move")
+          (is (> (first (where m)) (first start)) "and it walks")))
+      (testing "letting go swings: the second picture, standing still"
+        (harness/hold! m :right)
+        (harness/frame! m)
+        (let [here (where m)
+              seen (loop [n 0 seen []]
+                     (if (= n 5)
+                       seen
+                       (do (harness/frame! m) (recur (inc n) (conj seen (pose m))))))]
+          (is (= [6] (distinct seen)) "the follow-through")
+          (is (= here (where m)) "it didn't walk, though right was held"))
+        (harness/hold! m)
+        (harness/frames! m 4)
+        (is (zero? (pose m)) "standing again")
+        (harness/hold! m :right)
+        (let [at (where m)]
+          (harness/frames! m 4)
+          (is (not= at (where m)) "walks again afterwards"))))))
 
 (deftest left-is-right-mirrored
   (is (= (dissoc (art/poses :right) :flip?) (dissoc (art/poses :left) :flip?)))
@@ -610,7 +625,7 @@
     (is (= 1 (teenager-hp m)))
     (is (zero? (boom m)) "not yet")
     (tap! m :b)
-    (harness/frames! m 7)                     ; the stick comes down
+    (harness/frames! m 1)                     ; the stick comes down as B is let go
     (is (zero? (teenager-hp m)))
     (is (pos? (boom m)) "out of hits: exploding")
     (let [seen (atom #{})]
