@@ -3,7 +3,7 @@
 ;; 1 2 3 the colors of its :palette in palettes.edn), what it's called and says
 ;; (capitals, digits and ! . : - ? only, 28 letters at most), and whether the
 ;; player starts with it. Their order is their place on the items screen.
-{:backdrop :dark-gray   ; the items screen's background color
+{:backdrop :black   ; the items screen's background color
 
  ;; the frame drawn in each slot (in the :ui palette)
  :slot {:id :slot, :palette :ui,
