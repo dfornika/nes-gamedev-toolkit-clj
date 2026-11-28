@@ -7,6 +7,7 @@
             [poco.art :as art]
             [poco.menu :as menu]
             [cartridj.screen :as screen]
+            [cartridj.tileset :as tileset]
             [poco.check :as check]
             [poco.items :as items]
             [poco.talk :as talk]
@@ -120,7 +121,8 @@
                                    (for [i (range player-pieces (+ player-pieces n))]
                                      (mapv #(harness/peek-at m (+ (addr m :oam) (* 4 i) %)) [0 1 2 3])))]
     (testing "not in the first room"
-      (is (every? #(= 0xFF (first %)) (sprites-after-the-player (game) (count pieces)))))
+      (is (every? #(= 0xFF (first %)) (drop poco/max-hearts (sprites-after-the-player (game) (+ poco/max-hearts (count pieces)))))
+          "(after the hearts, which come last)"))
     (testing "in the park, where the room puts them"
       (let [m (go-to! (game) park 8 100)]
         (is (= park (room m)))
@@ -235,7 +237,7 @@
   "A game with the stick, in the park next to the teenager: `gap` pixels
   from his feet, on his left, facing `direction`."
   [gap direction]
-  (let [m (doto (game) (harness/poke-at! :items 2r1111))
+  (let [m (doto (game) (harness/poke-at! :items 2r1111) (harness/poke-at! :hearts 99))
         {:keys [x y]} (first (:enemies (the park)))]
     (go-to! m park 8 100)
     (harness/poke-at! m (inc (addr m :player/x)) (- (+ x 3) gap 13))   ; feet's right edge, 12 in, is `gap` short of his
@@ -269,7 +271,7 @@
   (testing "three hits and he's gone: not drawn, and not in the way"
     (let [m (in-the-park! 4 :right)
           {:keys [x]} (first (:enemies (the park)))
-          oam-y (fn [m] (harness/peek-at m (+ (addr m :oam) (* 4 (count (art/pose-pieces :down 0))))))]
+          oam-y (fn [m] (harness/peek-at m (+ (addr m :oam) (* 4 (+ poco/max-hearts (count (art/pose-pieces :down 0)))))))]
       (is (not= 0xFF (oam-y m)) "he's drawn")
       (dotimes [_ 3]
         (tap! m :b)
@@ -394,7 +396,7 @@
       (tap! m :b)
       (is (zero? (pose m)))))
   (testing "with it, holding B holds the weapon up, and letting go swings it"
-    (let [m (doto (game) (harness/poke-at! :items 2r1111))
+    (let [m (doto (game) (harness/poke-at! :items 2r1111) (harness/poke-at! :hearts 99))
           start (where m)]
       (harness/hold! m :b) (harness/frames! m 2)
       (is (= 5 (pose m)) "the first picture")
@@ -565,7 +567,7 @@
   (menu/line words))
 
 (deftest the-words-are-for-the-selected-item
-  (let [m (doto (game) (harness/poke-at! :items 2r1111))
+  (let [m (doto (game) (harness/poke-at! :items 2r1111) (harness/poke-at! :hearts 99))
         _ (open-items m)]
     (testing "the first item's name and what it says, in the two rows"
       (is (= (spelled "STICK") (:tiles (queued-line m 0))))
@@ -598,7 +600,7 @@
   (get-in (vec (:rows (the park))) [(quot y 16) (quot x 16)]))
 
 (deftest the-teenager-wanders
-  (let [m (doto (game) (harness/poke-at! :items 2r1111))
+  (let [m (doto (game) (harness/poke-at! :items 2r1111) (harness/poke-at! :hearts 99))
         start (first (:enemies (the park)))]
     (is (= [(:x start) (:y start)] (teenager-at m)) "he starts where the room puts him")
     (go-to! m park 8 100)                                 ; out of his way, by the left gap
@@ -634,7 +636,7 @@
     (is (= before (teenager-at m)) "nobody's there to see him")))
 
 (deftest the-teenager-doesnt-walk-through-the-player
-  (let [m (doto (game) (harness/poke-at! :items 2r1111))
+  (let [m (doto (game) (harness/poke-at! :items 2r1111) (harness/poke-at! :hearts 99))
         [tx ty] (do (go-to! m park 8 100) (teenager-at m))]
     (harness/poke-at! m (inc (addr m :player/x)) (- tx 11))
     (harness/poke-at! m (inc (addr m :player/y)) ty)
@@ -649,7 +651,7 @@
   "A game in the park, the player (30 pixels left, 10 up of the teenager),
   and the teenager doing `dir` (see :enemy-dir) for 60 frames."
   [dir]
-  (let [m (doto (game) (harness/poke-at! :items 2r1111))
+  (let [m (doto (game) (harness/poke-at! :items 2r1111) (harness/poke-at! :hearts 99))
         [tx ty] (do (go-to! m park 8 100) (teenager-at m))]
     (harness/poke-at! m (inc (addr m :player/x)) (- tx 30))
     (harness/poke-at! m (inc (addr m :player/y)) (- ty 10))
@@ -723,3 +725,76 @@
         (let [during (sprites-drawn m)]
           (harness/frames! m 30)
           (is (< (sprites-drawn m) during)))))))
+
+;; ---------------------------------------------------------------------------
+;; Hearts and damage
+
+(defn- hearts [m] (harness/peek-at m :hearts))
+
+(defn- touching-the-teenager!
+  "A game in the park, the player's feet just touching the teenager's, on his left."
+  []
+  (let [m (game)
+        [tx ty] (do (go-to! m park 8 100) (teenager-at m))]
+    (harness/poke-at! m (addr m :enemy-dir) 4)        ; he stands still
+    (harness/poke-at! m (addr m :enemy-timer) 250)
+    (harness/poke-at! m (inc (addr m :player/x)) (- tx 10))
+    (harness/poke-at! m (inc (addr m :player/y)) ty)
+    m))
+
+(deftest the-player-starts-with-all-their-hearts
+  (is (= poco/max-hearts (hearts (game)))))
+
+(defn- heart-tiles
+  "The tiles of the hearts drawn this frame (they're the sprites with a heart's tile)."
+  [m]
+  (let [oam (addr m :oam)
+        full (tileset/tile art/sprite-tiles :heart)
+        empty (tileset/tile art/sprite-tiles :heart-empty)]
+    (vec (for [i (range 64)
+               :let [tile (harness/peek-at m (+ oam (* 4 i) 1))]
+               :when (and (#{full empty} tile) (not= 255 (harness/peek-at m (+ oam (* 4 i)))))]
+           ({full :full empty :empty} tile)))))
+
+(deftest hearts-are-drawn-full-then-empty
+  (let [m (game)]
+    (harness/frames! m 2)
+    (is (= (vec (repeat poco/max-hearts :full)) (heart-tiles m)))
+    (harness/poke-at! m :hearts 1)
+    (harness/frames! m 2)
+    (is (= (into [:full] (repeat (dec poco/max-hearts) :empty)) (heart-tiles m)))))
+
+(deftest an-enemy-touching-the-player-takes-a-heart
+  (let [m (touching-the-teenager!)]
+    (harness/frames! m 2)
+    (is (= (dec poco/max-hearts) (hearts m)))
+    (testing "and then they can't be hurt for a while"
+      (harness/frames! m (- poco/invincible-frames 10))
+      (is (= (dec poco/max-hearts) (hearts m))))
+    (testing "but can be after"
+      (harness/frames! m 20)
+      (is (= (- poco/max-hearts 2) (hearts m))))))
+
+(deftest the-player-flickers-when-hurt
+  (let [m (touching-the-teenager!)
+        sprites-drawn #(count (for [i (range 64) :when (not= 255 (harness/peek-at m (+ (addr m :oam) (* 4 i))))] i))]
+    (harness/frames! m 2)
+    (is (= (count (art/pose-pieces :down 0))
+           (apply - (let [counts (for [_ (range 16)] (do (harness/frame! m) (sprites-drawn)))]
+                      [(apply max counts) (apply min counts)])))
+        "the player's sprites come and go")))
+
+(deftest a-stunned-enemy-doesnt-hurt
+  (let [m (touching-the-teenager!)]
+    (harness/poke-at! m (addr m :enemy-hurt) 200)
+    (harness/frames! m 20)
+    (is (= poco/max-hearts (hearts m)))))
+
+(deftest no-hearts-left-is-game-over
+  (let [m (touching-the-teenager!)]
+    (harness/poke-at! m :hearts 1)
+    (harness/frames! m 3)
+    (is (= :title (state m)))
+    (tap! m :start)
+    (harness/frames! m 3)
+    (is (= poco/max-hearts (hearts m)) "a new game has all the hearts again")))
