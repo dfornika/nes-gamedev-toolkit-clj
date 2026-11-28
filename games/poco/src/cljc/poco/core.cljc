@@ -51,6 +51,14 @@
   weapon, so close."
   10)
 
+(def sword-reach
+  "How far the wooden sword reaches past the player's feet, in pixels."
+  16)
+
+(def sword-damage
+  "How many hits the wooden sword takes off an enemy (the stick takes one)."
+  2)
+
 (def hurt-frames
   "How long an enemy flickers after a hit."
   20)
@@ -552,44 +560,59 @@
   "Where the stick hits when the player faces `direction`: a box just past
   their feet, `swing-reach` deep (see `feet-of` for the box of an enemy it
   has to overlap)."
-  [direction]
-  (let [{:keys [left top right bottom]} feet
-        r swing-reach]
-    (case direction
-      :right [(inc right) top (+ right r) bottom]
-      :left  [(- left r) top (dec left) bottom]
-      :down  [left (inc bottom) right (+ bottom r)]
-      :up    [left (- top r) right (dec top)])))
+  ([direction] (swing-box direction swing-reach))
+  ([direction r]
+   (let [{:keys [left top right bottom]} feet]
+     (case direction
+       :right [(inc right) top (+ right r) bottom]
+       :left  [(- left r) top (dec left) bottom]
+       :down  [left (inc bottom) right (+ bottom r)]
+       :up    [left (- top r) right (dec top)]))))
+
+(defn- hits
+  "Inside `strike`: every enemy in the room whose feet are in the box in
+  front of the player (`reach` deep) loses `damage` hits, and flickers for
+  a moment, or explodes if it has none left."
+  [reach damage]
+  (by-room
+   (fn [name]
+     (for [{:keys [index] :as who} (enemies-in name)
+           :let [hp [:+ :enemy-hp index]]]
+       (alive who
+              (for [[i direction] (map-indexed vector art/directions)]
+                [[:lda :facing]
+                 [:cmp [:imm i]]
+                 (gen/when-flag :equal
+                                (when-overlapping-enemy index (swing-box direction reach)
+                                                        [[:lda hp] [:sec] [:sbc [:imm damage]]
+                                                         ;; (not below zero)
+                                                         (gen/if-flag :carry [:sta hp] [[:lda [:imm 0]] [:sta hp]])
+                                                         [:lda [:imm hurt-frames]]
+                                                         [:sta [:+ :enemy-hurt index]]
+                                                         ;; out of hits: it explodes
+                                                         [:lda hp]
+                                                         (gen/when-flag :zero
+                                                                        [:lda [:imm (* 4 boom-frames-each)]]
+                                                                        [:sta [:+ :enemy-boom index]]
+                                                                        [:lda [:imm 0]]
+                                                                        [:sta [:+ :enemy-hurt index]])]))]))))))
 
 (def strike
   (sub/sub
    :strike
-   "The stick comes down: every enemy in the room whose feet are in the box
-  in front of the player loses a hit, and flickers for a moment."
-   (by-room
-    (fn [name]
-      (for [{:keys [index] :as who} (enemies-in name)]
-        (alive who
-               (for [[i direction] (map-indexed vector art/directions)]
-                 [[:lda :facing]
-                  [:cmp [:imm i]]
-                  (gen/when-flag :equal
-                                 (when-overlapping-enemy index (swing-box direction)
-                                                         [[:dec [:+ :enemy-hp index]]
-                                                          [:lda [:imm hurt-frames]]
-                                                          [:sta [:+ :enemy-hurt index]]
-                                                    ;; out of hits: it explodes
-                                                          [:lda [:+ :enemy-hp index]]
-                                                          (gen/when-flag :zero
-                                                                         [:lda [:imm (* 4 boom-frames-each)]]
-                                                                         [:sta [:+ :enemy-boom index]]
-                                                                         [:lda [:imm 0]]
-                                                                         [:sta [:+ :enemy-hurt index]])]))])))))))
+   "The weapon comes down: the wooden sword (if the player has it) reaches
+  `sword-reach` and takes `sword-damage` hits off; otherwise the stick
+  reaches `swing-reach` and takes one."
+   [[:lda :items]
+    [:and [:imm (item-bit :sword)]]
+    (gen/if-flag :zero
+                 (hits swing-reach 1)
+                 (hits sword-reach sword-damage))]))
 
 (def swing-stick
   (sub/sub
    :swing-stick
-   "B swings the stick, if the player has it: they stand still for
+   "B swings the stick or sword, if the player has one: they stand still for
   `swing-frames`, drawn in the swing's two pictures, one after the other
   (poses 5 and 6)."
    [[:lda :swing]
@@ -610,7 +633,7 @@
      (rt/when-pressed
       :b
       [[:lda :items]
-       [:and [:imm (item-bit :stick)]]
+       [:and [:imm (bit-or (item-bit :stick) (item-bit :sword))]]
        (gen/when-flag :not-zero
                       (gen/move :swing [:imm swing-frames])
                       (gen/move :walk [:imm 0])
@@ -872,10 +895,20 @@
           (gen/when-flag :equal
                          (by-room
                           (fn [name]
-                            (for [{:keys [kind says] :as who} (:npcs (get (into {} world/rooms) name))
+                            (for [{:keys [kind says gives] :as who} (:npcs (get (into {} world/rooms) name))
                                   :when says]
                               (when-overlapping (ahead direction) (feet-of who)
-                                                [(gen/move :message [:imm (talk/number [:npc name kind])])
+                                                [(when gives
+                                                   [[:lda :items]
+                                                    [:and [:imm (item-bit (:item gives))]]
+                                                    (gen/when-flag :zero
+                                                                   [:lda :items]
+                                                                   [:ora [:imm (item-bit (:item gives))]]
+                                                                   [:sta :items]
+                                                                   (gen/move :message [:imm (talk/number [:gift name kind])])
+                                                                   (rt/transition :talk)
+                                                                   [:jmp done])])
+                                                 (gen/move :message [:imm (talk/number [:npc name kind])])
                                                  (rt/transition :talk)
                                                  [:jmp done]]))))
                          [:jmp done])])

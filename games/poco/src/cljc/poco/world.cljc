@@ -65,8 +65,12 @@
      ;; the item lying in the room, and which block it's in (column, row)
      :pickup {:item :stick, :at [11 6]}
      ;; someone to talk to: `kind` says which picture (sprites/npcs/poses.edn), x and y
-     ;; where (the top left of their 16x32), and `says` what they say (two lines)
+     ;; where (the top left of their 16x32), and `says` what they say (two lines).
+     ;; `gives` (optional): an item they hand over the first time you talk to them,
+     ;; and what they say then
      :npcs [{:kind :dad, :x 40, :y 130
+             :gives {:item :sword
+                     :says ["IT IS DANGEROUS TO GO ALONE!" "TAKE THIS."]}
              :says ["HELLO SON!" "WATCH OUT FOR TEENAGERS!"]}]
      :rows ["################"
             "#______________#"

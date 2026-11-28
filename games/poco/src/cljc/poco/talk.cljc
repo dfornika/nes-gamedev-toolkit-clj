@@ -17,7 +17,7 @@
 (def width 28)
 
 (def messages
-  "[{:id [:found item], [:sign room] or [:npc room kind], :lines [first second]} ...]"
+  "[{:id [:found item], [:sign room], [:npc room kind] or [:gift room kind], :lines [first second]} ...]"
   (vec (concat
         (for [{:keys [id name doc]} items/items]
           {:id [:found id] :lines [(str "YOU GOT THE " name "!") doc]})
@@ -25,7 +25,11 @@
           {:id [:sign room] :lines sign})
         (for [[room {:keys [npcs]}] world/rooms
               {:keys [kind says]} npcs]
-          {:id [:npc room kind] :lines says}))))
+          {:id [:npc room kind] :lines says})
+        (for [[room {:keys [npcs]}] world/rooms
+              {:keys [kind gives]} npcs
+              :when gives]
+          {:id [:gift room kind] :lines (:says gives)}))))
 
 (defn number
   "The number of the message with this `id`."
