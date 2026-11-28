@@ -32,7 +32,7 @@
 
 (def walk-speed
   "How far the player walks each frame, in pixels."
-  1.5)
+  1.2)
 
 (def diagonal-speed
   "How far they walk along each axis when walking diagonally: the speed
@@ -83,7 +83,7 @@
 (def enemy-walk-every
   "An enemy moves a pixel every this many frames (a power of two: 1 is
   every frame, 2 every other). The player moves 1.5 pixels a frame."
-  1)
+  2)
 
 (def enemy-notice-range
   "How close the player has to be, in pixels (along each way), for an

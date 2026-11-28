@@ -69,17 +69,17 @@
      :pickup {:item :sword, :at [7 8]}
      ;; someone to talk to: `kind` says which picture (sprites/npcs/poses.edn), x and y
      ;; where (the top left of their 16x32), and `says` what they say (two lines).
-     :npcs [{:kind :dad, :x 112, :y 96
+     :npcs [{:kind :dad, :x 112, :y 72
              :says ["IT IS DANGEROUS TO GO ALONE!" "TAKE THE SWORD."]}]
      :rows ["################"
             "#______________#"
             "#______________#"
             "#______________#"
             "#______________#"
+            "#___F______F___#"
             "#______________#"
-            "#____F___F_____#"
-            "#____C___C_____#"
             "#______s_______#"
+            "#______________#"
             "#______________#"
             "#______________#"
             "#______________#"
