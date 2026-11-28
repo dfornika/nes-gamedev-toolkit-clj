@@ -252,7 +252,7 @@
   (let [m (inside-the-house! (game))]
     (is (zero? (bit-and sword-bit (harness/peek-at m :items))) "no sword yet")
     ;; from the door (120, 176) straight up: the sword lies in front of the dad
-    (walk! m :up 20)
+    (walk! m :up 50)
     (harness/frames! m 4)
     (is (pos? (bit-and sword-bit (harness/peek-at m :items))) "the sword is the player's")
     (is (= :talk (state m)) "and the game says so")
@@ -270,7 +270,7 @@
   (let [m (inside-the-house! (game))
         {:keys [x y]} (first (:npcs (get (into {} world/rooms) :house)))]
     (is (= [120 176] (where m)) "arrived at the door")
-    (walk! m :up 20)                                ; picks up the sword
+    (walk! m :up 50)                                ; picks up the sword
     (tap! m :a)
     (harness/frames! m 3)
     (walk! m :up 40)                                ; ...and walks into him

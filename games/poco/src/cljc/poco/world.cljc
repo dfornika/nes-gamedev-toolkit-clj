@@ -66,15 +66,12 @@
     {:indoors true   ; its own backdrop and palettes: black (see tiles.edn)
      :door {:to :home, :x 72, :y 76, :facing :down}
      ;; the item lying in the room, and which block it's in (column, row)
-     :pickup {:item :sword, :at [7 11]}
+     :pickup {:item :sword, :at [7 8]}
      ;; someone to talk to: `kind` says which picture (sprites/npcs/poses.edn), x and y
      ;; where (the top left of their 16x32), and `says` what they say (two lines).
-     :npcs [{:kind :dad, :x 112, :y 144
+     :npcs [{:kind :dad, :x 112, :y 96
              :says ["IT IS DANGEROUS TO GO ALONE!" "TAKE THE SWORD."]}]
      :rows ["################"
-            "#______________#"
-            "#______________#"
-            "#______________#"
             "#______________#"
             "#______________#"
             "#______________#"
@@ -83,6 +80,9 @@
             "#____F___F_____#"
             "#____C___C_____#"
             "#______s_______#"
+            "#______________#"
+            "#______________#"
+            "#______________#"
             "#______________#"
             "#______________#"
             "#######dd#######"]}]
