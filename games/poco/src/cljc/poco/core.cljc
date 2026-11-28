@@ -65,6 +65,20 @@
   "How long an enemy flickers after a hit."
   20)
 
+(def max-hearts
+  "How many hearts the player starts with (and the most they can have)."
+  3)
+
+(def invincible-frames
+  "How long the player flickers, and can't be hurt again, after an enemy
+  touches them."
+  60)
+
+(def touch-reach
+  "How close an enemy's feet have to get to the player's, in pixels, to
+  hurt them (they can't overlap: they're stopped at touching)."
+  2)
+
 (def enemy-walk-frames
   "How long an enemy walks one way before it thinks again: this many
   frames, plus a random number up to `enemy-walk-spread`. At a pixel a
@@ -140,6 +154,8 @@
    [:pose   :u8   {:doc "What to draw: 0 standing, 1 to 4 the steps of the walk, 5 and 6 the swing, 7 to 10 the steps of the walk with the weapon held up"}]
    [:winding :bool {:doc "B is held: the weapon is held up, ready to swing when it's let go"}]
    [:swing  :u8   {:doc "Frames left of swinging the stick (0: not swinging)"}]
+   [:hearts :u8 {:doc "Hearts the player has left (none: the game's over)"}]
+   [:invincible :u8 {:doc "Frames left of flickering after being hurt, when nothing can hurt the player"}]
    [:items  [:bits (into {} (map-indexed (fn [i {:keys [id]}] [id i]) items/items))]
     {:doc "The items the player has: a bit each, in the order of poco.items"}]
    [:message :u8 {:doc "Which of poco.talk's messages to show"}]
@@ -304,6 +320,8 @@
    (gen/move :pose [:imm 0])
    (gen/move :swing [:imm 0])
    (gen/move :winding [:imm 0])
+   (gen/move :hearts [:imm max-hearts])
+   (gen/move :invincible [:imm 0])
    (for [{:keys [index hp x y]} enemies]
      [[:lda [:imm hp]] [:sta [:+ :enemy-hp index]]
       [:lda [:imm x]] [:sta [:+ :enemy-x index]]
@@ -642,6 +660,55 @@
                  (hits swing-reach 1)
                  (hits sword-reach sword-damage))]))
 
+(def hurt-player
+  (sub/sub
+   :hurt-player
+   "An enemy in the room that's touching the player (and isn't stunned)
+  takes a heart off them, and then they flicker for `invincible-frames`,
+  when nothing can hurt them. Out of hearts, the game's over: back to the
+  title."
+   (let [{:keys [left top right bottom]} feet
+         near [(- left touch-reach) (- top touch-reach) (+ right touch-reach) (+ bottom touch-reach)]
+         done (asm/genlabel "unhurt")]
+     [[:lda :invincible]
+      (gen/when-flag :not-zero
+                     [:dec :invincible]
+                     [:jmp done])
+      (by-room
+       (fn [name]
+         (for [{:keys [index] :as who} (enemies-in name)]
+           (alive who
+                  [[:lda [:+ :enemy-hurt index]]
+                   (gen/when-flag
+                    :zero
+                    (when-overlapping-enemy index near
+                                            [[:dec :hearts]
+                                             (gen/move :invincible [:imm invincible-frames])
+                                             [:lda :hearts]
+                                             (gen/when-flag :zero (rt/transition :title))
+                                             [:jmp done]]))]))))
+      [:label done]])))
+
+(def draw-hearts
+  (sub/sub
+   :draw-hearts
+   "The player's hearts, in the top left of the screen: a full one for
+  each they have, and an outline for each they've lost."
+   (let [full (tileset/tile art/sprite-tiles :heart)
+         empty (tileset/tile art/sprite-tiles :heart-empty)
+         p (:palette art/heart-look)
+         oam (fn [i field] [:+ :oam (+ (* 4 i) field)])]
+     [[:ldx :rt/oam-next]
+      (for [i (range max-hearts)]
+        [[:lda [:imm 7]] [:sta (oam i 0) :x]
+         [:lda :hearts]
+         [:cmp [:imm (inc i)]]
+         (gen/if-flag :carry [:lda [:imm full]] [:lda [:imm empty]])
+         [:sta (oam i 1) :x]
+         [:lda [:imm p]] [:sta (oam i 2) :x]
+         [:lda [:imm (+ 8 (* 10 i))]] [:sta (oam i 3) :x]])
+      [:txa] [:clc] [:adc [:imm (* 4 max-hearts)]] [:sta :rt/oam-next]])))
+
 (def swing-stick
   (sub/sub
    :swing-stick
@@ -963,6 +1030,15 @@
     [:lda :player-pictures :x]
     (call draw-picture)]))
 
+(def draw-player-unless-flickering
+  (sub/sub
+   :draw-player-unless-flickering
+   "Draw the player, but not every other few frames while they're
+  flickering after being hurt."
+   [[:lda :invincible]
+    [:and [:imm 4]]
+    (gen/when-flag :zero (call draw-player))]))
+
 ;; ---------------------------------------------------------------------------
 ;; The items screen
 
@@ -1142,10 +1218,12 @@
             (call enter-door)
             (call pick-up)
             (call read-sign)
-            (call draw-player)
+            (call draw-player-unless-flickering)
             (call talk-to)
             (call move-enemies)
+            (call hurt-player)
             (call draw-characters)
+            (call draw-hearts)
             (rt/when-pressed :start (rt/transition :items))
             (rt/when-pressed :select (rt/transition :title))]})
 

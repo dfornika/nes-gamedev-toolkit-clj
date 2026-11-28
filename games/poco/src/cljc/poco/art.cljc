@@ -297,13 +297,40 @@
                                (for [{:keys [id drawing]} items/items]
                                  [(keyword "item" (name id)) drawing])))))
 
+(def heart-look
+  "How the hearts are drawn: a sprite palette that has a red in it (the
+  importer picked the palettes, so look), the digit of that red, and the
+  digit of the lightest color there, for the shine."
+  (or (first (for [[i p] (map-indexed vector (:palettes art))
+                   [c color] (map-indexed vector p)
+                   :when (#{0x05 0x06 0x15 0x16 0x26} color)]
+               {:palette i :red (inc c) :shine (inc (.indexOf (vec p) (apply max p)))}))
+      {:palette 0 :red 1 :shine 3}))
+
+(defn- heart-tile [full?]
+  (let [r (str (:red heart-look)) w (str (if full? (:shine heart-look) (:red heart-look))) i (if full? r ".")]
+    (chr/tile [(str "." r r ".." r r ".")
+               (str r w r i i i i r)
+               (str r w i i i i i r)
+               (str r i i i i i i r)
+               (str "." r i i i i r ".")
+               (str ".." r i i r "..")
+               (str "..." r r "...")
+               "........"])))
+
+(def hearts
+  "A heart, full and empty (an outline): 8x8 sprite tiles."
+  {:full (heart-tile true) :empty (heart-tile false)})
+
 (def sprite-tiles
   "The sprites' graphics (the second pattern table): tile 0 is blank, and
   the importer's pictures come next, numbered from 1 (the player, the
   enemies, the explosion), then the items screen's cursor."
   (tileset/tileset [[:blank  [chr/blank]]
                     [:sprites (map chr/tile (:tiles art))]
-                    [:cursor [cursor]]]))
+                    [:cursor [cursor]]
+                    [:heart [(:full hearts)]]
+                    [:heart-empty [(:empty hearts)]]]))
 
 (defn palette-set
   "The backdrop and four background palettes (names, see palettes.edn) of a
