@@ -302,13 +302,18 @@
      (gen/move16 :rt/map [:imm (keyword "solid" n)])]))
 
 (defn draw-room
-  "Draw the room the player is in (the screen goes blank while it does)."
+  "Draw the room the player is in (the screen goes blank while it does: in
+  black, the backdrop color until the room's own palettes are written last,
+  so it doesn't flash green between rooms)."
   []
   (rt/draw-screen
-   (by-room world-palettes)
+   (video-address 0x3F00)
+   [[:lda [:imm 0x0F]] [:sta :ppudata]]
    (by-room room-background)
    (by-room guest-palettes)
-   (by-room take-away-pickup)))
+   (by-room take-away-pickup)
+   (by-room world-palettes)
+   (video-address 0x2000)))
 
 (def start-game
   [(gen/move :room [:imm (world/room-number (:room world/start))])
@@ -700,7 +705,7 @@
          oam (fn [i field] [:+ :oam (+ (* 4 i) field)])]
      [[:ldx :rt/oam-next]
       (for [i (range max-hearts)]
-        [[:lda [:imm 3]] [:sta (oam i 0) :x]
+        [[:lda [:imm 7]] [:sta (oam i 0) :x]
          [:lda :hearts]
          [:cmp [:imm (inc i)]]
          (gen/if-flag :carry [:lda [:imm full]] [:lda [:imm empty]])
