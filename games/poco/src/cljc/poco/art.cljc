@@ -291,12 +291,15 @@
   "The 16x16 blocks that backgrounds are made of: four tiles, and which of
   the four background palettes (`palettes`) colors them. :kind says what
   it's like to walk into: :solid blocks the player, :empty doesn't."
-  (let [palette-numbers (into {} (map-indexed (fn [i name] [name i])) (:palettes background))]
+  (let [names (fn [palettes] (into {} (map-indexed (fn [i name] [name i])) palettes))
+        ;; the world's palette names, and the indoor ones in the same four places
+        palette-numbers (merge (names (get-in background [:indoors :palettes])) (names (:palettes background)))]
     (into {} (for [{:keys [id palette kind]} (:metatiles background)]
                [id (cond-> {:tiles (tileset/block tiles id)
                             :palette (or (palette-numbers palette)
                                          (throw (ex-info (str "tiles.edn: " (pr-str id) " is in the palette " (pr-str palette)
-                                                              ", which isn't one of the room's: " (pr-str (:palettes background)))
+                                                              ", which isn't one of the palettes: " (pr-str (:palettes background))
+                                                              " or indoors " (pr-str (get-in background [:indoors :palettes])))
                                                          {})))}
                      kind (assoc :kind kind))]))))
 
@@ -306,6 +309,9 @@
 (def backdrop
   "The color behind everything (the grass shows it through)."
   (palette/color (:backdrop background)))
+
+(def ^:private sprite-palettes
+  (vec (take 4 (concat (:palettes art) (mapcat val guest-palettes)))))
 
 (def palettes
   "Four background palettes (each three colors besides the backdrop) and
@@ -317,4 +323,13 @@
     :background (mapv (:colors background) (:palettes background))
     ;; the shared palettes, then (to start with) the first guest's: a room
     ;; that shows another guest loads its own over them
-    :sprites    (vec (take 4 (concat (:palettes art) (mapcat val guest-palettes))))}))
+    :sprites    sprite-palettes}))
+
+(def indoor-palettes
+  "The palettes of a room that's `:indoors` (see tiles.edn): the same
+  sprites, another backdrop and background palettes."
+  (let [{:keys [backdrop palettes]} (:indoors background)]
+    (palette/palettes
+     {:backdrop   (palette/color backdrop)
+      :background (mapv (:colors background) palettes)
+      :sprites    sprite-palettes})))

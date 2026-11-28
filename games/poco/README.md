@@ -23,7 +23,7 @@ Change something, save, run that line again: a new game, in under a second.
 
 | File | What's in it |
 |------|--------------|
-| `src/cljc/poco/world.cljc` | **The rooms**, drawn with letters (`T` tree, `~` water, `=` path, `#` brick, `d` door, `_` wooden floor, `s` a stick to pick up, `S` a sign). Add a room, add a door to it. |
+| `src/cljc/poco/world.cljc` | **The rooms**, drawn with letters (`T` tree, `~` water, `=` path, `#` brick, `d` door, `_` wooden floor, `s` a stick to pick up, `S` a sign, `F` and `C` a burning cauldron, `s` the sword). Add a room, add a door to it. |
 | `resources/assets/tiles.edn` | **The background's tiles**: each a cell of a tilesheet (`tiles/outdoors.png`) or a drawing in text (`. 1 2 3`), its palette by name, and what it's like to walk into (`:kind`). `:over` draws one on another (the stick on the floor). The colors are in `palettes.edn`. See "Drawing the background". |
 | `src/cljc/poco/art.cljc` | **How things look**: reads those files, and puts the pictures and colors together; which picture is which step of the walk (`poses`, from `poses.edn`). |
 | `resources/assets/items.edn`, `palettes.edn` | **The items**, as data: each one's drawing (text, a letter a pixel), palette (by name), words, and whether you start with it. `src/cljc/poco/items.cljc` reads and checks them (`cartridj.assets`). |
@@ -140,9 +140,11 @@ once in `poco.art/all-pictures`, and the ROM keeps its pieces as data
 (`picture-tables`). `draw-picture` in `core.cljc` draws any of them from its
 number, so a new picture costs a few bytes of data, not code.
 
+**Indoors:** a room with `:indoors true` in `world.cljc` (the house) has a backdrop and background palettes of its own (`:indoors` in `tiles.edn`: black, with flame, iron and screen palettes in the places of the grass, trees and water), loaded when you walk in. `:wood` (the brick, the sword) is in the same place in both.
+
 ## In the game
 
-D-pad: walk. A: read a sign or talk to someone (face them, close up; A or B closes the text). People and the teenager can't be walked through. B: swing the stick (once you've picked it up) or the wooden sword, which the dad in the house gives you the first time you talk to him (it reaches 16 pixels instead of 10, and takes two hits off instead of one: `sword-reach`, `sword-damage`; the swing pictures still show the stick): it hits what's just in front of you, and the teenager wanders about, and explodes after three hits. Start: the items screen (D-pad moves the cursor; Start or B goes back). Select: back to the title.
+D-pad: walk. A: read a sign or talk to someone (face them, close up; A or B closes the text). People and the teenager can't be walked through. B: swing the stick (once you've picked it up) or the wooden sword, which lies on the floor in front of the dad in the house (it reaches 16 pixels instead of 10, and takes two hits off instead of one: `sword-reach`, `sword-damage`; the swing pictures still show the stick): it hits what's just in front of you, and the teenager wanders about, and explodes after three hits. Start: the items screen (D-pad moves the cursor; Start or B goes back). Select: back to the title.
 Walk through a gap in the trees into the next room, or into the brick house's door to go inside (and out again through the door at the bottom). There's a stick lying on the floor inside: walk over it to pick it up (then look in the items screen). You start without it; `starting` in `poco.items` says what you begin with. Walking diagonally is no faster than straight: both directions are slowed to 0.7071 (1 / the square root of 2) of the speed.
 
 ## Looking inside

@@ -6,4 +6,7 @@
  :firecracker [:white :red :dark-red]
  :grass       [:light-green :dark-green :light-yellow]
  :trees       [:dark-green :green :dark-brown]
- :water       [:azure :light-azure :white]}
+ :water       [:azure :light-azure :white]
+ :flame       [:light-yellow :light-orange :red]
+ :iron        [:light-gray :gray :dark-gray]
+ :screen      [:pale-cyan :gray :dark-gray]}

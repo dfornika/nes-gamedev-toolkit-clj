@@ -6,8 +6,9 @@
 
     .  grass         f  flowers       =  path
     T  tree (solid)  ~  water (solid) #  brick wall (solid)
-    d  door          _  wooden floor  s  a stick, to pick up
+    d  door          _  black floor (indoors)   s  the wooden sword, to pick up
     S  sign (solid): face it and press A to read it
+    F  flame, C  cauldron (solid; a burning cauldron is a flame over a cauldron)
 
   A door takes you inside (or back out): `:door` says where to, and where
   you appear there. Walk into any `d` block.
@@ -36,7 +37,8 @@
 
 (def legend
   {\. :grass, \f :flowers, \T :tree, \~ :water, \= :path, \# :brick,
-   \d :door, \_ :floor, \s :stick, \S :sign})
+   \d :door, \_ :void, \s :sword, \S :sign
+   \F :flame, \C :cauldron})
 
 (def rooms
   "[[name {:rows (15 of 16 characters) :exits {:up :down :left :right room-name}}] ...]"
@@ -61,25 +63,22 @@
             "TTTTTTTTTTTTTTTT"]}]
 
    [:house
-    {:door {:to :home, :x 72, :y 76, :facing :down}
+    {:indoors true   ; its own backdrop and palettes: black (see tiles.edn)
+     :door {:to :home, :x 72, :y 76, :facing :down}
      ;; the item lying in the room, and which block it's in (column, row)
-     :pickup {:item :stick, :at [11 6]}
+     :pickup {:item :sword, :at [7 8]}
      ;; someone to talk to: `kind` says which picture (sprites/npcs/poses.edn), x and y
      ;; where (the top left of their 16x32), and `says` what they say (two lines).
-     ;; `gives` (optional): an item they hand over the first time you talk to them,
-     ;; and what they say then
-     :npcs [{:kind :dad, :x 40, :y 130
-             :gives {:item :sword
-                     :says ["IT IS DANGEROUS TO GO ALONE!" "TAKE THIS."]}
-             :says ["HELLO SON!" "WATCH OUT FOR TEENAGERS!"]}]
+     :npcs [{:kind :dad, :x 112, :y 72
+             :says ["IT IS DANGEROUS TO GO ALONE!" "TAKE THE SWORD."]}]
      :rows ["################"
             "#______________#"
-            "#_##___________#"
             "#______________#"
             "#______________#"
             "#______________#"
-            "#__________s___#"
+            "#___F______F___#"
             "#______________#"
+            "#______s_______#"
             "#______________#"
             "#______________#"
             "#______________#"
