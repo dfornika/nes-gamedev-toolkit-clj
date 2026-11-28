@@ -12,7 +12,10 @@
     R  road: the path in gray (only in a room with `:palettes :streets`)
 
   A door takes you inside (or back out): `:door` says where to, and where
-  you appear there. Walk into any `d` block.
+  you appear there. Walk into any `d` block. A room with more than one door
+  has `:doors` instead, a list of them, each with the block it's in
+  (`:at [column row]`) as well as where it goes: two houses, two rooms. A
+  door with no `:at` is every `d` block that isn't named by another.
 
   `:npcs` are people standing in a room, who talk when faced and A is
   pressed; `:enemies` stand there too (and will do more). Neither can be
@@ -43,32 +46,32 @@
 
 (def rooms
   "[[name {:rows (15 of 16 characters) :exits {:up :down :left :right room-name}}] ...]"
-  [[:home
-    {:exits {:up :river, :right :park}
+  [[:oriole-and-toronto
+    {:exits {:up :field-left, :right :oriole-mid}
      :palettes :streets   ; no water here: the third palette is gray, for the road
-     :door {:to :house, :x 120, :y 176, :facing :up}
+     :door {:to :jeffs-house, :x 120, :y 176, :facing :up}
      :sign ["WELCOME TO" "PORT COQUITLAM!"]
-     :rows ["TTTTTTT..TTTTTTT"
-            "T..............T"
-            "T..f.......T...T"
-            "T..............T"
-            "T..####....f...T"
-            "T..#dd#........T" ; the house's door
-            "T......RRRRRRRRR"  ; the gap on the right
-            "T......RRRRRRRRR"
-            "T...f..RRRRRRRRR"
-            "T.S....RR......T"
-            "T.T....RR...f..T"
-            "T......RR......T"
-            "T..f...RR...T..T"
-            "T......RR......T"
-            "TTTTTTTTTTTTTTTT"]}]
+     :rows ["TTTTTTTT=TTTTTTT"
+            "T...........T..."
+            "T..f............"
+            "T.......####T..."
+            "T.......##d#T..."
+            "T......SRR..T..."
+            "T...RRRRRRRRRRRR"
+            "T...RRRRRRRRRRRR"
+            "T...RRRRRRRRRRRR"
+            "T...RRR........."
+            "T.T.RRR.....f..."
+            "T...RRR........."
+            "T...RRR........."
+            "T...RRR........."
+            "T...RRR........T"]}]
 
-   [:house
+   [:jeffs-house
     {:palettes :indoors   ; its own backdrop and palettes: black (see :palette-sets in tiles.edn)
-     :door {:to :home, :x 72, :y 76, :facing :down}
+     :door {:to :oriole-and-toronto, :x 160, :y 76, :facing :down}
      ;; the item lying in the room, and which block it's in (column, row)
-     :pickup {:item :sword, :at [7 8]}
+     :pickup {:item :sword, :at [7 7]}
      ;; someone to talk to: `kind` says which picture (sprites/npcs/poses.edn), x and y
      ;; where (the top left of their 16x32), and `says` what they say (two lines).
      :npcs [{:kind :dad, :x 112, :y 72
@@ -89,65 +92,179 @@
             "#______________#"
             "#######dd#######"]}]
 
-   [:park
-    {:exits {:left :home, :up :woods}
+   [:oriole-and-regina
+    {:exits {:left :oriole-mid, :up :field-right}
      :palettes :streets
      ;; `hp`: how many hits it takes; `when-close`: what it does when the
      ;; player is near: :chase, :flee, or :either (it picks, each time)
      :enemies [{:kind :teenager, :x 176, :y 80, :hp 3, :when-close :either}]
-     :rows ["TTTTTTT..TTTTTTT"
-            "T......==......T"
-            "T.f....==....f.T"
-            "T......==......T"
-            "T......==......T"
-            "T......==..f...T"
-            "RRRRRRRRR......T" ; the gap on the left
-            "RRRRRRRRR..f...T"
-            "RRRRRRRRR......T"
-            "T......==......T"
-            "T......==..T...T"
-            "T......==......T"
-            "T.f....==....f.T"
-            "T......==......T"
-            "TTTTTTTTTTTTTTTT"]}]
+     :rows ["TTTTTT===TTTTTTT"
+            "......===......T"
+            "..f...RRR....f.T"
+            ".####.RRR..###.T"
+            ".####.RRR..###.T"
+            "......RRR..f...T"
+            "RRRRRRRRRRRRRRRR" ; the gap on the left
+            "RRRRRRRRRRRRRRRR"
+            "RRRRRRRRRRRRRRRR"
+            "......RRR......T"
+            ".####.RRR.####.T"
+            ".####.RRR.####.T"
+            "......RRR....f.T"
+            "......RRR......T"
+            "T.....RRR......T"]}]
+   
+   [:brents-house
+    {:palettes :indoors   ; its own backdrop and palettes: black (see :palette-sets in tiles.edn)
+     :door {:to :oriole-mid, :x 172, :y 76, :facing :down}
+     ;; the item lying in the room, and which block it's in (column, row)
+     ;; someone to talk to: `kind` says which picture (sprites/npcs/poses.edn), x and y
+     ;; where (the top left of their 16x32), and `says` what they say (two lines).
+     :npcs []
+     :rows ["################"
+            "#______________#"
+            "#______________#"
+            "#______________#"
+            "#______________#"
+            "#______________#"
+            "#______________#"
+            "#______________#"
+            "#______________#"
+            "#______________#"
+            "#______________#"
+            "#______________#"
+            "#______________#"
+            "#______________#"
+            "#######dd#######"]}]
+   
+   [:tylers-house
+    {:palettes :indoors   ; its own backdrop and palettes: black (see :palette-sets in tiles.edn)
+     :door {:to :oriole-mid, :x 62, :y 76, :facing :down}
+     ;; the item lying in the room, and which block it's in (column, row)
+     ;; someone to talk to: `kind` says which picture (sprites/npcs/poses.edn), x and y
+     ;; where (the top left of their 16x32), and `says` what they say (two lines).
+     :npcs []
+     :rows ["################"
+            "#______________#"
+            "#______________#"
+            "#______________#"
+            "#______________#"
+            "#______________#"
+            "#______________#"
+            "#______________#"
+            "#______________#"
+            "#______________#"
+            "#______________#"
+            "#______________#"
+            "#______________#"
+            "#______________#"
+            "#######dd#######"]}]
 
-   [:river
-    {:exits {:down :home, :right :woods}
-     :rows ["TTTTTTTTTTTTTTTT"
-            "T..............T"
-            "T..~~~~~~~~~...T"
-            "T..~~~~~~~~~...T"
-            "T.f............T"
-            "T..............T"
-            "T..............." ; the gap on the right
-            "T..............."
-            "T..............T"
-            "T..~~~~~~~~~...T"
-            "T..~~~~~~~~~...T"
-            "T......f.......T"
-            "T..............T"
-            "T......==......T"
-            "TTTTTTT..TTTTTTT"]}]
+   [:oriole-mid
+    {:exits {:left :oriole-and-toronto, :right :oriole-and-regina, :up :field-mid}
+     :palettes :streets
+     :doors[{:at [ 4  4] :to :tylers-house, :x 120, :y 176, :facing :up}
+            {:at [11  4] :to :brents-house, :x 120, :y 176, :facing :up}]
+     ;; `hp`: how many hits it takes; `when-close`: what it does when the
+     ;; player is near: :chase, :flee, or :either (it picks, each time)
+     :enemies [{:kind :teenager, :x 176, :y 80, :hp 3, :when-close :either}]
+     :rows ["TTTTTT==TTTTTTTT"
+            "................"
+            "..f..........f.."
+            "..####...####..."
+            "..##d#...##d#..."
+            "...........f...."
+            "RRRRRRRRRRRRRRRR"
+            "RRRRRRRRRRRRRRRR"
+            "RRRRRRRRRRRRRRRR"
+            "................"
+            "...........T...."
+            "..####....####.."
+            "..####....####.."
+            "................"
+            "TRRRRRRRRRRRRRRT"]}]
 
-   [:woods
-    {:exits {:left :river, :down :park}
+   [:hyde-creek
+    {:exits {:down :field-right}
      :rows ["TTTTTTTTTTTTTTTT"
-            "T...T......T...T"
+            "T............~~~"
+            "T..~~~~~~~~~~~~~"
+            "T~~~~~~~~~~~~~=="
+            "T~~============."
+            "====...........T"
             "T..............T"
-            "T.....T....T...T"
             "T..............T"
-            "T..T.......T...T"
-            "...............T" ; the gap on the left
+            "T..............T"
+            "T..............T"
+            "T...........f..T"
+            "T..............T"
+            "T.........f....T"
+            "T..f...........T"
+            "T............TTT"]}]
+
+   [:field-right
+    {:exits {:up :hyde-creek, :down :oriole-and-regina, :left :field-mid}
+     :rows ["T............TTT"
+            ".............T.T"
             "...............T"
-            "T.....T........T"
-            "T..............T"
-            "T...T.....T....T"
-            "T..............T"
-            "T.....T....T...T"
+            ".............T.T"
+            "...............T"
+            "............T..T"
+            "................" ; the gap on the left
+            "...~............"
+            "...~.......T...T"
+            "...~........T..T"
+            "...~...........T"
+            "..=~........T..T"
+            ".==~.....T.....T"
+            "TT==.T........TT"
+            "TTTTTT===TTTTTTT"]}]
+   
+   [:field-mid
+    {:exits {:down :oriole-mid, :left :field-left :right :field-right}
+     :palettes :streets
+     :rows ["...............T"
+            "................"
+            "................"
+            "................"
+            "...RRRRRRRRRR..."
+            "...RRRRRRRRRR..."
+            "...RRRRRRRRRR..." ; the gap on the left
+            "...RRRRRRRRRR..."
+            "...RRRRRRRRRR..."
+            "...RRRRRRRRRR..."
+            "...RRRRRRRRRR..."
+            "...RRRRRRRRRR..."
+            "................"
             "TT............TT"
-            "TTTTTTT..TTTTTTT"]}]])
+            "TTTTTT==TTTTTTTT"]}]
+   
+   [:field-left
+    {:exits {:down :oriole-and-toronto :right :field-mid}
+     :palettes :streets
+     :rows ["TTTTT..........."
+            "T..............."
+            "T..............."
+            "T..............."
+            "T..............."
+            "T..............."
+            "T..............." ; the gap on the left
+            "T..............."
+            "T..............."
+            "T..............."
+            "T..............."
+            "T..............."
+            "T..............."
+            "TT..T.......T.TT"
+            "TTTTTTTT=TTTTTTT"]}]])
 
 (def room-names (mapv first rooms))
+
+(defn doors
+  "A room's doors, as a list: its `:doors`, or its one `:door`. Those that
+  name their block (`:at`) come first, so one without is only what's left."
+  [room]
+  (sort-by (comp nil? :at) (or (:doors room) (some-> (:door room) vector))))
 
 (defn room-number
   "The number the game keeps for the room called `name`."
@@ -157,7 +274,7 @@
 
 (def start
   "The room the game starts in, and where the player stands."
-  {:room :home :x 24 :y 96})
+  {:room :oriole-and-toronto :x 24 :y 96})
 
 (defn- metatiles-for
   "The blocks of room `name`, colored by its palette set, and only those

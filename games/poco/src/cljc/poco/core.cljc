@@ -22,6 +22,7 @@
             [cartridj.runtime :as rt]
             [cartridj.tileset :as tileset]
             [poco.art :as art]
+            [poco.blocks :as blocks]
             [poco.items :as items]
             [poco.menu :as menu]
             [poco.talk :as talk]
@@ -269,12 +270,27 @@
          (for [color palette]
            [[:lda [:imm color]] [:sta :ppudata]])]))))
 
+(defn- room-background
+  "Inside draw-screen: draw the background of room `name`, from its blocks
+  (see poco.blocks), and make it the screen that `solid-at` asks about."
+  [name]
+  (let [n (clojure.core/name name)]
+    [(video-address 0x2000)
+     (gen/move16 :rt/pointer [:imm (keyword "blocks" n)])
+     (call blocks/draw-blocks)
+     (gen/move16 :rt/pointer [:imm (keyword "attrs" n)])
+     (call blocks/draw-attributes)
+     ;; (as cartridj.runtime/background does) it doesn't scroll
+     (gen/move16 :camera/x [:imm 0])
+     (gen/move :scroll/on [:imm 0])
+     (gen/move16 :rt/map [:imm (keyword "solid" n)])]))
+
 (defn draw-room
   "Draw the room the player is in (the screen goes blank while it does)."
   []
   (rt/draw-screen
    (by-room world-palettes)
-   (by-room #(rt/background %))
+   (by-room room-background)
    (by-room guest-palettes)
    (by-room take-away-pickup)))
 
@@ -463,20 +479,26 @@
   (sub/sub
    :enter-door
    "If the player's feet are in a door, go through it: into the room it
-  leads to (see :door in poco.world), at the place it says."
+  leads to (see :door and :doors in poco.world), at the place it says."
    [(rt/probe (gen/whole :player/x) (quot (+ (:left feet) (:right feet)) 2)
               (gen/whole :player/y) (:top feet))
     (rt/on-kinds
      [:door]
      (by-room
       (fn [name]
-        (if-let [{:keys [to x y facing]} (get-in (into {} world/rooms) [name :door])]
-          [(gen/move :room [:imm (world/room-number to)])
+        ;; after the probe, :rt/px is the x of the block the feet are in, and Y its row
+        (for [{:keys [at to x y facing]} (world/doors (get (into {} world/rooms) name))
+              :let [skip (asm/genlabel "door")]]
+          [(when at
+             (let [[c r] at]
+               [[:lda :rt/px] [:and [:imm 0xF0]] [:cmp [:imm (* 16 c)]] [:bne skip]
+                [:cpy [:imm r]] [:bne skip]]))
+           (gen/move :room [:imm (world/room-number to)])
            (gen/move16 :player/x [:imm (gen/fixed x)])
            (gen/move16 :player/y [:imm (gen/fixed y)])
            (gen/move :facing [:imm (.indexOf art/directions facing)])
-           (rt/restart)]
-          []))))]))
+           (rt/restart)
+           [:label skip]]))))]))
 
 (def pick-up
   (sub/sub
@@ -1179,9 +1201,12 @@
     :tiles (:tiles art/tiles)
     :sprite-tiles (:tiles art/sprite-tiles)
     :palettes art/palettes
-    :screens (assoc world/screens :items menu/screen-data)
+    :screens {:title (:title world/screens) :items menu/screen-data}
     :tables (merge
              art/picture-tables
+             blocks/corner-tables
+             (into {} (for [[name {:keys [rows]}] world/rooms]
+                        (blocks/room-tables name world/legend rows (world/screens name))))
              (into {} (for [set-name (cons nil (keys (:palette-sets art/background)))]
                         [(palette-table set-name) (vec (take 16 (art/palettes-in set-name)))]))
              {:item-palettes menu/palettes

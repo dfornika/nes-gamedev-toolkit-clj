@@ -145,9 +145,28 @@
                                 ;; writing 1 makes the controller start again from A
                                 (when (and (= addr 0x4016) (odd? value)) (reset! reading 0))
                                 (write addr value))})
-         {:keys [^js mem] :as m} (machine prg org {:cpu cpu :bus controller})]
+         ;; video memory, as far as writes through $2006 and $2007 go: a test can
+         ;; look at what the game drew (`:vram`, 16 KB)
+         vram (js/Uint8Array. 0x4000)
+         ppu (atom {:high? true :address 0 :step 1})
+         video (fn [{:keys [read write]}]
+                 {:read (fn [addr]
+                          (when (= addr 0x2002) (swap! ppu assoc :high? true))   ; reading the status restarts the address
+                          (read addr))
+                  :write (fn [addr value]
+                           (case addr
+                             0x2000 (swap! ppu assoc :step (if (pos? (bit-and value 4)) 32 1))
+                             0x2006 (swap! ppu (fn [p] (if (:high? p)
+                                                         (assoc p :high? false :address (bit-or (bit-and (:address p) 0xFF) (bit-shift-left (bit-and value 0x3F) 8)))
+                                                         (assoc p :high? true :address (bit-or (bit-and (:address p) 0x3F00) value)))))
+                             0x2007 (let [{:keys [address step]} @ppu]
+                                      (aset vram (bit-and address 0x3FFF) value)
+                                      (swap! ppu assoc :address (+ address step)))
+                             nil)
+                           (write addr value))})
+         {:keys [^js mem] :as m} (machine prg org {:cpu cpu :bus (comp controller video)})]
      (aset mem 0x2002 0x80)   ; PPUSTATUS: always 'in vertical blank'
-     (assoc m :held held :labels labels :symbols symbols))))
+     (assoc m :held held :labels labels :symbols symbols :vram vram))))
 
 (defn boot!
   "Run from RESET to the top of the main loop. Returns the machine."

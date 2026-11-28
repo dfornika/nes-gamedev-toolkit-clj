@@ -2,6 +2,7 @@
   (:require [clojure.tools.build.api :as b]
             [clojure.java.io :as io]
             [clojure.pprint :as pprint]
+            [poco.check :as check]
             [poco.import :as import]
             [cartridj.rom-edn :refer [container]]
             [cartridj.rom :refer [ines]]))
@@ -35,8 +36,14 @@
     (with-open [w (io/writer rom-edn-path)]
       (pprint/pprint container w))))
 
+(defn check
+  "Look over the map for mistakes (poco.check)."
+  [_]
+  (check/report))
+
 (defn rom
   [_]
+  (check/report)
   (let [cartridge (build-game)
         chr (get-in cartridge [:source :chr])
         ines-data (assoc cartridge :chr chr)
