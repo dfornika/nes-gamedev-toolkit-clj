@@ -200,13 +200,14 @@
       (is (= [(:x back) (:y back)] (where m)) "in front of the door"))))
 
 (deftest every-door-leads-where-it-says
-  (doseq [[name room] world/rooms
-          {:keys [at to x y] door-facing :facing} (world/doors room)
+  (doseq [[name details] world/rooms
+          {:keys [at to x y] door-facing :facing} (world/doors details)
           :let [[c r] (or at (door-block name))
+                bottom? (= r 14)   ; a door in the bottom row is walked down into
                 m (game)]]
-    (go-to! m name (* 16 c) (- (* 16 (inc r)) 20))
-    (harness/poke-at! m :facing (.indexOf art/directions :up))
-    (walk-out! m :up 80)
+    (go-to! m name (* 16 c) (if bottom? (- (* 16 r) 28) (- (* 16 (inc r)) 20)))
+    (harness/poke-at! m :facing (.indexOf art/directions (if bottom? :down :up)))
+    (walk-out! m (if bottom? :down :up) 80)
     (harness/frames! m 3)
     (is (= to (room m)) (str "the door at " [c r] " of " name " goes to " to))
     (is (= [x y] (where m)) (str "the door at " [c r] " of " name " puts you where it says"))
