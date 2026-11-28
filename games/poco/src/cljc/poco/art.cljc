@@ -66,9 +66,11 @@
 
 (def steps
   "How many pictures a direction has: standing (0), the walk's four (1 to
-  4), then the swing's (5 on)."
+  4), the swing's (5 and 6), then the walk's four again with the weapon
+  held up (7 to 10): the swing's first picture from the top down to the
+  waist, over the walk's legs."
   (let [{:keys [walk swing]} (:down poses)]
-    (+ 1 (count walk) (count swing))))
+    (+ 1 (count walk) (count swing) (count walk))))
 
 (def guest-palettes
   "{character [palette ...]}: the sprite palettes a character brings, in
@@ -156,11 +158,17 @@
 
 (defn pose-pieces
   "The pieces for a direction and a step: 0 is standing, 1 to 4 the walk
-  cycle, and 5 on the swing of the stick. A picture that hasn't been
-  imported yet is drawn as the direction's standing one."
+  cycle, 5 and 6 the swing of the stick, and 7 on the walk with the weapon
+  held up (the swing's first picture on top of the walk's legs). A picture
+  that hasn't been imported yet is drawn as the direction's standing one."
   [direction step]
   (let [{:keys [stand walk swing flip?]} (poses direction)
-        picture (nth (concat [stand] walk swing) step)
+        plain (+ 1 (count walk) (count swing))
+        picture (if (< step plain)
+                  (nth (concat [stand] walk swing) step)
+                  ;; the legs of the walk's picture: the second of [head legs]
+                  (let [legs (nth walk (- step plain))]
+                    [(first swing) (if (vector? legs) (second legs) legs)]))
         have? (every? frames (if (vector? picture) picture [picture]))]
     (pieces (if have? picture stand) flip?)))
 

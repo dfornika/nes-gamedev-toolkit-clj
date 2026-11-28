@@ -97,7 +97,7 @@ bin/fetch-art /mnt/c/Users/you/art/poco/resources/assets && clojure -T:build til
 Name each picture `player-NN.png`. `sprites/player/poses.edn` says which is
 which: for each direction (`:down :up :left :right`) a `:stand` picture and a
 `:walk` cycle of four and a `:swing` of two (08 and 09 facing us, 10 and 11
-facing away, 12 and 13 facing right: B swings the stick). `(poco.art/missing)` lists the ones named but not
+facing away, 12 and 13 facing right: the first is the weapon held up while B is held, the second as it comes down when B is let go). Walking with it held up isn't drawn separately: it's the first swing picture's top half over the walk's legs (poses 7 to 10), until there are pictures for it. `(poco.art/missing)` lists the ones named but not
 imported yet; they're drawn as that direction's standing picture, so the
 game always works. Left is drawn as right, mirrored (`:left {:mirror :right}`), so
 side-on art only needs to be made facing right.
@@ -144,7 +144,7 @@ number, so a new picture costs a few bytes of data, not code.
 
 ## In the game
 
-D-pad: walk. A: read a sign or talk to someone (face them, close up; A or B closes the text). People and the teenager can't be walked through. B: swing the stick (once you've picked it up) or the wooden sword, which lies on the floor in front of the dad in the house (it reaches 16 pixels instead of 10, and takes two hits off instead of one: `sword-reach`, `sword-damage`; the swing pictures still show the stick): it hits what's just in front of you, and the teenager wanders about, and explodes after three hits. Start: the items screen (D-pad moves the cursor; Start or B goes back). Select: back to the title.
+D-pad: walk. A: read a sign or talk to someone (face them, close up; A or B closes the text). People and the teenager can't be walked through. B: hold it to hold the stick (once you've picked it up) or the wooden sword up, and walk about with it up; let go to swing it. The wooden sword, which lies on the floor in front of the dad in the house (it reaches 16 pixels instead of 10, and takes two hits off instead of one: `sword-reach`, `sword-damage`; the swing pictures still show the stick): it hits what's just in front of you, and the teenager wanders about, and explodes after three hits. Start: the items screen (D-pad moves the cursor; Start or B goes back). Select: back to the title.
 Walk through a gap in the trees into the next room, or into the brick house's door to go inside (and out again through the door at the bottom). There's a stick lying on the floor inside: walk over it to pick it up (then look in the items screen). You start without it; `starting` in `poco.items` says what you begin with. Walking diagonally is no faster than straight: both directions are slowed to 0.7071 (1 / the square root of 2) of the speed.
 
 ## Looking inside

@@ -42,8 +42,9 @@
   (* walk-speed 0.7071))
 
 (def swing-frames
-  "How long a swing of the stick lasts, in frames: half of it in each of
-  the swing's two pictures (see sprites/player/poses.edn)."
+  "How long a swing of the stick lasts, in frames: the player stands still
+  for half of it, the weapon coming down (the swing's second picture: see
+  sprites/player/poses.edn), once B is let go."
   12)
 
 (def swing-reach
@@ -135,7 +136,8 @@
    [:moving :bool {:doc "Walking this frame"}]
    [:speed  :u8.8 {:doc "Pixels to walk this frame: less when going diagonally"}]
    [:walk   :u8   {:doc "Counts frames of walking"}]
-   [:pose   :u8   {:doc "What to draw: 0 standing, 1 to 4 the steps of the walk, 5 and 6 the swing"}]
+   [:pose   :u8   {:doc "What to draw: 0 standing, 1 to 4 the steps of the walk, 5 and 6 the swing, 7 to 10 the steps of the walk with the weapon held up"}]
+   [:winding :bool {:doc "B is held: the weapon is held up, ready to swing when it's let go"}]
    [:swing  :u8   {:doc "Frames left of swinging the stick (0: not swinging)"}]
    [:items  [:bits (into {} (map-indexed (fn [i {:keys [id]}] [id i]) items/items))]
     {:doc "The items the player has: a bit each, in the order of poco.items"}]
@@ -279,6 +281,7 @@
    (gen/move :walk [:imm 0])
    (gen/move :pose [:imm 0])
    (gen/move :swing [:imm 0])
+   (gen/move :winding [:imm 0])
    (for [{:keys [index hp x y]} enemies]
      [[:lda [:imm hp]] [:sta [:+ :enemy-hp index]]
       [:lda [:imm x]] [:sta [:+ :enemy-x index]]
@@ -614,32 +617,43 @@
 (def swing-stick
   (sub/sub
    :swing-stick
-   "B swings the stick or sword, if the player has one: they stand still for
-  `swing-frames`, drawn in the swing's two pictures, one after the other
-  (poses 5 and 6)."
-   [[:lda :swing]
-    (gen/if-flag
-     :not-zero
-     [[:dec :swing]
-      [:lda :swing]
-      (gen/if-flag :zero
-                   (gen/move :pose [:imm 0])
-                   [[:cmp [:imm (quot swing-frames 2)]]
-                    (gen/if-flag :carry
-                                 (gen/move :pose [:imm 5])
-                                 (gen/move :pose [:imm 6]))
-                    ;; the stick comes down as the second picture starts
-                    [:lda :swing]
-                    [:cmp [:imm (dec (quot swing-frames 2))]]
-                    (gen/when-flag :equal (call strike))])]
-     (rt/when-pressed
-      :b
-      [[:lda :items]
-       [:and [:imm (bit-or (item-bit :stick) (item-bit :sword))]]
-       (gen/when-flag :not-zero
-                      (gen/move :swing [:imm swing-frames])
-                      (gen/move :walk [:imm 0])
-                      (gen/move :pose [:imm 5]))]))]))
+   "B works the stick or sword, if the player has one. Holding B holds the
+  weapon up (the swing's first picture, over the walk's legs if they walk:
+  poses 5 and 7 to 10); letting go swings it: they stand still for
+  `swing-frames` in the swing's second picture (pose 6), and it hits as it
+  comes down. Run after `move-player`, which sets the walking pose."
+   (let [follow (quot swing-frames 2)
+         released (asm/genlabel "released")
+         done (asm/genlabel "swung")]
+     [[:lda :swing]
+      (gen/if-flag
+       :not-zero
+       [[:dec :swing]
+        [:lda :swing]
+        (gen/if-flag :zero
+                     (gen/move :pose [:imm 0])
+                     (gen/move :pose [:imm 6]))]
+       [[:lda :items]
+        [:and [:imm (bit-or (item-bit :stick) (item-bit :sword))]]
+        (gen/when-flag
+         :not-zero
+         [:lda :pad/held]
+         [:and [:imm (hw/buttons :b)]]
+         (gen/if-flag
+          :not-zero
+          [(gen/move :winding [:imm 1])
+           ;; standing: pose 5; walking: pose 1 to 4, which is 7 to 10 raised
+           [:lda :pose]
+           (gen/if-flag :zero
+                        (gen/move :pose [:imm 5])
+                        [[:clc] [:adc [:imm 6]] [:sta :pose]])]
+          [[:lda :winding]
+           (gen/when-flag :not-zero
+                          (gen/move :winding [:imm 0])
+                          (gen/move :swing [:imm follow])
+                          (gen/move :walk [:imm 0])
+                          (gen/move :pose [:imm 6])
+                          (call strike))]))])])))
 
 (defn- enemy-step
   "Inside `move-enemy`: enemy number `index` takes a pixel's step along
@@ -1093,9 +1107,10 @@
 (def room
   "Being in a room. Arriving draws it, and `restart` (walking into
   another room) arrives afresh."
-  {:enter  [(draw-room)]
-   :update [(call swing-stick)
-            (call move-player)
+  {:enter  [(gen/move :winding [:imm 0])
+            (draw-room)]
+   :update [(call move-player)
+            (call swing-stick)
             (call enter-door)
             (call pick-up)
             (call read-sign)
