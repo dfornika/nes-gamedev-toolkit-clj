@@ -1,7 +1,4 @@
 ;; How each person is drawn (see enemies/poses.edn): a PNG's name, from any
-;; of the sprites folders.
-;;
-;; PLACEHOLDER: the dad looks like the player (player-01) until his own
-;; pictures are drawn and imported (see Colors of the sprites in the README:
-;; the four sprite palettes are all spoken for).
-{:dad {:stand :player-01}}
+;; of the sprites folders. Only the people named here are imported (the rest
+;; of sprites/npcs aren't in the game yet).
+{:dad {:stand :bruno-01}}

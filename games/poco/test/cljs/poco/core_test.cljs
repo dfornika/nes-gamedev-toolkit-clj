@@ -159,8 +159,9 @@
   m)
 
 (deftest guests-bring-their-own-sprite-palettes
-  (is (= #{} (art/guests-of :teenager)) "the teenager's colors are all in the player's palettes")
-  (is (= #{} (art/guests-of :dad)) "the dad is drawn in the player's, for now")
+  (is (= #{:teenager} (art/guests-of :teenager)) "the teenager brings his black")
+  (is (= #{:bruno} (art/guests-of :dad)) "the dad is Bruno, who brings a palette of his own")
+  (is (= 3 art/guest-slot) "the player takes three palettes, leaving the fourth to a room's guest")
   (testing "everything a character is drawn in is a palette the cartridge has"
     (doseq [kind [:teenager :dad]
             step (range 3)
