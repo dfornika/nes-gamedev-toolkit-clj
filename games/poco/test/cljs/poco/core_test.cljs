@@ -132,9 +132,9 @@
                   (harness/hold! m)
                   (harness/frame! m)
                   (let [[x2 y2] (where m)] [(- x2 x) (- y2 y)]))]
-    (is (= 30 straight))
-    (is (<= 20 dx 22) "slower along each axis")
-    (is (<= 20 (- dy) 22))
+    (is (<= (- (* 20 poco/walk-speed) 1) straight (* 20 poco/walk-speed)) "20 frames at the walking speed")
+    (is (<= (- (* 20 poco/diagonal-speed) 2) dx (+ (* 20 poco/diagonal-speed) 1)) "slower along each axis")
+    (is (<= (- (* 20 poco/diagonal-speed) 2) (- dy) (+ (* 20 poco/diagonal-speed) 1)))
     (is (< (+ (* dx dx) (* dy dy)) (* 1.1 straight straight)) "about as far as a straight line")))
 
 (deftest the-house-has-a-door
@@ -252,7 +252,7 @@
   (let [m (inside-the-house! (game))]
     (is (zero? (bit-and sword-bit (harness/peek-at m :items))) "no sword yet")
     ;; from the door (120, 176) straight up: the sword lies in front of the dad
-    (walk! m :up 50)
+    (walk! m :up 70)
     (harness/frames! m 4)
     (is (pos? (bit-and sword-bit (harness/peek-at m :items))) "the sword is the player's")
     (is (= :talk (state m)) "and the game says so")
@@ -270,7 +270,7 @@
   (let [m (inside-the-house! (game))
         {:keys [x y]} (first (:npcs (get (into {} world/rooms) :house)))]
     (is (= [120 176] (where m)) "arrived at the door")
-    (walk! m :up 50)                                ; picks up the sword
+    (walk! m :up 70)                                ; picks up the sword
     (tap! m :a)
     (harness/frames! m 3)
     (walk! m :up 40)                                ; ...and walks into him

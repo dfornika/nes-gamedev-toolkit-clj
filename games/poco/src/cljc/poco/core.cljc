@@ -82,7 +82,7 @@
 
 (def enemy-walk-every
   "An enemy moves a pixel every this many frames (a power of two: 1 is
-  every frame, 2 every other). The player moves 1.5 pixels a frame."
+  every frame, 2 every other). The player moves `walk-speed` pixels a frame."
   2)
 
 (def enemy-notice-range
