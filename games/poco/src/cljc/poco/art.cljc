@@ -165,6 +165,61 @@
     (pieces (if have? picture stand) flip?)))
 
 ;; ---------------------------------------------------------------------------
+;; The pictures, as a table in the ROM
+;;
+;; Every picture the game can draw (each step of each direction of the
+;; player, of each character, the explosion) is listed once, and the ROM
+;; keeps its pieces as data. One small routine (poco.core/draw-picture)
+;; draws any of them, given its number: far less than the instructions for
+;; each picture written out.
+
+(def all-pictures
+  "Every distinct set of pieces the game draws, in a vector: a picture's
+  number is its place here."
+  (vec (distinct
+        (concat
+         (for [direction directions, step (range steps)]
+           (pose-pieces direction step))
+         (for [kind (keys character-poses)
+               direction directions
+               step (range (inc (count (:walk (character-pose kind direction)))))]
+           (character-pieces kind step direction))
+         (for [n (range 1 5)]
+           (pieces (keyword (str "explosion-0" n)) false))))))
+
+(def ^:private picture-numbers (zipmap all-pictures (range)))
+
+(defn picture-number
+  "The number of the picture that's these `pieces` (see `all-pictures`)."
+  [pieces]
+  (or (picture-numbers pieces)
+      (throw (ex-info "That picture isn't in art/all-pictures" {:pieces pieces}))))
+
+(def player-picture-stride
+  "The player's picture for a direction and a step is at
+  direction * stride + step in `:player-pictures`."
+  16)
+
+(def picture-tables
+  "The data poco.core/draw-picture reads, as {label bytes} for the ROM's
+  :tables. A picture's pieces are four bytes each: y, tile, attributes, x
+  (offsets from where it's drawn); :picture-size is how many bytes a
+  picture has, :picture-lo and :picture-hi where they start."
+  (let [bytes-of (fn [pieces] (mapcat (fn [[tile dx dy attributes]] [dy tile (or attributes 0) dx]) pieces))
+        sizes (mapv #(* 4 (count %)) all-pictures)
+        starts (vec (reductions + 0 sizes))]
+    (when (< 255 (apply max sizes))
+      (throw (ex-info "A picture has more than 63 pieces" {})))
+    (when (< player-picture-stride steps)
+      (throw (ex-info "The player has more pictures per direction than the table has room for" {})))
+    {:picture-data (vec (mapcat bytes-of all-pictures))
+     :picture-lo (mapv (fn [start] [:lo [:+ :picture-data start]]) (butlast starts))
+     :picture-hi (mapv (fn [start] [:hi [:+ :picture-data start]]) (butlast starts))
+     :picture-size sizes
+     :player-pictures (vec (for [direction directions, step (range player-picture-stride)]
+                             (picture-number (pose-pieces direction (min step (dec steps))))))}))
+
+;; ---------------------------------------------------------------------------
 ;; The background
 
 (def background
