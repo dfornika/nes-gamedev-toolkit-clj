@@ -43,30 +43,30 @@
 
 (def rooms
   "[[name {:rows (15 of 16 characters) :exits {:up :down :left :right room-name}}] ...]"
-  [[:home
-    {:exits {:up :river, :right :park}
+  [[:oriole-and-toronto
+    {:exits {:up :field-left, :right :oriole-mid}
      :palettes :streets   ; no water here: the third palette is gray, for the road
-     :door {:to :house, :x 120, :y 176, :facing :up}
+     :door {:to :jeffs-house, :x 120, :y 176, :facing :up}
      :sign ["WELCOME TO" "PORT COQUITLAM!"]
-     :rows ["TTTTTTT..TTTTTTT"
-            "T..............T"
-            "T..f.......T...T"
-            "T..............T"
-            "T..####....f...T"
-            "T..#dd#........T" ; the house's door
-            "T......RRRRRRRRR"  ; the gap on the right
-            "T......RRRRRRRRR"
-            "T...f..RRRRRRRRR"
-            "T.S....RR......T"
-            "T.T....RR...f..T"
-            "T......RR......T"
-            "T..f...RR...T..T"
-            "T......RR......T"
-            "TTTTTTTTTTTTTTTT"]}]
+     :rows ["TTTTTTTT=TTTTTTT"
+            "T...........T..."
+            "T..f............"
+            "T.......####T..."
+            "T.......##d#T..."
+            "T......SRR..T..."
+            "T...RRRRRRRRRRRR"
+            "T...RRRRRRRRRRRR"
+            "T...RRRRRRRRRRRR"
+            "T...RRR........."
+            "T.T.RRR.....f..."
+            "T...RRR........."
+            "T...RRR........."
+            "T...RRR........."
+            "T...RRR........T"]}]
 
-   [:house
+   [:jeffs-house
     {:palettes :indoors   ; its own backdrop and palettes: black (see :palette-sets in tiles.edn)
-     :door {:to :home, :x 72, :y 76, :facing :down}
+     :door {:to :oriole-and-toronto, :x 72, :y 76, :facing :down}
      ;; the item lying in the room, and which block it's in (column, row)
      :pickup {:item :sword, :at [7 7]}
      ;; someone to talk to: `kind` says which picture (sprites/npcs/poses.edn), x and y
@@ -89,63 +89,123 @@
             "#______________#"
             "#######dd#######"]}]
 
-   [:park
-    {:exits {:left :home, :up :woods}
+   [:oriole-and-regina
+    {:exits {:left :oriole-mid, :up :field-right}
      :palettes :streets
      ;; `hp`: how many hits it takes; `when-close`: what it does when the
      ;; player is near: :chase, :flee, or :either (it picks, each time)
      :enemies [{:kind :teenager, :x 176, :y 80, :hp 3, :when-close :either}]
-     :rows ["TTTTTTT..TTTTTTT"
-            "T......==......T"
-            "T.f....==....f.T"
-            "T......==......T"
-            "T......==......T"
-            "T......==..f...T"
-            "RRRRRRRRR......T" ; the gap on the left
-            "RRRRRRRRR..f...T"
-            "RRRRRRRRR......T"
-            "T......==......T"
-            "T......==..T...T"
-            "T......==......T"
-            "T.f....==....f.T"
-            "T......==......T"
-            "TTTTTTTTTTTTTTTT"]}]
+     :rows ["TTTTTT===TTTTTTT"
+            "......===......T"
+            "..f...RRR....f.T"
+            ".####.RRR..###.T"
+            ".##d#.RRR..###.T"
+            "......RRR..f...T"
+            "RRRRRRRRRRRRRRRR" ; the gap on the left
+            "RRRRRRRRRRRRRRRR"
+            "RRRRRRRRRRRRRRRR"
+            "......RRR......T"
+            ".####.RRR.####.T"
+            ".####.RRR.####.T"
+            "......RRR....f.T"
+            "......RRR......T"
+            "T.....RRR......T"]}]
+   
+   [:oriole-mid
+    {:exits {:left :oriole-and-toronto, :right :oriole-and-regina, :up :field-mid}
+     :palettes :streets
+     ;; `hp`: how many hits it takes; `when-close`: what it does when the
+     ;; player is near: :chase, :flee, or :either (it picks, each time)
+     :enemies [{:kind :teenager, :x 176, :y 80, :hp 3, :when-close :either}]
+     :rows ["TTTTTT==TTTTTTTT"
+            "................"
+            "..f..........f.."
+            "..####...####..."
+            "..##d#...##d#..."
+            "...........f...."
+            "RRRRRRRRRRRRRRRR" ; the gap on the left
+            "RRRRRRRRRRRRRRRR"
+            "RRRRRRRRRRRRRRRR"
+            "................"
+            "...........T...."
+            "..####....####.."
+            "..####....####.."
+            "................"
+            "TRRRRRRRRRRRRRRT"]}]
 
-   [:river
-    {:exits {:down :home, :right :woods}
+   [:hyde-creek
+    {:exits {:down :field-right}
      :rows ["TTTTTTTTTTTTTTTT"
+            "T............~~~"
+            "T..~~~~~~~~~~~~~"
+            "T~~~~~~~~~~~~~=="
+            "T~~============."
+            "====...........T"
             "T..............T"
-            "T..~~~~~~~~~...T"
-            "T..~~~~~~~~~...T"
-            "T.f............T"
             "T..............T"
-            "T..............." ; the gap on the right
-            "T..............."
             "T..............T"
-            "T..~~~~~~~~~...T"
-            "T..~~~~~~~~~...T"
-            "T......f.......T"
             "T..............T"
-            "T......==......T"
-            "TTTTTTT..TTTTTTT"]}]
+            "T...........f..T"
+            "T..............T"
+            "T.........f....T"
+            "T..f...........T"
+            "T............TTT"]}]
 
-   [:woods
-    {:exits {:left :river, :down :park}
-     :rows ["TTTTTTTTTTTTTTTT"
-            "T...T......T...T"
-            "T..............T"
-            "T.....T....T...T"
-            "T..............T"
-            "T..T.......T...T"
-            "...............T" ; the gap on the left
+   [:field-right
+    {:exits {:up :hyde-creek, :down :oriole-and-regina, :left :field-mid}
+     :rows ["T............TTT"
+            ".............T.T"
             "...............T"
-            "T.....T........T"
-            "T..............T"
-            "T...T.....T....T"
-            "T..............T"
-            "T.....T....T...T"
+            ".............T.T"
+            "...............T"
+            "............T..T"
+            "................" ; the gap on the left
+            "...~............"
+            "...~.......T...T"
+            "...~........T..T"
+            "...~...........T"
+            "..=~........T..T"
+            ".==~.....T.....T"
+            "TT==.T........TT"
+            "TTTTTT===TTTTTTT"]}]
+   
+   [:field-mid
+    {:exits {:down :oriole-mid, :left :field-left :right :field-right}
+     :palettes :streets
+     :rows ["...............T"
+            "................"
+            "................"
+            "................"
+            "...RRRRRRRRRR..."
+            "...RRRRRRRRRR..."
+            "...RRRRRRRRRR..." ; the gap on the left
+            "...RRRRRRRRRR..."
+            "...RRRRRRRRRR..."
+            "...RRRRRRRRRR..."
+            "...RRRRRRRRRR..."
+            "...RRRRRRRRRR..."
+            "................"
             "TT............TT"
-            "TTTTTTT..TTTTTTT"]}]])
+            "TTTTTT==TTTTTTTT"]}]
+   
+   [:field-left
+    {:exits {:down :oriole-and-toronto :right :field-mid}
+     :palettes :streets
+     :rows ["TTTTT..........."
+            "T..............."
+            "T..............."
+            "T..............."
+            "T..............."
+            "T..............."
+            "T..............." ; the gap on the left
+            "T..............."
+            "T..............."
+            "T..............."
+            "T..............."
+            "T..............."
+            "T..............."
+            "TT..T.......T.TT"
+            "TTTTTTTT=TTTTTTT"]}]])
 
 (def room-names (mapv first rooms))
 
@@ -157,7 +217,7 @@
 
 (def start
   "The room the game starts in, and where the player stands."
-  {:room :home :x 24 :y 96})
+  {:room :oriole-and-toronto :x 24 :y 96})
 
 (defn- metatiles-for
   "The blocks of room `name`, colored by its palette set, and only those
