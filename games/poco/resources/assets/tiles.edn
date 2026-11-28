@@ -11,6 +11,12 @@
  ;; the four palettes a room is drawn in, in order: a metatile's :palette is one of these
  :palettes [:grass :trees :water :wood]
 
+ ;; the rooms that are indoors (`:indoors` in poco.world) have a backdrop and four
+ ;; palettes of their own, in the same four places: a tile's :palette is a name from
+ ;; either list (the last, :wood, is in both: so the brick is the same indoors and out)
+ :indoors {:backdrop :black
+           :palettes [:flame :iron :screen :wood]}
+
  :sheets {:outdoors {:png "tiles/outdoors.png" :cell [16 16]}}
 
  :metatiles
@@ -39,9 +45,68 @@
   {:id :floor, :palette :wood
    :source {:sheet :outdoors, :cell [7 0]}}
 
-  ;; the stick on the floor of the house (see-through where the floor shows)
-  {:id :stick, :palette :wood, :over :floor, :kind :pickup
-   :source {:sheet :outdoors, :cell [0 1]}}
+  ;; nothing: indoors, the black of the backdrop (:floor, the wooden one, isn't used just now)
+  {:id :void, :palette :wood
+   :pixels ["................" "................" "................" "................"
+            "................" "................" "................" "................"
+            "................" "................" "................" "................"
+            "................" "................" "................" "................"]}
+
+  ;; the wooden sword lying on the floor (see-through where the floor shows)
+  {:id :sword, :palette :wood, :over :void, :kind :pickup
+   :pixels ["................"
+            "..............33"
+            ".............313"
+            "............313."
+            "...........313.."
+            "..........313..."
+            "...3.....313...."
+            "....3...313....."
+            ".....3.313......"
+            "......313......."
+            ".....3313......."
+            "....32.3........"
+            "...32...3......."
+            "..32............"
+            "..3............."
+            "................"]}
+
+  ;; a burning cauldron, the flame above the bowl (two blocks, one on the other)
+  {:id :flame, :palette :flame, :kind :solid
+   :pixels ["................"
+            ".......3........"
+            ".......33......."
+            "......3223......"
+            "......3223..3..."
+            "....3.32123.33.."
+            "....3322123323.."
+            "....3221112223.."
+            "...33221111223.."
+            "...32211111223.."
+            "...32211111223.."
+            "..3221111111223."
+            "..3221111111223."
+            "..3221111111223."
+            "..3222111112223."
+            "..3322222222233."]}
+
+  {:id :cauldron, :palette :iron, :kind :solid
+   :pixels ["..3333333333333."
+            ".31111111111112."
+            "..3122222222223."
+            "..3122222222223."
+            "..3123333333223."
+            "..3122333332223."
+            "...31222222223.."
+            "...312222222232."
+            "...31222222223.."
+            "....3122222223.."
+            "....3122222223.."
+            ".....31222223..."
+            "......3333333..."
+            "....33.....33..."
+            "...333.....333.."
+            "................"]}
 
   ;; a sign in the grass
   {:id :sign, :palette :grass, :over :grass, :kind :sign

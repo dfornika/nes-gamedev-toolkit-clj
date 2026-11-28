@@ -186,13 +186,15 @@
                  [:cpx [:imm 16]])])
 
 (defn world-palettes
-  "Inside draw-screen: the rooms' background palettes, and the backdrop
-  color. (A function: each use needs labels of its own.)"
-  []
-  [(video-address 0x3F00)
-   [:lda [:imm art/backdrop]]
-   [:sta :ppudata]
-   (copy-palettes :world-palettes 1)])
+  "Inside draw-screen: the background palettes of room `name`, and the
+  backdrop color: the world's, or the indoor ones (see :indoors in
+  tiles.edn). (A function: each use needs labels of its own.)"
+  [name]
+  (let [indoors? (:indoors (get (into {} world/rooms) name))]
+    [(video-address 0x3F00)
+     [:lda [:imm (if indoors? (first art/indoor-palettes) art/backdrop)]]
+     [:sta :ppudata]
+     (copy-palettes (if indoors? :indoor-palettes :world-palettes) 1)]))
 
 (defn item-palettes
   "Inside draw-screen: the items screen's background palettes."
@@ -212,7 +214,7 @@
   (when-let [{:keys [item at]} (:pickup (get (into {} world/rooms) name))]
     (let [[c r] at
           [top-left top-right bottom-left bottom-right]
-          (tileset/block art/tiles :floor)]
+          (tileset/block art/tiles :void)]
       [[:lda :items]
        [:and [:imm (item-bit item)]]
        (gen/when-flag :not-zero
@@ -263,7 +265,7 @@
   "Draw the room the player is in (the screen goes blank while it does)."
   []
   (rt/draw-screen
-   (world-palettes)
+   (by-room world-palettes)
    (by-room #(rt/background %))
    (by-room guest-palettes)
    (by-room take-away-pickup)))
@@ -895,20 +897,10 @@
           (gen/when-flag :equal
                          (by-room
                           (fn [name]
-                            (for [{:keys [kind says gives] :as who} (:npcs (get (into {} world/rooms) name))
+                            (for [{:keys [kind says] :as who} (:npcs (get (into {} world/rooms) name))
                                   :when says]
                               (when-overlapping (ahead direction) (feet-of who)
-                                                [(when gives
-                                                   [[:lda :items]
-                                                    [:and [:imm (item-bit (:item gives))]]
-                                                    (gen/when-flag :zero
-                                                                   [:lda :items]
-                                                                   [:ora [:imm (item-bit (:item gives))]]
-                                                                   [:sta :items]
-                                                                   (gen/move :message [:imm (talk/number [:gift name kind])])
-                                                                   (rt/transition :talk)
-                                                                   [:jmp done])])
-                                                 (gen/move :message [:imm (talk/number [:npc name kind])])
+                                                [(gen/move :message [:imm (talk/number [:npc name kind])])
                                                  (rt/transition :talk)
                                                  [:jmp done]]))))
                          [:jmp done])])
@@ -1092,7 +1084,7 @@
 ;; States
 
 (def title
-  {:enter  [(rt/draw-screen (world-palettes) (rt/background :title))]
+  {:enter  [(rt/draw-screen (world-palettes :title) (rt/background :title))]
    :update [(rt/when-pressed :start
                              [(rt/stir-random)
                               start-game
@@ -1170,6 +1162,7 @@
     :tables (merge
              art/picture-tables
              {:world-palettes (vec (take 16 art/palettes))
+              :indoor-palettes (vec (take 16 art/indoor-palettes))
               :item-palettes menu/palettes
               :bit-of menu/bit-of
               :slot-x (mapv #(first (menu/slot-pixels %)) (range items/slots))

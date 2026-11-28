@@ -248,61 +248,50 @@
       (harness/frames! m 16)
       (is (zero? (teenager-hp m)) "and doesn't count below zero"))))
 
-(deftest the-dad-can-be-talked-to
-  (let [m (inside-the-house! (game))
-        {:keys [x y]} (first (:npcs (get (into {} world/rooms) :house)))
-        [px py] (where m)]
-    (is (= [120 176] [px py]) "arrived at the door")
-    (walk! m :up 30)                                ; level with him
-    (let [[_ y1] (where m)]
-      (is (< (- y 8) y1 (+ y 8)) "level with the dad"))
-    (walk! m :left 80)                              ; ...and walk into him
-    (let [[x1 _] (where m)]
-      (is (> x1 (+ x 9)) "he's in the way: the player's feet stop before his")
-      (is (< x1 (+ x 40)) "but only just"))
-    (is (= :left (facing m)))
-    (testing "A talks to him: the first time he gives the wooden sword; A closes the box"
-      (is (zero? (bit-and sword-bit (harness/peek-at m :items))))
-      (tap! m :a)
-      (harness/frames! m 3)
-      (is (= :talk (state m)))
-      (is (= (talk/number [:gift :house :dad]) (harness/peek-at m :message)))
-      (is (pos? (bit-and sword-bit (harness/peek-at m :items))) "and the player has it")
-      (tap! m :a)
-      (harness/frames! m 3)
-      (is (= :room (state m))))
-    (testing "after that he just talks"
-      (tap! m :a)
-      (harness/frames! m 3)
-      (is (= (talk/number [:npc :house :dad]) (harness/peek-at m :message)))
-      (tap! m :a)
-      (harness/frames! m 3)
-      (is (= :room (state m))))
-    (testing "from further away, A does nothing"
-      (walk! m :right 20)
-      (harness/hold! m :left) (harness/frame! m) (harness/hold! m)
-      (tap! m :a)
-      (harness/frames! m 3)
-      (is (= :room (state m))))))
-
 (deftest an-item-lying-about-can-be-picked-up
-  (let [m (inside-the-house! (game))
-        stick-bit 1]
-    (is (zero? (bit-and stick-bit (harness/peek-at m :items))) "no stick yet")
-    ;; from (120, 176) walk up and right, to stand on it at (176, 96)
-    (walk! m :right 38)
-    (walk! m :up 66)
+  (let [m (inside-the-house! (game))]
+    (is (zero? (bit-and sword-bit (harness/peek-at m :items))) "no sword yet")
+    ;; from the door (120, 176) straight up: the sword lies in front of the dad
+    (walk! m :up 20)
     (harness/frames! m 4)
-    (is (= 1 (bit-and 1 (harness/peek-at m :items))) "the stick is the player's")
+    (is (pos? (bit-and sword-bit (harness/peek-at m :items))) "the sword is the player's")
     (is (= :talk (state m)) "and the game says so")
-    (is (= (talk/number [:found :stick]) (harness/peek-at m :message)))
+    (is (= (talk/number [:found :sword]) (harness/peek-at m :message)))
     (tap! m :a)
     (harness/frames! m 3)
     (is (= :room (state m)) "A goes back to the game")
     (testing "it stays gone"
       (walk! m :down 20)
       (walk! m :up 20)
-      (is (= 1 (bit-and 1 (harness/peek-at m :items)))))))
+      (is (pos? (bit-and sword-bit (harness/peek-at m :items))))
+      (is (= :room (state m)) "and doesn't say so again"))))
+
+(deftest the-dad-can-be-talked-to
+  (let [m (inside-the-house! (game))
+        {:keys [x y]} (first (:npcs (get (into {} world/rooms) :house)))]
+    (is (= [120 176] (where m)) "arrived at the door")
+    (walk! m :up 20)                                ; picks up the sword
+    (tap! m :a)
+    (harness/frames! m 3)
+    (walk! m :up 40)                                ; ...and walks into him
+    (let [[_ y1] (where m)]
+      (is (> y1 (+ y 4)) "he is in the way: the player's feet stop below his")
+      (is (< y1 (+ y 40)) "but only just"))
+    (is (= :up (facing m)))
+    (testing "A talks to him, and A closes the box"
+      (tap! m :a)
+      (harness/frames! m 3)
+      (is (= :talk (state m)))
+      (is (= (talk/number [:npc :house :dad]) (harness/peek-at m :message)))
+      (tap! m :a)
+      (harness/frames! m 3)
+      (is (= :room (state m))))
+    (testing "from further away, A does nothing"
+      (walk! m :down 20)
+      (harness/hold! m :up) (harness/frame! m) (harness/hold! m)
+      (tap! m :a)
+      (harness/frames! m 3)
+      (is (= :room (state m))))))
 
 (deftest a-sign-can-be-read
   (let [m (game)]
