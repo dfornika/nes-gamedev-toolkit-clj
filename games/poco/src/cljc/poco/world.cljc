@@ -69,7 +69,7 @@
 
    [:jeffs-house
     {:palettes :indoors   ; its own backdrop and palettes: black (see :palette-sets in tiles.edn)
-     :door {:to :oriole-and-toronto, :x 72, :y 76, :facing :down}
+     :door {:to :oriole-and-toronto, :x 160, :y 76, :facing :down}
      ;; the item lying in the room, and which block it's in (column, row)
      :pickup {:item :sword, :at [7 7]}
      ;; someone to talk to: `kind` says which picture (sprites/npcs/poses.edn), x and y
@@ -102,7 +102,7 @@
             "......===......T"
             "..f...RRR....f.T"
             ".####.RRR..###.T"
-            ".##d#.RRR..###.T"
+            ".####.RRR..###.T"
             "......RRR..f...T"
             "RRRRRRRRRRRRRRRR" ; the gap on the left
             "RRRRRRRRRRRRRRRR"
@@ -114,9 +114,57 @@
             "......RRR......T"
             "T.....RRR......T"]}]
    
+   [:brents-house
+    {:palettes :indoors   ; its own backdrop and palettes: black (see :palette-sets in tiles.edn)
+     :door {:to :oriole-mid, :x 172, :y 76, :facing :down}
+     ;; the item lying in the room, and which block it's in (column, row)
+     ;; someone to talk to: `kind` says which picture (sprites/npcs/poses.edn), x and y
+     ;; where (the top left of their 16x32), and `says` what they say (two lines).
+     :npcs []
+     :rows ["################"
+            "#______________#"
+            "#______________#"
+            "#______________#"
+            "#______________#"
+            "#______________#"
+            "#______________#"
+            "#______________#"
+            "#______________#"
+            "#______________#"
+            "#______________#"
+            "#______________#"
+            "#______________#"
+            "#______________#"
+            "#######dd#######"]}]
+   
+   [:tylers-house
+    {:palettes :indoors   ; its own backdrop and palettes: black (see :palette-sets in tiles.edn)
+     :door {:to :oriole-mid, :x 62, :y 76, :facing :down}
+     ;; the item lying in the room, and which block it's in (column, row)
+     ;; someone to talk to: `kind` says which picture (sprites/npcs/poses.edn), x and y
+     ;; where (the top left of their 16x32), and `says` what they say (two lines).
+     :npcs []
+     :rows ["################"
+            "#______________#"
+            "#______________#"
+            "#______________#"
+            "#______________#"
+            "#______________#"
+            "#______________#"
+            "#______________#"
+            "#______________#"
+            "#______________#"
+            "#______________#"
+            "#______________#"
+            "#______________#"
+            "#______________#"
+            "#######dd#######"]}]
+
    [:oriole-mid
     {:exits {:left :oriole-and-toronto, :right :oriole-and-regina, :up :field-mid}
      :palettes :streets
+     :doors[{:at [ 4  4] :to :tylers-house, :x 120, :y 176, :facing :up}
+            {:at [11  4] :to :brents-house, :x 120, :y 176, :facing :up}]
      ;; `hp`: how many hits it takes; `when-close`: what it does when the
      ;; player is near: :chase, :flee, or :either (it picks, each time)
      :enemies [{:kind :teenager, :x 176, :y 80, :hp 3, :when-close :either}]
@@ -126,7 +174,7 @@
             "..####...####..."
             "..##d#...##d#..."
             "...........f...."
-            "RRRRRRRRRRRRRRRR" ; the gap on the left
+            "RRRRRRRRRRRRRRRR"
             "RRRRRRRRRRRRRRRR"
             "RRRRRRRRRRRRRRRR"
             "................"
