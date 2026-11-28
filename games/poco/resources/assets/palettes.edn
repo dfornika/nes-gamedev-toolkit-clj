@@ -8,5 +8,8 @@
  :trees       [:dark-green :green :dark-brown]
  :water       [:azure :light-azure :white]
  :flame       [:light-yellow :light-orange :red]
- :iron        [:light-gray :gray :dark-gray]
- :screen      [:pale-cyan :gray :dark-gray]}
+ ;; grays, by number: this emulator's :light-gray ($3D) is pinkish and its :gray ($10) beige,
+ ;; so these are $20 (near white), $2D (gray) and $00 (dark gray)
+ :iron        [0x20 0x2D 0x00]
+ :asphalt     [0x2D 0x00 0x10]
+ :screen      [:pale-cyan 0x2D 0x00]}

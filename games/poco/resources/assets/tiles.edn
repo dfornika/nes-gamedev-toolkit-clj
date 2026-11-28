@@ -19,9 +19,9 @@
  :palette-sets
  {:indoors {:backdrop :black
             :palettes [:flame :iron :screen :wood]}
-  ;; streets: no water, so the third palette is a gray one, for roads
+  ;; streets: no water, so the third palette is gray, for roads
   :streets {:backdrop :green
-            :palettes [:grass :trees :iron :wood]}}
+            :palettes [:grass :trees :asphalt :wood]}}
 
  :sheets {:outdoors {:png "tiles/outdoors.png" :cell [16 16]}}
 
@@ -49,7 +49,7 @@
    :source {:sheet :outdoors, :cell [6 0]}}
 
   ;; the path, gray: the same drawing, in the gray palette (rooms with the :streets set)
-  {:id :road, :palette :iron
+  {:id :road, :palette :asphalt
    :source {:sheet :outdoors, :cell [4 0]}}
 
   {:id :floor, :palette :wood

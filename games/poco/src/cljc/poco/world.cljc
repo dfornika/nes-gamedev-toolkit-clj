@@ -49,11 +49,11 @@
      :door {:to :house, :x 120, :y 176, :facing :up}
      :sign ["WELCOME TO" "PORT COQUITLAM!"]
      :rows ["TTTTTTT..TTTTTTT"
-            "T......RR......T"
-            "T..f...RR..T...T"
-            "T......RR......T"
-            "T..####RR..f...T"
-            "T..#dd#RR......T" ; the house's door
+            "T..............T"
+            "T..f.......T...T"
+            "T..............T"
+            "T..####....f...T"
+            "T..#dd#........T" ; the house's door
             "T......RRRRRRRRR"  ; the gap on the right
             "T......RRRRRRRRR"
             "T...f..RRRRRRRRR"
@@ -91,6 +91,7 @@
 
    [:park
     {:exits {:left :home, :up :woods}
+     :palettes :streets
      ;; `hp`: how many hits it takes; `when-close`: what it does when the
      ;; player is near: :chase, :flee, or :either (it picks, each time)
      :enemies [{:kind :teenager, :x 176, :y 80, :hp 3, :when-close :either}]
@@ -98,13 +99,13 @@
             "T......==......T"
             "T.f....==....f.T"
             "T......==......T"
-            "T..~~..==......T"
-            "T.~~~~.==..f...T"
-            "=========......T" ; the gap on the left
-            "=========..f...T"
-            "=========......T"
-            "T.~~~~.==......T"
-            "T..~~..==..T...T"
+            "T......==......T"
+            "T......==..f...T"
+            "RRRRRRRRR......T" ; the gap on the left
+            "RRRRRRRRR..f...T"
+            "RRRRRRRRR......T"
+            "T......==......T"
+            "T......==..T...T"
             "T......==......T"
             "T.f....==....f.T"
             "T......==......T"
