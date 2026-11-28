@@ -50,8 +50,9 @@ Each of these uses what's there:
    which only works because the stick's colors are the floor's), or to be
    drawn as sprites.
 
-Before these grow the ROM further, draw the player from a table of pieces
-instead of code for each picture: poco already fills 32 KB.
+**Done:** the pictures are drawn from a table of pieces in the ROM (one
+small routine, `draw-picture`), instead of code for each picture. That
+freed about 7.5 KB of the 32 KB of program: roughly 10 KB is free.
 
 ## Then: a platformer room
 

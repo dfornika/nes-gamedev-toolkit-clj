@@ -140,6 +140,9 @@
    [:enemy-timer [:array (max 1 (count enemies)) :u8] {:doc "Frames until each enemy thinks again"}]
    [:enemy-boom [:array (max 1 (count enemies)) :u8] {:doc "Frames each enemy has left of exploding (it's out of hits, and still being drawn as the explosion)"}]
    [:enemy-face [:array (max 1 (count enemies)) :u8] {:doc "The way each enemy faces, as for :facing"}]
+   [:pic-x :u8 {:doc "Where draw-picture draws: the left of the picture"}]
+   [:pic-y :u8 {:doc "Where draw-picture draws: the top of the picture"}]
+   [:pic-count :u8 {:doc "Bytes of the picture draw-picture is drawing (4 a piece)"}]
    [:selected :u8 {:doc "The slot the items screen's cursor is on (0 to 7)"}]
    [:redraw :bool {:doc "The words on the items screen need writing"}]])
 
@@ -521,29 +524,29 @@
     (gen/when-flag
      :zero
      ;; diagonal (a left or right held, and an up or down too): the slower speed
-    (gen/move16 :speed [:imm (gen/fixed walk-speed)])
-    [:lda :pad/held]
-    [:and [:imm (bit-or (hw/buttons :left) (hw/buttons :right))]]
-    (gen/when-flag :not-zero
-                   [:lda :pad/held]
-                   [:and [:imm (bit-or (hw/buttons :up) (hw/buttons :down))]]
-                   (gen/when-flag :not-zero
-                                  (gen/move16 :speed [:imm (gen/fixed diagonal-speed)])))
-    (step :right {:axis :player/x :sign :+ :facing :right :edge :right :edge-at 240})
-    (step :left  {:axis :player/x :sign :- :facing :left  :edge :left  :edge-at 240})
-    (step :down  {:axis :player/y :sign :+ :facing :down  :edge :down  :edge-at 208})
-    (step :up    {:axis :player/y :sign :- :facing :up    :edge :up    :edge-at 224 :edge-until 246})
+     (gen/move16 :speed [:imm (gen/fixed walk-speed)])
+     [:lda :pad/held]
+     [:and [:imm (bit-or (hw/buttons :left) (hw/buttons :right))]]
+     (gen/when-flag :not-zero
+                    [:lda :pad/held]
+                    [:and [:imm (bit-or (hw/buttons :up) (hw/buttons :down))]]
+                    (gen/when-flag :not-zero
+                                   (gen/move16 :speed [:imm (gen/fixed diagonal-speed)])))
+     (step :right {:axis :player/x :sign :+ :facing :right :edge :right :edge-at 240})
+     (step :left  {:axis :player/x :sign :- :facing :left  :edge :left  :edge-at 240})
+     (step :down  {:axis :player/y :sign :+ :facing :down  :edge :down  :edge-at 208})
+     (step :up    {:axis :player/y :sign :- :facing :up    :edge :up    :edge-at 224 :edge-until 246})
     ;; the walk: standing still is pose 0, and walking goes round pose 1 to 4
-    [:lda :moving]
-    (gen/if-flag :not-zero
-                 [[:inc :walk]
-                  [:lda :walk]
-                  (repeat frames-per-step [:lsr :a])
-                  [:and [:imm 3]]
-                  [:clc] [:adc [:imm 1]]
-                  [:sta :pose]]
-                 [(gen/move :walk [:imm 0])
-                  (gen/move :pose [:imm 0])]))]))
+     [:lda :moving]
+     (gen/if-flag :not-zero
+                  [[:inc :walk]
+                   [:lda :walk]
+                   (repeat frames-per-step [:lsr :a])
+                   [:and [:imm 3]]
+                   [:clc] [:adc [:imm 1]]
+                   [:sta :pose]]
+                  [(gen/move :walk [:imm 0])
+                   (gen/move :pose [:imm 0])]))]))
 
 (defn- swing-box
   "Where the stick hits when the player faces `direction`: a box just past
@@ -743,6 +746,40 @@
       (for [who (enemies-in name)]
         (alive who (move-enemy who)))))))
 
+(def draw-picture
+  (sub/sub
+   :draw-picture
+   "Draw the picture whose number is in A (see poco.art/all-pictures), with
+  its top left at :pic-x, :pic-y: its pieces are read from the ROM's
+  :picture-data, four bytes each (y, tile, attributes, x), into the next
+  sprites."
+   (let [more (asm/genlabel "piece")
+         oam (fn [field] [:+ :oam field])]
+     [[:tay]
+      [:lda :picture-lo :y] [:sta :rt/pointer]
+      [:lda :picture-hi :y] [:sta [:+ :rt/pointer 1]]
+      [:lda :picture-size :y] [:sta :pic-count]
+      [:ldx :rt/oam-next]
+      [:ldy [:imm 0]]
+      [:label more]
+      [:lda :pic-y] [:clc] [:adc [:ind :rt/pointer] :y] [:sta (oam 0) :x] [:iny]
+      [:lda [:ind :rt/pointer] :y] [:sta (oam 1) :x] [:iny]
+      [:lda [:ind :rt/pointer] :y] [:sta (oam 2) :x] [:iny]
+      [:lda :pic-x] [:clc] [:adc [:ind :rt/pointer] :y] [:sta (oam 3) :x] [:iny]
+      [:inx] [:inx] [:inx] [:inx]
+      [:cpy :pic-count]
+      [:bne more]
+      [:stx :rt/oam-next]])))
+
+(defn- draw
+  "Draw `pieces` (one of poco.art/all-pictures) with its top left at x, y
+  (one-byte operands)."
+  [x y pieces]
+  [(gen/with-operand :lda x) [:sta :pic-x]
+   (gen/with-operand :lda y) [:sta :pic-y]
+   [:lda [:imm (art/picture-number pieces)]]
+   (call draw-picture)])
+
 (defn- explode
   "Inside `draw-characters`: if enemy number `index` is exploding, draw
   the next of the explosion's four pictures, over the middle of where it
@@ -757,15 +794,16 @@
       [[:dec boom]
        [:lda boom]
        (repeat halvings [:lsr :a])
-       [:lda [:+ :enemy-y index]] [:clc] [:adc [:imm 8]] [:sta :rt/temp]
+       [:lda [:+ :enemy-y index]] [:clc] [:adc [:imm 8]] [:sta :pic-y]
        [:lda boom]
        (repeat halvings [:lsr :a])
        (for [picture (range 4)
              :let [next (asm/genlabel "later")]]
          [[:cmp [:imm (- 3 picture)]]
           (gen/when-flag :not-zero [:jmp next])
-          (rt/metasprite [:+ :enemy-x index] :rt/temp
-                         (art/pieces (keyword (str "explosion-0" (inc picture))) false))
+          [:lda [:+ :enemy-x index]] [:sta :pic-x]
+          [:lda [:imm (art/picture-number (art/pieces (keyword (str "explosion-0" (inc picture))) false))]]
+          (call draw-picture)
           [:jmp done]
           [:label next]])])
      [:label done]]))
@@ -795,7 +833,7 @@
                  (if index
                    (let [at [[:+ :enemy-x index] [:+ :enemy-y index]]
                          draw (fn [step direction]
-                                (apply rt/metasprite (concat at [(art/character-pieces kind step direction)])))]
+                                (apply draw (concat at [(art/character-pieces kind step direction)])))]
                      (if (art/walks? kind)
                        [(for [[i direction] (map-indexed vector art/directions)
                               :let [next (asm/genlabel "other-way")]]
@@ -812,7 +850,7 @@
                            [:label next]])
                         [:label drawn]]
                        (draw 0 :down)))
-                   (rt/metasprite [:imm x] [:imm y] (art/character-pieces kind)))
+                   (draw [:imm x] [:imm y] (art/character-pieces kind)))
                  [:label skip]])])))))
 
 (def talk-to
@@ -846,22 +884,17 @@
 (def draw-player
   (sub/sub
    :draw-player
-   "Draw the picture for the way the player faces and the step they're on.
-  The loops run when the ROM is built: the NES has the instructions for
-  every picture written out, and picks one."
-   (let [done (asm/genlabel "drawn")]
-     [(for [[i direction] (map-indexed vector art/directions)]
-        [[:lda :facing]
-         [:cmp [:imm i]]
-         (gen/when-flag :equal
-                        (for [pose (range art/steps)]
-                          [[:lda :pose]
-                           [:cmp [:imm pose]]
-                           (gen/when-flag :equal
-                                          (rt/metasprite (gen/whole :player/x) (gen/whole :player/y)
-                                                         (art/pose-pieces direction pose))
-                                          [:jmp done])]))])
-      [:label done]])))
+   "Draw the picture for the way the player faces and the step they're on:
+  the table :player-pictures has the picture's number (see poco.art), by
+  facing * 16 + pose."
+   [(gen/with-operand :lda (gen/whole :player/x)) [:sta :pic-x]
+    (gen/with-operand :lda (gen/whole :player/y)) [:sta :pic-y]
+    [:lda :facing]
+    (repeat 4 [:asl :a])
+    [:ora :pose]
+    [:tax]
+    [:lda :player-pictures :x]
+    (call draw-picture)]))
 
 ;; ---------------------------------------------------------------------------
 ;; The items screen
@@ -1101,16 +1134,17 @@
     :sprite-tiles (:tiles art/sprite-tiles)
     :palettes art/palettes
     :screens (assoc world/screens :items menu/screen-data)
-    :tables {:world-palettes (vec (take 16 art/palettes))
-             :item-palettes menu/palettes
-             :bit-of menu/bit-of
-             :slot-x (mapv #(first (menu/slot-pixels %)) (range items/slots))
-             :slot-y (mapv #(second (menu/slot-pixels %)) (range items/slots))
-             :item-text menu/text-table
-             :item-unknown menu/unknown
-             :messages talk/table}
+    :tables (merge
+             art/picture-tables
+             {:world-palettes (vec (take 16 art/palettes))
+              :item-palettes menu/palettes
+              :bit-of menu/bit-of
+              :slot-x (mapv #(first (menu/slot-pixels %)) (range items/slots))
+              :slot-y (mapv #(second (menu/slot-pixels %)) (range items/slots))
+              :item-text menu/text-table
+              :item-unknown menu/unknown
+              :messages talk/table})
     :overlays overlays
-    ;; the pictures of every step of every direction take a lot of room
     :prg-size 32768
     :initial :title
     :states [[:title title]

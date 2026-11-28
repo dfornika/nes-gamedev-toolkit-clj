@@ -133,6 +133,12 @@ each (256 tiles each: `poco.art/sprite-tiles` and `poco.art/tiles`; see
 from their own 0, and the explosion's, the teenager's and the player's
 pictures all fit.
 
+**How pictures are drawn:** every picture the game can show (each step of
+each direction of the player and the characters, the explosion) is listed
+once in `poco.art/all-pictures`, and the ROM keeps its pieces as data
+(`picture-tables`). `draw-picture` in `core.cljc` draws any of them from its
+number, so a new picture costs a few bytes of data, not code.
+
 ## In the game
 
 D-pad: walk. A: read a sign or talk to someone (face them, close up; A or B closes the text). People and the teenager can't be walked through. B: swing the stick (once you've picked it up): it hits what's just in front of you, and the teenager wanders about, and explodes after three hits. Start: the items screen (D-pad moves the cursor; Start or B goes back). Select: back to the title.
