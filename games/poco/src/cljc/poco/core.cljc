@@ -302,9 +302,11 @@
      (gen/move16 :rt/map [:imm (keyword "solid" n)])]))
 
 (defn draw-room
-  "Draw the room the player is in (the screen goes blank while it does: in
-  black, the backdrop color until the room's own palettes are written last,
-  so it doesn't flash green between rooms)."
+  "Draw the room the player is in. The screen goes blank while it does, and
+  a blank screen is the backdrop color: so that's black while the room is
+  drawn, and the room's real backdrop is queued, to be written at the
+  vertical blank when the picture comes back (or the screen flashes green
+  between rooms)."
   []
   (rt/draw-screen
    (video-address 0x3F00)
@@ -313,7 +315,11 @@
    (by-room guest-palettes)
    (by-room take-away-pickup)
    (by-room world-palettes)
-   (video-address 0x2000)))
+   (video-address 0x3F00)
+   [[:lda [:imm 0x0F]] [:sta :ppudata]]       ; (world-palettes wrote the backdrop: black again)
+   (video-address 0x2000)
+   (by-room (fn [name]
+              (rt/queue 0x3F00 [:imm (first (art/palettes-in (:palettes (get (into {} world/rooms) name))))])))))
 
 (def start-game
   [(gen/move :room [:imm (world/room-number (:room world/start))])
