@@ -10,6 +10,7 @@
     S  sign (solid): face it and press A to read it
     F  flame, C  cauldron (solid; a burning cauldron is a flame over a cauldron)
     R  road: the path in gray (only in a room with `:palettes :streets`)
+    B  the black bar at the top of the screen: the whole first row, always
 
   A door takes you inside (or back out): `:door` says where to, and where
   you appear there. Walk into any `d` block. A room with more than one door
@@ -42,7 +43,13 @@
 (def legend
   {\. :grass, \f :flowers, \T :tree, \~ :water, \= :path, \# :brick,
    \d :door, \_ :void, \s :sword, \S :sign
-   \F :flame, \C :cauldron, \R :road})
+   \F :flame, \C :cauldron, \R :road, \B :bar})
+
+(def bar-row
+  "The first row of every room's map: the black bar at the top of the screen,
+  where the hearts are drawn. (The top of the room, with its gap for an
+  exit up, is the second row.)"
+  (apply str (repeat 16 \B)))
 
 (def rooms
   "[[name {:rows (15 of 16 characters) :exits {:up :down :left :right room-name}}] ...]"
@@ -51,8 +58,8 @@
      :palettes :streets   ; no water here: the third palette is gray, for the road
      :door {:to :jeffs-house, :x 120, :y 176, :facing :up}
      :sign ["WELCOME TO" "PORT COQUITLAM!"]
-     :rows ["TTTTTTTT=TTTTTTT"
-            "T...........T..."
+     :rows ["BBBBBBBBBBBBBBBB"
+            "TTTTTTTT=TTTTTTT"
             "T..f............"
             "T.......####T..."
             "T.......##d#T..."
@@ -76,8 +83,8 @@
      ;; where (the top left of their 16x32), and `says` what they say (two lines).
      :npcs [{:kind :dad, :x 112, :y 72
              :says ["IT IS DANGEROUS TO GO ALONE!" "TAKE THE SWORD."]}]
-     :rows ["################"
-            "#______________#"
+     :rows ["BBBBBBBBBBBBBBBB"
+            "################"
             "#______________#"
             "#______________#"
             "#______________#"
@@ -98,8 +105,8 @@
      ;; `hp`: how many hits it takes; `when-close`: what it does when the
      ;; player is near: :chase, :flee, or :either (it picks, each time)
      :enemies [{:kind :teenager, :x 176, :y 80, :hp 3, :when-close :either}]
-     :rows ["TTTTTT===TTTTTTT"
-            "......===......T"
+     :rows ["BBBBBBBBBBBBBBBB"
+            "TTTTTT===TTTTTTT"
             "..f...RRR....f.T"
             ".####.RRR..###.T"
             ".####.RRR..###.T"
@@ -121,8 +128,8 @@
      ;; someone to talk to: `kind` says which picture (sprites/npcs/poses.edn), x and y
      ;; where (the top left of their 16x32), and `says` what they say (two lines).
      :npcs []
-     :rows ["################"
-            "#______________#"
+     :rows ["BBBBBBBBBBBBBBBB"
+            "################"
             "#______________#"
             "#______________#"
             "#______________#"
@@ -144,8 +151,8 @@
      ;; someone to talk to: `kind` says which picture (sprites/npcs/poses.edn), x and y
      ;; where (the top left of their 16x32), and `says` what they say (two lines).
      :npcs []
-     :rows ["################"
-            "#______________#"
+     :rows ["BBBBBBBBBBBBBBBB"
+            "################"
             "#______________#"
             "#______________#"
             "#______________#"
@@ -163,13 +170,13 @@
    [:oriole-mid
     {:exits {:left :oriole-and-toronto, :right :oriole-and-regina, :up :field-mid}
      :palettes :streets
-     :doors[{:at [ 4  4] :to :tylers-house, :x 120, :y 176, :facing :up}
-            {:at [11  4] :to :brents-house, :x 120, :y 176, :facing :up}]
+     :doors[{:at [4 4] :to :tylers-house, :x 120, :y 176, :facing :up}
+            {:at [11 4] :to :brents-house, :x 120, :y 176, :facing :up}]
      ;; `hp`: how many hits it takes; `when-close`: what it does when the
      ;; player is near: :chase, :flee, or :either (it picks, each time)
      :enemies [{:kind :teenager, :x 176, :y 80, :hp 3, :when-close :either}]
-     :rows ["TTTTTT==TTTTTTTT"
-            "................"
+     :rows ["BBBBBBBBBBBBBBBB"
+            "TTTTTT==TTTTTTTT"
             "..f..........f.."
             "..####...####..."
             "..##d#...##d#..."
@@ -186,8 +193,8 @@
 
    [:hyde-creek
     {:exits {:down :field-right}
-     :rows ["TTTTTTTTTTTTTTTT"
-            "T............~~~"
+     :rows ["BBBBBBBBBBBBBBBB"
+            "TTTTTTTTTTTTTTTT"
             "T..~~~~~~~~~~~~~"
             "T~~~~~~~~~~~~~=="
             "T~~============."
@@ -204,8 +211,8 @@
 
    [:field-right
     {:exits {:up :hyde-creek, :down :oriole-and-regina, :left :field-mid}
-     :rows ["T............TTT"
-            ".............T.T"
+     :rows ["BBBBBBBBBBBBBBBB"
+            "T............TTT"
             "...............T"
             ".............T.T"
             "...............T"
@@ -223,8 +230,8 @@
    [:field-mid
     {:exits {:down :oriole-mid, :left :field-left :right :field-right}
      :palettes :streets
-     :rows ["...............T"
-            "................"
+     :rows ["BBBBBBBBBBBBBBBB"
+            "...............T"
             "................"
             "................"
             "...RRRRRRRRRR..."
@@ -242,8 +249,8 @@
    [:field-left
     {:exits {:down :oriole-and-toronto :right :field-mid}
      :palettes :streets
-     :rows ["TTTTT..........."
-            "T..............."
+     :rows ["BBBBBBBBBBBBBBBB"
+            "TTTTT..........."
             "T..............."
             "T..............."
             "T..............."

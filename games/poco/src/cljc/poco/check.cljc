@@ -33,9 +33,9 @@
   up and down) of the blocks on that edge that aren't solid."
   [name edge]
   (vec (case edge
-         :left  (filter #(free? name 0 %) (range 15))
-         :right (filter #(free? name 15 %) (range 15))
-         :up    (filter #(free? name % 0) (range 16))
+         :left  (filter #(free? name 0 %) (range 1 15))
+         :right (filter #(free? name 15 %) (range 1 15))
+         :up    (filter #(free? name % 1) (range 16))   ; (row 0 is the bar)
          :down  (filter #(free? name % 14) (range 16)))))
 
 (defn- spans
@@ -136,10 +136,15 @@
     (str name "'s " (:item pickup) " is at column " c ", row " r ", but the map draws " (pr-str (get-in (vec (:rows (by-name name))) [r c]))
          " there, which isn't a pickup (s)")))
 
+(defn- bar-problems []
+  (for [[name {:keys [rows]}] world/rooms
+        :when (not= (first rows) world/bar-row)]
+    (str name "'s first row of the map is " (pr-str (first rows)) ", but it's the black bar at the top of the screen (for the hearts): it has to be " (pr-str world/bar-row))))
+
 (defn problems
   "Everything wrong with the map, as sentences (an empty list if nothing is)."
   []
-  (vec (concat (exit-problems) (door-problems) (pickup-problems))))
+  (vec (concat (bar-problems) (exit-problems) (door-problems) (pickup-problems))))
 
 (defn report
   "Print `problems`, or say there aren't any."

@@ -302,13 +302,24 @@
      (gen/move16 :rt/map [:imm (keyword "solid" n)])]))
 
 (defn draw-room
-  "Draw the room the player is in (the screen goes blank while it does)."
+  "Draw the room the player is in. The screen goes blank while it does, and
+  a blank screen is the backdrop color: so that's black while the room is
+  drawn, and the room's real backdrop is queued, to be written at the
+  vertical blank when the picture comes back (or the screen flashes green
+  between rooms)."
   []
   (rt/draw-screen
-   (by-room world-palettes)
+   (video-address 0x3F00)
+   [[:lda [:imm 0x0F]] [:sta :ppudata]]
    (by-room room-background)
    (by-room guest-palettes)
-   (by-room take-away-pickup)))
+   (by-room take-away-pickup)
+   (by-room world-palettes)
+   (video-address 0x3F00)
+   [[:lda [:imm 0x0F]] [:sta :ppudata]]       ; (world-palettes wrote the backdrop: black again)
+   (video-address 0x2000)
+   (by-room (fn [name]
+              (rt/queue 0x3F00 [:imm (first (art/palettes-in (:palettes (get (into {} world/rooms) name))))])))))
 
 (def start-game
   [(gen/move :room [:imm (world/room-number (:room world/start))])
@@ -692,7 +703,7 @@
 (def draw-hearts
   (sub/sub
    :draw-hearts
-   "The player's hearts, in the top left of the screen: a full one for
+   "The player's hearts, in the black bar at the top of the screen: a full one for
   each they have, and an outline for each they've lost."
    (let [full (tileset/tile art/sprite-tiles :heart)
          empty (tileset/tile art/sprite-tiles :heart-empty)
