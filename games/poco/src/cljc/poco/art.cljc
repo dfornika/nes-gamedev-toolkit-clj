@@ -338,11 +338,24 @@
               (assets/with-sources sheets "creatures.edn")
               (assets/drawings colors "creatures.edn")))))
 
+(def ^:private palette-colors
+  (assets/palettes (util/inline-edn-resource "assets/palettes.edn") "palettes.edn"))
+
 (def cave-sprite-palette
-  "The colors of the cave's creatures and coins (:creatures in palettes.edn), as NES
-  color numbers, for the sprite palette after the player's (the guests' slot,
+  "The colors of the cave's beetles (:beetle in palettes.edn), as NES color
+  numbers, for the sprite palette after the player's (the guests' slot,
   which the cave has no guests for)."
-  (mapv palette/color (:creatures (assets/palettes (util/inline-edn-resource "assets/palettes.edn") "palettes.edn"))))
+  (mapv palette/color (:beetle palette-colors)))
+
+(def coin-slot
+  "The sprite palette the coins and the coin counter are drawn in: the player's
+  palette with their colors (:coin in palettes.edn, in the order the importer
+  put them in sprites.edn: it's an error if there's no such palette)."
+  (let [colors (mapv palette/color (:coin palette-colors))]
+    (or (first (keep-indexed (fn [i p] (when (= colors (vec p)) i)) (:palettes art)))
+        (throw (ex-info (str ":coin in palettes.edn is " (pr-str colors) " (NES color numbers), which isn't one of the player's sprite palettes, in that order: "
+                             (pr-str (:palettes art)))
+                        {:coin colors})))))
 
 (def beetle-a
   "A beetle, 16x8, facing right, one set of legs."
@@ -373,7 +386,10 @@
                     [:beetle-b beetle-b]
                     [:coin coin-drawing]
                     [:coin-icon [(chr/tile coin-icon)]]
-                    [:digits (subvec font/tiles 27 37)]]))
+                    ;; the digits for the coin counter: the font's tiles, in the palette's
+                    ;; last color (the lightest; the font's own is its first): both planes
+                    [:digits (mapv (fn [t] (let [plane (vec (take 8 t))] (into plane plane)))
+                                   (subvec font/tiles 27 37))]]))
 
 (defn palette-set
   "The backdrop and four background palettes (names, see palettes.edn) of a
