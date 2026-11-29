@@ -168,8 +168,12 @@ walks the player round and checks the walls, the walk and the doors.
 
 ## The cartridge
 
-PoCo is an MMC1 cartridge (mapper 1): `:mapper :mmc1` in `core.cljc`. For now it
-is 32 KB, laid out as on a plain NROM cartridge (the program starts in the first
-bank and runs on into the last), so nothing has moved. The chip is ready for
-more: more banks can hold rooms and music, switched in with
-`cartridj.mmc1/select-bank` (see `cartridj.mmc1`).
+PoCo is an MMC1 cartridge (mapper 1): `:mapper :mmc1` in `core.cljc`. Its program
+is in the first bank (showing from reset) and runs on into the last, as on a
+plain NROM cartridge. The rooms' data (each room's blocks, attributes and what's
+solid, `poco.blocks/room-tables`) is in banks of its own, `:bank-tables`: when a
+room is drawn, `rt/copy-from-bank` switches its bank in, copies the data into
+RAM (`:room-blocks`, `:room-attrs`, `:room-solid`), and switches the first bank
+back. That routine is in the last bank, so it's there while the first isn't, and
+it's why drawing a room has to happen with the NMI off (inside `draw-screen`).
+A bank holds 29 rooms; more rooms go in the next bank, `:rooms-2`, on their own.

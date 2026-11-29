@@ -171,7 +171,11 @@
    [:pic-y :u8 {:doc "Where draw-picture draws: the top of the picture"}]
    [:pic-count :u8 {:doc "Bytes of the picture draw-picture is drawing (4 a piece)"}]
    [:selected :u8 {:doc "The slot the items screen's cursor is on (0 to 7)"}]
-   [:redraw :bool {:doc "The words on the items screen need writing"}]])
+   [:redraw :bool {:doc "The words on the items screen need writing"}]
+   ;; the room the player is in, copied out of the bank it's kept in (see `room-bank`)
+   [:room-blocks [:array blocks/blocks-size :u8] {:doc "The room's blocks: which block is where"}]
+   [:room-attrs [:array blocks/attributes-size :u8] {:doc "The room's attribute bytes"}]
+   [:room-solid [:array blocks/solid-size :u8] {:doc "What's solid in the room (see cartridj.screen/kind-columns)"}]])
 
 ;; ---------------------------------------------------------------------------
 ;; Code generators
@@ -286,20 +290,40 @@
          (for [color palette]
            [[:lda [:imm color]] [:sta :ppudata]])]))))
 
+(def ^:private room-bytes
+  "What a room takes in a bank: its blocks, attributes and what's solid."
+  (+ blocks/blocks-size blocks/attributes-size blocks/solid-size))
+
+(def ^:private room-banks
+  "The rooms' names by the bank that keeps their data: {:rooms-1 [names] ...},
+  as many rooms to a bank as will fit."
+  (into (sorted-map)
+        (map-indexed (fn [i names] [(keyword (str "rooms-" (inc i))) (vec names)]))
+        (partition-all (quot 16384 room-bytes) (map first world/rooms))))
+
+(defn- room-bank
+  "The name of the bank that keeps room `name`'s data."
+  [name]
+  (some (fn [[bank names]] (when (some #{name} names) bank)) room-banks))
+
 (defn- room-background
   "Inside draw-screen: draw the background of room `name`, from its blocks
   (see poco.blocks), and make it the screen that `solid-at` asks about."
   [name]
   (let [n (clojure.core/name name)]
     [(video-address 0x2000)
-     (gen/move16 :rt/pointer [:imm (keyword "blocks" n)])
+     ;; the room's data is in a bank, which is only switched in while it's copied out
+     (rt/copy-from-bank (room-bank name) (keyword "blocks" n) :room-blocks blocks/blocks-size)
+     (rt/copy-from-bank (room-bank name) (keyword "attrs" n) :room-attrs blocks/attributes-size)
+     (rt/copy-from-bank (room-bank name) (keyword "solid" n) :room-solid blocks/solid-size)
+     (gen/move16 :rt/pointer [:imm :room-blocks])
      (call blocks/draw-blocks)
-     (gen/move16 :rt/pointer [:imm (keyword "attrs" n)])
+     (gen/move16 :rt/pointer [:imm :room-attrs])
      (call blocks/draw-attributes)
      ;; (as cartridj.runtime/background does) it doesn't scroll
      (gen/move16 :camera/x [:imm 0])
      (gen/move :scroll/on [:imm 0])
-     (gen/move16 :rt/map [:imm (keyword "solid" n)])]))
+     (gen/move16 :rt/map [:imm :room-solid])]))
 
 (defn draw-room
   "Draw the room the player is in. The screen goes blank while it does, and
@@ -1291,11 +1315,14 @@
     :sprite-tiles (:tiles art/sprite-tiles)
     :palettes art/palettes
     :screens {:title (:title world/screens) :items menu/screen-data}
+    ;; the rooms' data is in banks of its own: it's copied out when a room is drawn
+    :bank-tables (into {} (for [[bank names] room-banks]
+                            [bank (into {} (for [name names
+                                                 :let [{:keys [rows]} (get (into {} world/rooms) name)]]
+                                             (blocks/room-tables name world/legend rows (world/screens name))))]))
     :tables (merge
              art/picture-tables
              blocks/corner-tables
-             (into {} (for [[name {:keys [rows]}] world/rooms]
-                        (blocks/room-tables name world/legend rows (world/screens name))))
              (into {} (for [set-name (cons nil (keys (:palette-sets art/background)))]
                         [(palette-table set-name) (vec (take 16 (art/palettes-in set-name)))]))
              {:item-palettes menu/palettes
