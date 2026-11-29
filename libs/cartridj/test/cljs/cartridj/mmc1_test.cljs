@@ -1,5 +1,5 @@
 (ns cartridj.mmc1-test
-  "An MMC1 cartridge, built by cartridj.rom/mmc1 and run on NES.cljs's
+  "An MMC1 cartridge, built by cartridj.mmc1/mmc1 and run on NES.cljs's
   own MMC1 (nes.cartridge), so the bank switching is the real thing,
   not a stand-in."
   (:require [cljs.test :refer [deftest is testing]]
@@ -8,18 +8,18 @@
             [zeropage.cpu :as cpu]
             [zeropage.harness :as harness]
             [zeropage.sub :as sub]
-            [cartridj.rom :as rom]))
+            [cartridj.mmc1 :as mmc1]))
 
 (def program
   "Reads the first byte of two banks, and of the first one again after
   coming back to it, and leaves them in $10, $11, $12 and $13."
   {:code [[:label :reset]
           [:lda :first-data] [:sta 0x10]          ; the first bank is showing after reset
-          [:lda [:imm :bank/second]] (sub/call rom/select-bank)
+          [:lda [:imm :bank/second]] (sub/call mmc1/select-bank)
           [:lda :second-data] [:sta 0x11]
-          [:lda [:imm :bank/third]] (sub/call rom/select-bank)
+          [:lda [:imm :bank/third]] (sub/call mmc1/select-bank)
           [:lda :third-data] [:sta 0x12]
-          [:lda [:imm :bank/first]] (sub/call rom/select-bank)
+          [:lda [:imm :bank/first]] (sub/call mmc1/select-bank)
           [:lda :first-data] [:sta 0x13]
           [:label :done] [:jmp :done]
           [:label :nmi] [:rti]
@@ -47,15 +47,15 @@
     (assoc m :cart cart :ram ram)))
 
 (deftest the-file
-  (let [{:keys [rom banks]} (rom/mmc1 program)
+  (let [{:keys [rom banks]} (mmc1/mmc1 program)
         header (nes-rom/parse-header (js/Uint8Array.from (clj->js rom)))]
     (is (= {:mapper 1 :prg-banks 4 :chr-banks 1} (select-keys header [:mapper :prg-banks :chr-banks])))
     (is (= (+ 16 (* 4 16384) 8192) (count rom)))
     (is (= [[:first 0] [:second 1] [:third 2]] (map (juxt :name :number) banks)))
-    (is (= rom (:rom (rom/mmc1 program))) "building twice gives the same bytes")))
+    (is (= rom (:rom (mmc1/mmc1 program))) "building twice gives the same bytes")))
 
 (deftest banks-switch
-  (let [{:keys [rom labels]} (rom/mmc1 program)
+  (let [{:keys [rom labels]} (mmc1/mmc1 program)
         m (machine-for rom)]
     (cpu/jump-to-reset-vector! (:cpu m))
     (harness/run-until! m (:done labels) 100000)
@@ -64,7 +64,7 @@
           "each bank's byte shows at $8000 when it's switched in"))))
 
 (deftest the-last-bank-never-moves
-  (let [{:keys [rom]} (rom/mmc1 program)
+  (let [{:keys [rom]} (mmc1/mmc1 program)
         cart (cartridge/load (js/Uint8Array.from (clj->js rom)))
         vectors #(mapv (partial cartridge/cpu-read cart) [0xFFFA 0xFFFB 0xFFFC 0xFFFD])]
     (let [before (vectors)]
@@ -74,7 +74,7 @@
 
 (deftest mirroring-comes-from-the-chip
   (doseq [[wanted shown] {:vertical :vertical :horizontal :horizontal}]
-    (let [{:keys [rom labels]} (rom/mmc1 (assoc program :mirroring wanted))
+    (let [{:keys [rom labels]} (mmc1/mmc1 (assoc program :mirroring wanted))
           m (machine-for rom)]
       (cpu/jump-to-reset-vector! (:cpu m))
       (harness/run-until! m (:done labels) 100000)
@@ -82,9 +82,9 @@
 
 (deftest mistakes
   (is (thrown-with-msg? js/Error #"both bank"
-                        (rom/mmc1 (assoc program :banks [[:a [[:label :same] [:db 1]]]
+                        (mmc1/mmc1 (assoc program :banks [[:a [[:label :same] [:db 1]]]
                                                          [:b [[:label :same] [:db 2]]]]))))
   (is (thrown-with-msg? js/Error #"2, 4, 8 or 16"
-                        (rom/mmc1 (assoc program :prg-banks 3))))
+                        (mmc1/mmc1 (assoc program :prg-banks 3))))
   (is (thrown-with-msg? js/Error #"holds 16384"
-                        (rom/mmc1 (assoc program :banks [[:big [[:db (vec (repeat 16385 0))]]]])))))
+                        (mmc1/mmc1 (assoc program :banks [[:big [[:db (vec (repeat 16385 0))]]]])))))
