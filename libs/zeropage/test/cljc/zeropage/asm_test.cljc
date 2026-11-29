@@ -100,6 +100,17 @@
   (is (= [0xEA] (bytes-of [:nop])) "a single instruction is a program too")
   (is (not= (asm/genlabel "loop") (asm/genlabel "loop"))))
 
+(deftest generated-labels-are-numbered-by-the-program
+  (let [program (fn []
+                  (let [a (asm/genlabel "skip") b (asm/genlabel "skip") c (asm/genlabel "again")]
+                    [[:label a] [:bne b] [:label b] [:jmp c] [:label c] [:label :mine]]))
+        first-build (asm/assemble (program))
+        _ (dotimes [_ 50] (asm/genlabel "burn"))     ; however many were made before,
+        second-build (asm/assemble (program))]
+    (is (= (:labels first-build) (:labels second-build)) "the same program has the same names")
+    (is (= #{:skip__1 :skip__2 :again__3 :mine} (set (keys (:labels first-build)))))
+    (is (= (asm/canonical-labels (program)) (asm/canonical-labels (asm/canonical-labels (program)))) "renumbering twice changes nothing")))
+
 (deftest listing
   (is (= [{:addr 0x8000 :form [:lda [:imm 1]] :bytes [0xA9 0x01]}
           {:addr 0x8002 :form [:rts] :bytes [0x60]}]

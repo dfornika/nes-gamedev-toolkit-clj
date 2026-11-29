@@ -95,9 +95,10 @@
                                     (if-let [other (get seen label)]
                                       (throw (ex-info (str "The label " label " is in both bank " other " and bank " name) {:label label}))
                                       (assoc seen label name)))
-                                  seen (keys labels)))
+                                  seen (remove asm/generated-label? (keys labels))))
                         {} assembled)
-          symbols (merge symbols (into {} (mapcat :labels assembled)))
+          ;; (only the labels the code can use: the generated ones are each bank's own)
+          symbols (merge symbols (into {} (comp (mapcat :labels) (remove (comp asm/generated-label? key))) assembled))
           control (bit-or 0x0C (if (= mirroring :vertical) 2 3))   ; last bank fixed, 8 KB tiles
           {:keys [code subroutines]} (sub/link [[:label :mmc1-reset]
                                                 [:lda [:imm 0x80]]     ; start the shift register over

@@ -78,9 +78,10 @@
   (let [symbols (merge symbols (:symbols memory))
         {:keys [code subroutines]} (sub/link code)
         org (- 0x10000 prg-size)
-        code (asm/flatten-forms [code
-                                 [:org 0xFFFA]
-                                 [:dw (:nmi vectors) (:reset vectors) (:irq vectors)]])
+        code (asm/canonical-labels
+              (asm/flatten-forms [code
+                                  [:org 0xFFFA]
+                                  [:dw (:nmi vectors) (:reset vectors) (:irq vectors)]]))
         {:keys [bytes labels listing]} (asm/assemble code {:org org :symbols symbols})]
     {:rom (ines {:prg bytes :chr chr :mapper 0 :mirroring mirroring})
      :prg bytes
