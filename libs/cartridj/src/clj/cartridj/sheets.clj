@@ -82,7 +82,9 @@
   `palettes`) and a :source {:sheet name :cell [col row]}. `sheets` is
   {name {:png path :cell [w h]}}, the paths relative to `dir`. Returns
   {sheet {[col row] rows}} (rows of text), or throws with everything that's
-  wrong. Options: :table (:aseprite or :jsnes), :nearest?."
+  wrong. A cell that more than one drawing uses (the same picture in two
+  palettes) is read in the colors of the first. Options: :table
+  (:aseprite or :jsnes), :nearest?."
   [{:keys [dir sheets assets palettes table nearest?] :or {table :aseprite}}]
   (let [t (table-of table)
         images (memoize (fn [sheet]
@@ -93,6 +95,15 @@
                               (when-not (.exists f)
                                 (throw (ex-info (str "The sheet " (pr-str sheet) "'s picture isn't there: " f) {})))
                               (png/read-image f)))))
+        ;; a cell can be the drawing of more than one asset (a path, and the same path in gray):
+        ;; it's read once, in the colors of the first, and the others are drawn from that
+        assets (second (reduce (fn [[seen kept] {:keys [source] :as asset}]
+                                 (let [at [(:sheet source) (:cell source)]]
+                                   (if (and source (contains? seen at))
+                                     [seen kept]
+                                     [(cond-> seen source (conj at)) (conj kept asset)])))
+                               [#{} []]
+                               assets))
         results (for [{:keys [id palette source] :as asset} assets
                       :when source
                       :let [{:keys [sheet cell]} source

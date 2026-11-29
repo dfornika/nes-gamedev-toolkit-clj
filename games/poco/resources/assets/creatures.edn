@@ -1,0 +1,18 @@
+;; The cave's beetles and coins, and the little coin that counts them: sprites,
+;; each drawn in a PNG of its own in sprites/cave/ (open them in Aseprite or any
+;; pixel editor, and zoom in: they're tiny). All three use the palette
+;; :creatures in palettes.edn: three colors, gold, brown and black, so draw with
+;; exactly those (Aseprite's NES palette has them), or transparent. Then run
+;; `clojure -T:build tiles`, which reads the cells below into sheets.edn.
+;;
+;; beetle.png is two pictures side by side, 16x8 each: the beetle facing right,
+;; with one pair of legs and then the other. (Facing left, the game flips it.)
+;; coin.png is one picture, 8x16. coin-icon.png is 8x8, for the counter in the bar.
+{:sheets {:beetle    {:png "sprites/cave/beetle.png"    :cell [16 8]}
+          :coin      {:png "sprites/cave/coin.png"      :cell [8 16]}
+          :coin-icon {:png "sprites/cave/coin-icon.png" :cell [8 8]}}
+ :drawings
+ [{:id :beetle-a   :palette :creatures :source {:sheet :beetle    :cell [0 0]}}
+  {:id :beetle-b   :palette :creatures :source {:sheet :beetle    :cell [1 0]}}
+  {:id :coin       :palette :creatures :source {:sheet :coin      :cell [0 0]}}
+  {:id :coin-icon  :palette :creatures :source {:sheet :coin-icon :cell [0 0]}}]}

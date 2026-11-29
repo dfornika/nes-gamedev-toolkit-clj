@@ -94,3 +94,11 @@
         (is (= (map :pixels drawings)
                (map :pixels (assets/with-sources (for [d drawings] (-> d (dissoc :pixels) (assoc :source {:sheet :s :cell (where (:id d))})))
                               (edn/read-string (slurp out)) "x"))))))))
+
+(deftest a-cell-two-drawings-share-is-read-once
+  (let [cells (import-from sheet-rows nil
+                           {:assets [{:id :a :palette :wood :source {:sheet :s :cell [0 0]}}
+                                     ;; the same picture in other colors: those of the picture aren't its
+                                     {:id :a-gray :palette :gray :source {:sheet :s :cell [0 0]}}]
+                            :palettes (assoc palettes :gray [0x2D 0x00 0x10])})]
+    (is (= ["1122...."] (take 1 (get-in cells [:s [0 0]]))) "read with the first palette's colors")))

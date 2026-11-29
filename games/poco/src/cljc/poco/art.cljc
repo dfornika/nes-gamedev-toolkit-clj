@@ -325,27 +325,40 @@
 ;; ---------------------------------------------------------------------------
 ;; The cave's sprites: beetles, coins, and the coin counter. They're drawn in
 ;; the one sprite palette of their own, the guests' slot (see `cave-sprite-palette`).
+;; The drawings are PNGs (resources/assets/sprites/cave), described in creatures.edn.
+
+(def creature-drawings
+  "The cave's sprites' drawings, checked (see cartridj.assets), by id:
+  {:beetle-a :beetle-b :coin :coin-icon} to {:id :pixels :colors ...}."
+  (let [data (util/inline-edn-resource "assets/creatures.edn")
+        sheets (util/inline-edn-resource "assets/sheets.edn")
+        colors (assets/palettes (util/inline-edn-resource "assets/palettes.edn") "palettes.edn")]
+    (into {} (map (juxt :id identity))
+          (-> (:drawings data)
+              (assets/with-sources sheets "creatures.edn")
+              (assets/drawings colors "creatures.edn")))))
 
 (def cave-sprite-palette
-  "The colors of the cave's creatures and coins, for the sprite palette after
-  the player's (the guests' slot, which the cave has no guests for): gold, brown, black."
-  [0x28 0x17 0x0F])
+  "The colors of the cave's creatures and coins (:creatures in palettes.edn), as NES
+  color numbers, for the sprite palette after the player's (the guests' slot,
+  which the cave has no guests for)."
+  (mapv palette/color (:creatures (assets/palettes (util/inline-edn-resource "assets/palettes.edn") "palettes.edn"))))
 
 (def beetle-a
   "A beetle, 16x8, facing right, one set of legs."
-  ["....3333333....." "..33222222233..3" ".3221112222223.3" ".3222222222223.3" ".3222222222233.3" "..333333333333.3" "..3.3.3..3.3.3.." "................"])
+  (:pixels (creature-drawings :beetle-a)))
 
 (def beetle-b
   "The beetle with the other legs."
-  ["....3333333....." "..33222222233..3" ".3221112222223.3" ".3222222222223.3" ".3222222222233.3" "..333333333333.3" "...3.3.3.3.3.3.." "................"])
+  (:pixels (creature-drawings :beetle-b)))
 
 (def coin-drawing
   "A coin, 8x16."
-  ["..3333.." ".321123." "32111123" "32111123" "32121123" "32121123" "32111123" "32111123" "32111123" "32111123" "32111223" "32111223" "32211223" "32222223" ".322223." "..3333.."])
+  (:pixels (creature-drawings :coin)))
 
 (def coin-icon
   "A little coin, 8x8, for the counter."
-  ["..3333.." ".321123." "32111123" "32111123" "32111223" "32111223" ".322223." "..3333.."])
+  (:pixels (creature-drawings :coin-icon)))
 
 (def sprite-tiles
   "The sprites' graphics (the second pattern table): tile 0 is blank, and

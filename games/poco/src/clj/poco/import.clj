@@ -67,15 +67,17 @@
 (defn- read-edn [file] (edn/read-string (slurp (io/file assets file))))
 
 (defn import-tiles
-  "Read the cells of the tilesheets (the PNGs that tiles.edn's :sheets name)
-  that its tiles come from, and write what's in them to sheets.edn. Options
+  "Read the cells of the sheets (the PNGs that tiles.edn's and creatures.edn's
+  :sheets name) that their drawings come from, and write what's in them to
+  sheets.edn. Options
   as for cartridj.sheets/import-cells: `:nearest? true` takes the closest
   of a palette's colors for pixels that aren't exactly one."
   [options]
   (let [tiles (read-edn "tiles.edn")
+        creatures (read-edn "creatures.edn")
         cells (sheets/import-cells (merge {:dir assets
-                                           :sheets (:sheets tiles)
-                                           :assets (:metatiles tiles)
+                                           :sheets (merge (:sheets tiles) (:sheets creatures))
+                                           :assets (concat (:metatiles tiles) (:drawings creatures))
                                            :palettes (read-edn "palettes.edn")}
                                           options))
         out (str assets "/sheets.edn")]
