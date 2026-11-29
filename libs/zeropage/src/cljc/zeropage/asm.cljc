@@ -44,6 +44,7 @@
 
   Nothing here knows about the NES; see cartridj.rom for that."
   (:require [clojure.string :as str]
+            [clojure.walk :as walk]
             [zeropage.opcodes :as ops]))
 
 (def ^:private modes-of
@@ -65,9 +66,36 @@
 
 (defn genlabel
   "A fresh label that can't clash with any other, for code generators
-  that need a label of their own: (genlabel \"loop\") -> :loop__42"
+  that need a label of their own: (genlabel \"loop\") -> :loop__42
+
+  The number only has to be different from the others while the code is
+  being put together. `assemble` renumbers these labels by where they
+  first appear in the program (see `canonical-labels`), so what comes out
+  doesn't depend on how many labels were made before."
   [prefix]
   (keyword (str (gensym (str prefix "__")))))
+
+(defn generated-label?
+  "True for a label made by `genlabel`: a plain keyword ending in __ and digits."
+  [x]
+  (and (keyword? x) (nil? (namespace x)) (boolean (re-find #"__\d+$" (name x)))))
+
+(defn canonical-labels
+  "`forms` with the labels `genlabel` made renumbered 1, 2, 3... in the
+  order they first appear, so the same program always has the same names
+  (in listings, debugger files, EDN), however many were made before it.
+  Other names are left alone. Doing it twice changes nothing."
+  [forms]
+  (let [names (volatile! {})]
+    (walk/postwalk
+     (fn [x]
+       (if (generated-label? x)
+         (or (get @names x)
+             (let [k (keyword (str (re-find #"^.*?(?=__\d+$)" (name x)) "__" (inc (count @names))))]
+               (vswap! names assoc x k)
+               k))
+         x))
+     forms)))
 
 ;; ---------------------------------------------------------------------------
 ;; Flattening: nested sequences of forms -> one flat vector of forms
@@ -302,7 +330,7 @@
    (doseq [k (keys symbols)]
      (when (reserved k)
        (throw (ex-info (str (pr-str k) " means a register, so it can't be a symbol") {:symbol k}))))
-   (let [{:keys [items labels]} (layout (flatten-forms forms) org symbols)
+   (let [{:keys [items labels]} (layout (canonical-labels (flatten-forms forms)) org symbols)
          names (merge symbols labels)
          listing (mapv (fn [item]
                          {:addr (:addr item)
