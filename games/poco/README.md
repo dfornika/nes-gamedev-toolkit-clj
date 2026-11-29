@@ -180,11 +180,19 @@ A bank holds 29 rooms; more rooms go in the next bank, `:rooms-2`, on their own.
 
 ## The cave
 
-A door in the field in the north-west (`:field-left`) leads down into the cave,
-a side-on level four screens wide that scrolls as you run (`poco/cave.cljc`,
+A hole in the sand by the ditch in `:field-right` leads down into the cave, a
+side-on level four screens wide that scrolls as you run (`poco/cave.cljc`,
 drawn as text like a room). Left and Right run, A jumps (hold it for a higher
 jump), and the door at the far end leads back out. Wooden ledges (`-`) can be
 jumped up through; falling into a pit costs a heart, and the cave starts again.
+
+There are coins (`*`) to pick up: a count of them is in the black bar, and a
+coin stays picked up, though the count is only for now (nothing spends it). And
+beetles (`b`) that walk to and fro on the floor, turning at walls and edges:
+jump on one to squash it (you bounce), but run into one and it costs a heart.
+Coins and beetles are a pool of objects (`cartridj.objects`), put out from a
+table when the cave starts; their sprites are in the guests' sprite palette,
+which the cave has no use for otherwise.
 
 It's a state of its own (`:cave` in `core.cljc`) made from the toolkit's
 platform pieces: `cartridj.platformer` for the running and jumping,
@@ -192,4 +200,5 @@ platform pieces: `cartridj.platformer` for the running and jumping,
 same pictures as in the world (the right-facing side-on ones, mirrored for the
 left), and the hearts stay in the black bar. To change the cave, change
 `rows` in `poco/cave.cljc`; its blocks (`:rock`, `:ledge`) and colors (the
-`:cave` palette set) are in `tiles.edn` and `palettes.edn`.
+`:cave` palette set) are in `tiles.edn` and `palettes.edn`, and the beetle and
+coin drawings are in `art.cljc`.

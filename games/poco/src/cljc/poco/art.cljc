@@ -322,6 +322,31 @@
   "A heart, full and empty (an outline): 8x8 sprite tiles."
   {:full (heart-tile true) :empty (heart-tile false)})
 
+;; ---------------------------------------------------------------------------
+;; The cave's sprites: beetles, coins, and the coin counter. They're drawn in
+;; the one sprite palette of their own, the guests' slot (see `cave-sprite-palette`).
+
+(def cave-sprite-palette
+  "The colors of the cave's creatures and coins, for the sprite palette after
+  the player's (the guests' slot, which the cave has no guests for): gold, brown, black."
+  [0x28 0x17 0x0F])
+
+(def beetle-a
+  "A beetle, 16x8, facing right, one set of legs."
+  ["....3333333....." "..33222222233..3" ".3221112222223.3" ".3222222222223.3" ".3222222222233.3" "..333333333333.3" "..3.3.3..3.3.3.." "................"])
+
+(def beetle-b
+  "The beetle with the other legs."
+  ["....3333333....." "..33222222233..3" ".3221112222223.3" ".3222222222223.3" ".3222222222233.3" "..333333333333.3" "...3.3.3.3.3.3.." "................"])
+
+(def coin-drawing
+  "A coin, 8x16."
+  ["..3333.." ".321123." "32111123" "32111123" "32121123" "32121123" "32111123" "32111123" "32111123" "32111123" "32111223" "32111223" "32211223" "32222223" ".322223." "..3333.."])
+
+(def coin-icon
+  "A little coin, 8x8, for the counter."
+  ["..3333.." ".321123." "32111123" "32111123" "32111223" "32111223" ".322223." "..3333.."])
+
 (def sprite-tiles
   "The sprites' graphics (the second pattern table): tile 0 is blank, and
   the importer's pictures come next, numbered from 1 (the player, the
@@ -330,7 +355,12 @@
                     [:sprites (map chr/tile (:tiles art))]
                     [:cursor [cursor]]
                     [:heart [(:full hearts)]]
-                    [:heart-empty [(:empty hearts)]]]))
+                    [:heart-empty [(:empty hearts)]]
+                    [:beetle-a beetle-a]
+                    [:beetle-b beetle-b]
+                    [:coin coin-drawing]
+                    [:coin-icon [(chr/tile coin-icon)]]
+                    [:digits (subvec font/tiles 27 37)]]))
 
 (defn palette-set
   "The backdrop and four background palettes (names, see palettes.edn) of a

@@ -869,19 +869,26 @@
   (harness/poke-at! m (inc (addr m :cave/x)) (bit-and x 0xFF) (bit-shift-right x 8))
   (harness/poke-at! m (inc (addr m :cave/y)) y))
 
-(defn- in-the-cave
-  "A game, started, and into the cave."
+(defn- in-the-cave-with-things
+  "A game, started, and into the cave, with its coins and beetles."
   []
   (let [m (game)]
     (harness/poke-at! m :rt/next 4)
     (harness/frames! m 30)
     m))
 
-(deftest the-door-in-the-field-leads-to-the-cave
-  (let [m (go-to! (game) :field-left 100 100)]
+(defn- in-the-cave
+  "A game, started, and into the cave, which has nothing in it: no coins, no beetles."
+  []
+  (let [m (in-the-cave-with-things)]
+    (doseq [i (range 24)] (harness/poke-at! m (+ (addr m :thing/type) i) 0))
+    m))
+
+(deftest the-hole-in-the-field-leads-to-the-cave
+  (let [m (go-to! (game) :field-right 100 100)]
     (is (= :room (state m)))
-    (harness/poke-at! m (inc (addr m :player/x)) 66)
-    (harness/poke-at! m (inc (addr m :player/y)) 30)    ; feet in the door
+    (harness/poke-at! m (inc (addr m :player/x)) 18)
+    (harness/poke-at! m (inc (addr m :player/y)) 170)    ; feet in the hole
     (harness/frames! m 3)
     (is (= :cave (state m)))))
 
@@ -964,3 +971,92 @@
     (is (= (:room world/cave-mouth) (room m)))
     (is (= [(:x world/cave-mouth) (:y world/cave-mouth)] (where m)))
     (is (= (:facing world/cave-mouth) (facing m)))))
+
+(defn- things-of [m type-number]
+  (for [i (range 24)
+        :when (= type-number (harness/peek-at m (+ (addr m :thing/type) i)))]
+    {:slot i
+     :x (+ (harness/peek-at m (+ (addr m :thing/x) i)) (* 256 (harness/peek-at m (+ (addr m :thing/x-hi) i))))
+     :y (harness/peek-at m (+ (addr m :thing/y) i))}))
+(defn- coins [m] (things-of m 1))
+(defn- beetles [m] (things-of m 2))
+(defn- coin-count [m] (+ (* 10 (harness/peek-at m (addr m :coin-digits))) (harness/peek-at m (inc (addr m :coin-digits)))))
+
+(deftest the-cave-has-its-coins-and-beetles
+  (let [m (in-the-cave-with-things)
+        placed (group-by first cave/things)]
+    (is (= (count (placed :coin)) (count (coins m))))
+    (is (= (count (placed :beetle)) (count (beetles m))))
+    (is (every? true? (map (fn [[_ px py] {:keys [x y]}] (and (<= (abs (- x px)) 40) (= y py)))
+                           (sort-by second (placed :beetle))
+                           (sort-by :x (beetles m))))
+        "each beetle is where the level puts it (give or take the steps it's taken)")
+    (is (zero? (coin-count m)))))
+
+(deftest touching-a-coin-picks-it-up
+  (let [m (in-the-cave-with-things)
+        [coin] (coins m)
+        n (count (coins m))]
+    (put-in-cave! m (:x coin) (:y coin))
+    (harness/frames! m 2)
+    (is (= (dec n) (count (coins m))) "the coin is gone")
+    (is (= 1 (coin-count m)) "and counted")
+    (testing "and it stays gone when the cave starts again"
+      (put-in-cave! m 40 200)                    ; (below the floor: as if fallen into a pit)
+      (harness/frames! m 4)                      ; and the cave starts again
+      (is (= (dec n) (count (coins m))))
+      (is (= 1 (coin-count m)) "(the player keeps what they have)"))))
+
+(deftest coins-are-counted-in-tens
+  (let [m (in-the-cave-with-things)]
+    (harness/poke-at! m (addr m :coin-digits) 0 9)
+    (let [[coin] (coins m)]
+      (put-in-cave! m (:x coin) (:y coin))
+      (harness/frames! m 2))
+    (is (= 10 (coin-count m)))))
+
+(deftest a-beetle-walks-to-and-fro-without-falling-off
+  (let [m (in-the-cave-with-things)
+        [beetle] (sort-by :x (beetles m))
+        xs (atom [(:x beetle)])]
+    (put-in-cave! m 40 176)
+    (harness/poke-at! m :invincible 0)
+    (dotimes [_ 900]
+      (harness/poke-at! m :hearts 3)
+      (harness/frame! m)
+      (let [b (first (filter #(= (:slot beetle) (:slot %)) (beetles m)))]
+        (when b (swap! xs conj (:x b)))))
+    (is (< (apply min @xs) (apply max @xs)) "it moves")
+    (is (every? #(<= 16 % 352) @xs) "and turns round at the ends of its floor, not falling off it")))
+
+(deftest a-beetle-hurts-the-player
+  (let [m (in-the-cave-with-things)
+        [beetle] (sort-by :x (beetles m))
+        before (hearts m)]
+    (put-in-cave! m (:x beetle) 176)
+    (harness/frames! m 3)
+    (is (= (dec before) (hearts m)))
+    (is (= (inc (count (filter #(not= (:slot beetle) (:slot %)) (beetles m)))) (count (beetles m))) "(the beetle's still there)")
+    (testing "and then they flicker, when nothing hurts them"
+      (harness/frames! m 10)
+      (is (= (dec before) (hearts m))))))
+
+(deftest jumping-on-a-beetle-squashes-it
+  (let [m (in-the-cave-with-things)
+        [beetle] (sort-by :x (beetles m))
+        before (hearts m)
+        n (count (beetles m))]
+    (put-in-cave! m (:x beetle) 140)                  ; above it
+    (loop [i 0]
+      (when (and (< i 40) (= n (count (beetles m))))
+        (harness/frame! m)
+        (recur (inc i))))
+    (is (= (dec n) (count (beetles m))) "the beetle's gone")
+    (is (= before (hearts m)) "and the player's fine")
+    (is (not (on-ground? m)) "bouncing")))
+
+(deftest the-coin-counter-is-drawn
+  (let [m (in-the-cave-with-things)
+        coin-icon (tileset/tile art/sprite-tiles :coin-icon)
+        tiles (set (for [i (range 64)] (harness/peek-at m (+ 0x200 (* 4 i) 1))))]
+    (is (contains? tiles coin-icon))))

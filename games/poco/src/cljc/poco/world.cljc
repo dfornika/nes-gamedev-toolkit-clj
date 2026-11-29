@@ -10,6 +10,7 @@
     S  sign (solid): face it and press A to read it
     F  flame, C  cauldron (solid; a burning cauldron is a flame over a cauldron)
     R  road: the path in gray (only in a room with `:palettes :streets`)
+    o  a hole in the sand: a door, to the cave
     B  the black bar at the top of the screen: the whole first row, always
 
   A door takes you inside (or back out): `:door` says where to, and where
@@ -43,7 +44,7 @@
 (def legend
   {\. :grass, \f :flowers, \T :tree, \~ :water, \= :path, \# :brick,
    \d :door, \_ :void, \s :sword, \S :sign
-   \F :flame, \C :cauldron, \R :road, \B :bar})
+   \F :flame, \C :cauldron, \R :road, \B :bar, \o :hole})
 
 (def bar-row
   "The first row of every room's map: the black bar at the top of the screen,
@@ -211,6 +212,7 @@
 
    [:field-right
     {:exits {:up :hyde-creek, :down :oriole-and-regina, :left :field-mid}
+     :door {:to :cave}   ; the hole in the sand by the ditch: the way down into the cave (poco.cave)
      :rows ["BBBBBBBBBBBBBBBB"
             "T............TTT"
             "...............T"
@@ -223,7 +225,7 @@
             "...~........T..T"
             "...~...........T"
             "..=~........T..T"
-            ".==~.....T.....T"
+            ".o=~.....T.....T"
             "TT==.T........TT"
             "TTTTTT===TTTTTTT"]}]
 
@@ -249,11 +251,10 @@
    [:field-left
     {:exits {:down :oriole-and-toronto :right :field-mid}
      :palettes :streets
-     :door {:to :cave}   ; a way down into the cave (poco.cave); coming out is `cave-mouth`
      :rows ["BBBBBBBBBBBBBBBB"
             "TTTTT..........."
-            "T..###.........."
-            "T..#d#.........."
+            "T..............."
+            "T..............."
             "T..............."
             "T..............."
             "T..............." ; the gap on the left
@@ -283,7 +284,7 @@
 (def cave-mouth
   "Where the player comes out when they leave the cave (poco.cave): the room
   with the door into it (a `:to :cave` in `rooms`), and where they stand."
-  {:room :field-left :x 66 :y 44 :facing :down})
+  {:room :field-right :x 34 :y 170 :facing :right})
 
 (def start
   "The room the game starts in, and where the player stands."
