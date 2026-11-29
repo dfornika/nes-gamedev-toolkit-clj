@@ -50,13 +50,21 @@
   while its bank is switched in.
 
     :code       the program, as for `nrom`. It goes in the last bank, so it
-                (and the subroutines it calls) has 16 KB between them
+                (and the subroutines it calls) has 16 KB between them (but see :home)
     :banks      [[name forms] ...]: what goes in each of the other banks,
                 as assembler forms, starting at $8000. Their labels are
                 known to :code, whichever bank they're in, so a label
                 means the same in every bank only if it's in just one:
                 the same label in two banks is an error. Each bank's
                 number is also a symbol, :bank/name, for `select-bank`
+    :home       true for a program too big for the last bank: :code then
+                starts at $8000, in a bank of its own (bank 0, the one
+                showing at reset) and runs on into the last one, 32 KB in
+                all, just as on an NROM cartridge. The code in bank 0 is
+                only there while bank 0 is: `select-bank` away from it
+                from code in the last bank only, and with the NMI off, or
+                not calling anything in bank 0. The :banks are then
+                numbered from 1
     :prg-banks  how many banks in all (default: the :banks and one more,
                 rounded up to a power of two)
     :vectors, :symbols, :memory, :chr, :mirroring   as for `nrom`
@@ -67,15 +75,20 @@
   goes next.
 
   Returns what `nrom` returns, plus :banks, [{:name :number :labels
-  :size}]. (There's no :source: cartridj.rom-edn only knows NROM.)"
-  [{:keys [code banks vectors symbols memory chr prg-banks mirroring]
+  :size}], :mapper, :mirroring and :chr. :prg is the last bank, or with
+  :home the program's whole 32 KB, as the CPU sees it at reset (the
+  cartridj.rom-edn and test harness view). :source is there only for a
+  :home program with no :banks, the one case cartridj.rom-edn can
+  rebuild."
+  [{:keys [code banks vectors symbols memory chr prg-banks mirroring home]
     :or {symbols {} mirroring :horizontal}}]
   (doseq [v [:nmi :reset :irq]]
     (when-not (get vectors v)
       (throw (ex-info (str "No " v " in :vectors. The CPU needs all three: :nmi, :reset and :irq.") {}))))
   (when-not (#{:horizontal :vertical} mirroring)
     (throw (ex-info (str "Mirroring is :horizontal or :vertical, not " (pr-str mirroring)) {})))
-  (let [wanted (inc (count banks))
+  (let [first-number (if home 1 0)
+        wanted (+ (count banks) (if home 2 1))
         prg-banks (or prg-banks (first (filter #(>= % wanted) [2 4 8 16])))]
     (when-not (#{2 4 8 16} prg-banks)
       (throw (ex-info (str "An MMC1 cartridge has 2, 4, 8 or 16 banks of PRG ROM, not " (pr-str prg-banks)
@@ -86,10 +99,10 @@
     (when-let [clash (some #(when (contains? symbols %) %) (keys (:symbols memory)))]
       (throw (ex-info (str clash " is both a variable and one of the :symbols") {:name clash})))
     (let [symbols (merge symbols (:symbols memory)
-                         (into {} (map-indexed (fn [i [n _]] [(keyword "bank" (name n)) i]) banks)))
+                         (into {} (map-indexed (fn [i [n _]] [(keyword "bank" (name n)) (+ i first-number)]) banks)))
           assembled (vec (for [[i [n forms]] (map-indexed vector banks)
                                :let [{:keys [bytes labels]} (asm/assemble forms {:org 0x8000 :symbols symbols})]]
-                           {:name n :number i :bytes (pad-bank bytes n) :size (count bytes) :labels labels}))
+                           {:name n :number (+ i first-number) :bytes (pad-bank bytes n) :size (count bytes) :labels labels}))
           owner (reduce (fn [seen {:keys [name labels]}]
                           (reduce (fn [seen label]
                                     (if-let [other (get seen label)]
@@ -100,28 +113,43 @@
           ;; (only the labels the code can use: the generated ones are each bank's own)
           symbols (merge symbols (into {} (comp (mapcat :labels) (remove (comp asm/generated-label? key))) assembled))
           control (bit-or 0x0C (if (= mirroring :vertical) 2 3))   ; last bank fixed, 8 KB tiles
-          {:keys [code subroutines]} (sub/link [[:label :mmc1-reset]
-                                                [:lda [:imm 0x80]]     ; start the shift register over
-                                                [:sta 0x8000]
-                                                [:lda [:imm control]]
-                                                (write-register 0x8000)
-                                                [:lda [:imm 0]]
-                                                (write-register 0xE000)
-                                                [:jmp (:reset vectors)]
-                                                code])
-          code (asm/flatten-forms [code
+          linked (sub/link code)
+          subroutines (:subroutines linked)
+          code (asm/flatten-forms [(:code linked)
+                                   ;; (after the code, so with :home it's in the last bank)
+                                   [:label :mmc1-reset]
+                                   [:lda [:imm 0x80]]     ; start the shift register over
+                                   [:sta 0x8000]
+                                   [:lda [:imm control]]
+                                   (write-register 0x8000)
+                                   [:lda [:imm 0]]
+                                   (write-register 0xE000)
+                                   [:jmp (:reset vectors)]
                                    [:org 0xFFFA]
                                    [:dw (:nmi vectors) :mmc1-reset (:irq vectors)]])
-          {:keys [bytes labels listing]} (asm/assemble code {:org 0xC000 :symbols symbols})
-          fixed (pad-bank bytes :code)]
-      {:rom (rom/ines {:prg (into (vec (mapcat :bytes assembled))
-                                  (concat (repeat (* rom/prg-bank-size (- prg-banks wanted)) 0xFF) fixed))
-                       :chr chr :mapper 1 :mirroring mirroring})
-       :prg fixed
-       :labels labels
-       :listing listing
-       :symbols symbols
-       :memory memory
-       :subroutines subroutines
-       :banks (mapv #(select-keys % [:name :number :labels :size]) assembled)
-       :label-banks owner})))
+          {:keys [bytes labels listing]} (asm/assemble code {:org (if home 0x8000 0xC000) :symbols symbols})
+          _ (when (< (:mmc1-reset labels) 0xC000)
+              (throw (ex-info "The cartridge's reset routine fell in the first bank, which isn't showing at power on. The program is too small for :home" {})))
+          home-bank (when home (pad-bank (subvec (vec bytes) 0 rom/prg-bank-size) :home))
+          fixed (pad-bank (if home (subvec (vec bytes) rom/prg-bank-size) bytes) :code)]
+      (cond->
+       {:rom (rom/ines {:prg (-> (vec home-bank)
+                                 (into (mapcat :bytes assembled))
+                                 (into (repeat (* rom/prg-bank-size (- prg-banks wanted)) 0xFF))
+                                 (into fixed))
+                        :chr chr :mapper 1 :mirroring mirroring})
+        :prg (if home (into home-bank fixed) fixed)
+        :labels labels
+        :listing listing
+        :symbols symbols
+        :memory memory
+        :subroutines subroutines
+        :mapper 1
+        :mirroring mirroring
+        :chr chr
+        :banks (mapv #(select-keys % [:name :number :labels :size]) assembled)
+        :label-banks owner}
+        (and home (empty? banks))
+        (assoc :source {:org 0x8000 :symbols symbols :code (asm/canonical-labels code)
+                        :cartridge {:mapper 1 :mirroring mirroring}
+                        :chr chr})))))

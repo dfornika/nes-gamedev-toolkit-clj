@@ -13,6 +13,9 @@
             [poco.talk :as talk]
             [poco.core :as poco]
             [poco.world :as world]
+            [nes.cartridge :as cartridge]
+            [nes.rom :as nes-rom]
+            [zeropage.cpu :as cpu]
             [zeropage.harness :as harness]))
 
 (defn- addr [m name] (get (:symbols m) name))
@@ -798,3 +801,24 @@
     (tap! m :start)
     (harness/frames! m 3)
     (is (= poco/max-hearts (hearts m)) "a new game has all the hearts again")))
+
+(deftest it-is-an-mmc1-cartridge
+  (let [{:keys [rom labels]} (poco/build)
+        file (js/Uint8Array.from (clj->js rom))]
+    (is (= {:mapper 1 :prg-banks 2 :chr-banks 1 :mirroring :horizontal}
+           (select-keys (nes-rom/parse-header file) [:mapper :prg-banks :chr-banks :mirroring])))
+    (testing "the chip starts the game: RESET to the top of the main loop"
+      (let [cart (cartridge/load file)
+            ram (js/Uint8Array. 0x800)
+            m (harness/machine [] 0 {:bus (fn [_]
+                                            {:read (fn [a] (cond
+                                                             (< a 0x2000) (aget ram (bit-and a 0x7FF))
+                                                             (= a 0x2002) 0x80   ; always in vertical blank
+                                                             :else (or (cartridge/cpu-read cart a) 0)))
+                                             :write (fn [a v] (if (< a 0x2000)
+                                                                (aset ram (bit-and a 0x7FF) v)
+                                                                (cartridge/cpu-write! cart a v)))})})]
+        (cpu/jump-to-reset-vector! (:cpu m))
+        (is (= (:mmc1-reset labels) (harness/pc m)) "RESET goes to the cartridge's own routine first")
+        (harness/run-until! m (:main labels) 1000000)
+        (is (= (:main labels) (harness/pc m)) "...and on to the game's, up to the top of its main loop")))))

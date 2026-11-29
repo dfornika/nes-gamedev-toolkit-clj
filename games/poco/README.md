@@ -165,3 +165,11 @@ Try changing `player/x` in the Lens while it runs.
 
 `npm run test:node` (from `games/`) plays the game on a simulated CPU: it
 walks the player round and checks the walls, the walk and the doors.
+
+## The cartridge
+
+PoCo is an MMC1 cartridge (mapper 1): `:mapper :mmc1` in `core.cljc`. For now it
+is 32 KB, laid out as on a plain NROM cartridge (the program starts in the first
+bank and runs on into the last), so nothing has moved. The chip is ready for
+more: more banks can hold rooms and music, switched in with
+`cartridj.mmc1/select-bank` (see `cartridj.mmc1`).
