@@ -14,4 +14,6 @@
  :asphalt     [0x2D 0x00 0x10]
  :screen      [:pale-cyan 0x2D 0x00]
  ;; the cave's rock: light blue, blue and dark blue, by number
- :cave-rock   [0x21 0x12 0x02]}
+ :cave-rock   [0x21 0x12 0x02]
+ ;; the cave's creatures and coins (sprites; see creatures.edn): gold, brown, black
+ :creatures   [0x28 0x17 0x0F]}

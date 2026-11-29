@@ -202,3 +202,22 @@ left), and the hearts stay in the black bar. To change the cave, change
 `rows` in `poco/cave.cljc`; its blocks (`:rock`, `:ledge`) and colors (the
 `:cave` palette set) are in `tiles.edn` and `palettes.edn`, and the beetle and
 coin drawings are in `art.cljc`.
+
+## Changing the art
+
+Where each picture lives, and how it gets into the game:
+
+| What | Where | After changing it |
+|---|---|---|
+| The player, enemies, explosion, people (16x32 each, one PNG a frame) | `resources/assets/sprites/player`, `enemies`, `effects`, `npcs` (Aseprite files `.ase` beside them); which picture is which: `poses.edn` in each | `clojure -T:build import` |
+| The ground, trees, doors, rock, ledges... (16x16 blocks) | `resources/assets/tiles/outdoors.png`, a sheet of cells; `tiles.edn` says which cell is which block (a few are drawn in `tiles.edn` as text) | `clojure -T:build tiles` |
+| The cave's beetle and coins | `resources/assets/sprites/cave/`: `beetle.png` (two 16x8 pictures side by side), `coin.png` (8x16), `coin-icon.png` (8x8); `creatures.edn` says which is which | `clojure -T:build tiles` |
+| Colors | `resources/assets/palettes.edn` (names for sets of three colors) | rebuild |
+
+Draw with exactly the palette's colors (the NES palette of Aseprite and LibreSprite has them all) or leave
+a pixel transparent: nothing is repainted for you, and a color that isn't one of the palette's is an error
+that says where. The beetle, coin and coin counter use the palette `:creatures` (gold, brown, black); change the
+three colors there to recolor all of them. Then rebuild with `clojure -T:build rom`.
+
+Make a *new* picture the same way: add a cell or a file, name it in `tiles.edn` or `creatures.edn`, and use its
+name in `art.cljc`.
