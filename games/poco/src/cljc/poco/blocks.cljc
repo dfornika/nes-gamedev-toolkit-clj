@@ -27,6 +27,10 @@
   (let [{:keys [tl tr bl br]} (screen/metatile-tables art/metatiles)]
     {:block/tl tl :block/tr tr :block/bl bl :block/br br}))
 
+(def blocks-size "Bytes of a room's blocks: 16 by 15." 240)
+(def attributes-size "Bytes of a room's attributes." 64)
+(def solid-size "Bytes of what's solid in a room." 256)
+
 (defn room-tables
   "The tables for room `name`, with its :rows (as in poco.world), its
   `legend` and its `screen` (what cartridj.screen/screen made of it): its

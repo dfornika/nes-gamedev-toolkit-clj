@@ -689,7 +689,7 @@
       (is (< (harness/peek-at m (addr m :enemy-dir)) 5)))))
 
 (deftest sprites-and-background-have-their-own-tiles
-  (let [chr (get-in (poco/build) [:source :chr])
+  (let [chr (:chr (poco/build))
         tile (fn [table n] (vec (take 16 (drop (+ (* 4096 table) (* 16 n)) chr))))
         sprite-tiles (:tiles art/sprite-tiles)]
     (is (= (vec chr/blank) (tile 0 0)) "the background's tile 0 is blank")
@@ -805,7 +805,7 @@
 (deftest it-is-an-mmc1-cartridge
   (let [{:keys [rom labels]} (poco/build)
         file (js/Uint8Array.from (clj->js rom))]
-    (is (= {:mapper 1 :prg-banks 2 :chr-banks 1 :mirroring :horizontal}
+    (is (= {:mapper 1 :prg-banks 4 :chr-banks 1 :mirroring :horizontal}
            (select-keys (nes-rom/parse-header file) [:mapper :prg-banks :chr-banks :mirroring])))
     (testing "the chip starts the game: RESET to the top of the main loop"
       (let [cart (cartridge/load file)
@@ -821,4 +821,33 @@
         (cpu/jump-to-reset-vector! (:cpu m))
         (is (= (:mmc1-reset labels) (harness/pc m)) "RESET goes to the cartridge's own routine first")
         (harness/run-until! m (:main labels) 1000000)
-        (is (= (:main labels) (harness/pc m)) "...and on to the game's, up to the top of its main loop")))))
+        (is (= (:main labels) (harness/pc m)) "...and on to the game's, up to the top of its main loop")
+        (testing "copying a room's blocks out of its bank, on the chip"
+          (let [{:keys [symbols banks]} (poco/build)
+                label (first (filter #(= "blocks" (namespace %)) (keys (:labels (first banks)))))
+                from (get (:labels (first banks)) label)
+                back 0x0300                              ; where the routine returns to: nothing is there
+                cpu (:cpu m)
+                poke16 (fn [at v] (aset ram at (bit-and v 0xFF)) (aset ram (inc at) (bit-shift-right v 8)))]
+            (poke16 (get symbols :rt/pointer) from)
+            (poke16 (get symbols :rt/cursor) 0x0400)
+            (poke16 0x01FC (dec back))                   ; (RTS adds one)
+            (cpu/set-registers! cpu {:pc (:copy-from-bank labels) :a (:number (first banks)) :x 240 :sp 0xFB})
+            (harness/run-until! m back 10000)
+            (is (= (vec (take 240 (drop (+ 16 (* 0x4000 (:number (first banks))) (- from 0x8000)) rom)))
+                   (vec (for [i (range 240)] (aget ram (+ 0x400 i)))))
+                "the bytes of the room are in RAM")))))))
+
+(deftest the-rooms-are-kept-in-banks
+  (let [{:keys [labels symbols banks prg]} (poco/build)
+        rooms (set (map first world/rooms))]
+    (is (seq banks) "the rooms' data is in banks of its own")
+    (is (= rooms (set (for [{:keys [labels]} banks
+                            label (keys labels)
+                            :when (= "blocks" (namespace label))]
+                        (keyword (name label)))))
+        "every room's blocks are in a bank")
+    (is (every? #(< (get labels %) 0xC000) [:main :nmi]) "the main loop and NMI are in the first bank")
+    (is (>= (get labels :copy-from-bank) 0xC000) "the routine that switches banks is in the last")
+    (is (= #{:room-blocks :room-attrs :room-solid}
+           (set (filter #{:room-blocks :room-attrs :room-solid} (keys symbols)))))))

@@ -873,12 +873,25 @@
   [[:label :irq]
    [:rti]])
 
+(defn copy-from-bank
+  "Copy `n` bytes (1 to 256) from table `label` in bank `bank` (a name
+  from :bank-tables) to the RAM at `to` (a variable's name). For code that
+  runs with the NMI off, such as inside `draw-screen`. Changes A, X and Y,
+  and :rt/pointer and :rt/cursor."
+  [bank label to n]
+  [(gen/move16 :rt/pointer [:imm label])
+   (gen/move16 :rt/cursor [:imm to])
+   [:ldx [:imm (mod n 256)]]
+   [:lda [:imm (keyword "bank" (clojure.core/name bank))]]
+   [:jsr :copy-from-bank]])
+
 (defn- build-cartridge
   "The cartridge for `program`: NROM, or MMC1 (see its :mapper)."
   [mapper args]
   (case mapper
     (nil :nrom) (rom/nrom args)
-    :mmc1 (mmc1/mmc1 (assoc args :home true))
+    :mmc1 (mmc1/mmc1 (assoc args :home true
+                            :fixed (mmc1/copy-from-bank :rt/pointer :rt/cursor)))
     (throw (ex-info (str ":mapper is :mmc1 or left out, not " (pr-str mapper)) {:mapper mapper}))))
 
 (defn program
@@ -910,6 +923,11 @@
     :songs      {name notes}: tunes (see cartridj.sound/song), started
                 with (play-song name) and stopped with (stop-music)
     :prg-size   16384 (default) or 32768: how much room the program has
+    :bank-tables {bank-name {label bytes}}: tables kept in banks of their own
+                rather than with the program, for an :mmc1 cartridge. Each
+                is read with `copy-from-bank`: its label is where it is at
+                $8000 once the bank is switched in, and its bank's number
+                is the symbol :bank/bank-name
     :mapper     nil (default: an NROM cartridge, `prg-size` as above) or
                 :mmc1: an MMC1 cartridge (see cartridj.mmc1), with the
                 program starting at $8000 in the first bank and running on
@@ -920,7 +938,7 @@
                 (NES.cljs: see nes.inspect.overlay). Passed through as they are
 
   Returns what rom/nrom returns, with :name."
-  [{:keys [name states initial variables tiles sprite-tiles palettes screens levels metatiles tables songs overlays prg-size mapper]}]
+  [{:keys [name states initial variables tiles sprite-tiles palettes screens levels metatiles tables songs overlays prg-size mapper bank-tables]}]
   (let [states (vec states)
         state-names (mapv first states)
         _ (when-not (some #{initial} state-names)
@@ -974,6 +992,9 @@
                                     (for [[song-name notes] songs]
                                       [[:label (keyword "song" (clojure.core/name song-name))]
                                        [:db (sound/song notes)]])]
+                             :banks (for [[bank-name in-bank] bank-tables]
+                                      [bank-name (for [[label bytes] in-bank]
+                                                   [[:label label] [:db bytes]])])
                              :vectors {:nmi :nmi :reset :reset :irq :irq}
                              :symbols (merge hw/registers
                              ;; PPUCTRL: NMI on, and sprites from the second pattern table if they have one

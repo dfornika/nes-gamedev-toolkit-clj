@@ -126,11 +126,41 @@
   ;; in the order the controller reports them
   [:a :b :select :start :up :down :left :right])
 
+(defn- mmc1-bus
+  "A bus layer for an MMC1 cartridge (mapper 1, as cartridj.mmc1 builds
+  them): $C000-$FFFF is the last bank of `rom` (the whole .nes file, a
+  Uint8Array), and $8000-$BFFF the bank the program has switched in with
+  its five writes to the program register ($E000). That's all of the
+  chip this knows: program mode 3, which is what cartridj sets up."
+  [^js rom]
+  (let [banks (aget rom 4)
+        state (atom {:bank 0 :shift 0 :count 0})]
+    (fn [{:keys [read write]}]
+      {:read (fn [addr]
+               (if (< addr 0x8000)
+                 (read addr)
+                 (let [bank (if (< addr 0xC000) (mod (:bank @state) banks) (dec banks))]
+                   (aget rom (+ 16 (* bank 0x4000) (bit-and addr 0x3FFF))))))
+       :write (fn [addr value]
+                (if (< addr 0x8000)
+                  (write addr value)
+                  (if (pos? (bit-and value 0x80))
+                    (swap! state assoc :shift 0 :count 0)
+                    (let [{:keys [shift count]} @state
+                          shift (bit-or shift (bit-shift-left (bit-and value 1) count))]
+                      (if (< count 4)
+                        (swap! state assoc :shift shift :count (inc count))
+                        (do (when (= 3 (bit-and (bit-shift-right addr 13) 3))   ; the program register
+                              (swap! state assoc :bank (bit-and shift 0x0F)))
+                            (swap! state assoc :shift 0 :count 0)))))))})))
+
 (defn console
-  "`built` (what a game's `build` returns) loaded and ready to `boot!`.
+  "`built` (what a game's `build` returns) loaded and ready to `boot!`. An
+  MMC1 cartridge (:mapper 1) has its banks, and bank switching, as the
+  chip does it.
   Returns a machine (see `machine`) with the game's :labels and :symbols."
   ([built] (console built {}))
-  ([{:keys [prg labels symbols]} {:keys [cpu] :or {cpu *cpu*}}]
+  ([{:keys [prg labels symbols rom mapper]} {:keys [cpu] :or {cpu *cpu*}}]
    (let [org (- 0x10000 (count prg))
          held (atom #{})      ; the buttons down now
          reading (atom 0)     ; which button the next read of $4016 gives
@@ -164,7 +194,10 @@
                                       (swap! ppu assoc :address (+ address step)))
                              nil)
                            (write addr value))})
-         {:keys [^js mem] :as m} (machine prg org {:cpu cpu :bus (comp controller video)})]
+         {:keys [^js mem] :as m} (machine prg org {:cpu cpu
+                                                   :bus (if (= 1 mapper)
+                                                          (comp controller video (mmc1-bus (js/Uint8Array.from (clj->js rom))))
+                                                          (comp controller video))})]
      (aset mem 0x2002 0x80)   ; PPUSTATUS: always 'in vertical blank'
      (assoc m :held held :labels labels :symbols symbols :vram vram))))
 

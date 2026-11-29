@@ -29,6 +29,32 @@
   (sub/sub :select-bank "Switch the program bank at $8000 to the one in A."
            (write-register 0xE000)))
 
+(defn copy-from-bank
+  "Code for a routine, to go in the last bank (see mmc1's :fixed), that
+  copies bytes out of another bank. Call it with JSR :copy-from-bank:
+
+    A    the bank to copy from
+    X    how many bytes (0 means 256)
+    the zero-page pointer `from` ($8000 up: where the bytes are in that
+    bank) and the pointer `to` (anywhere in RAM)
+
+  It switches the bank in, copies, and switches bank 0 back in. A, X and Y
+  are changed. Call it with the NMI off (inside `draw-screen`, say): the
+  NMI handler is in bank 0, which isn't there meanwhile."
+  [from to]
+  [[:label :copy-from-bank]
+   (write-register 0xE000)
+   [:ldy [:imm 0]]
+   [:label :copy-from-bank-loop]
+   [:lda [:ind from] :y]
+   [:sta [:ind to] :y]
+   [:iny]
+   [:dex]
+   [:bne :copy-from-bank-loop]
+   [:lda [:imm 0]]
+   (write-register 0xE000)
+   [:rts]])
+
 (defn- pad-bank
   "`bytes` filled out with $FF to a whole 16 KB bank, or an error if they
   don't fit."
@@ -65,6 +91,11 @@
                 from code in the last bank only, and with the NMI off, or
                 not calling anything in bank 0. The :banks are then
                 numbered from 1
+    :fixed      assembler forms for code that has to be in the last bank,
+                because it switches banks (see `copy-from-bank`). They go
+                after the program and its subroutines; a program too
+                small to reach the last bank is padded out to it. They
+                can't call subroutines
     :prg-banks  how many banks in all (default: the :banks and one more,
                 rounded up to a power of two)
     :vectors, :symbols, :memory, :chr, :mirroring   as for `nrom`
@@ -80,7 +111,7 @@
   cartridj.rom-edn and test harness view). :source is there only for a
   :home program with no :banks, the one case cartridj.rom-edn can
   rebuild."
-  [{:keys [code banks vectors symbols memory chr prg-banks mirroring home]
+  [{:keys [code banks fixed vectors symbols memory chr prg-banks mirroring home]
     :or {symbols {} mirroring :horizontal}}]
   (doseq [v [:nmi :reset :irq]]
     (when-not (get vectors v)
@@ -115,30 +146,38 @@
           control (bit-or 0x0C (if (= mirroring :vertical) 2 3))   ; last bank fixed, 8 KB tiles
           linked (sub/link code)
           subroutines (:subroutines linked)
-          code (asm/flatten-forms [(:code linked)
-                                   ;; (after the code, so with :home it's in the last bank)
-                                   [:label :mmc1-reset]
-                                   [:lda [:imm 0x80]]     ; start the shift register over
-                                   [:sta 0x8000]
-                                   [:lda [:imm control]]
-                                   (write-register 0x8000)
-                                   [:lda [:imm 0]]
-                                   (write-register 0xE000)
-                                   [:jmp (:reset vectors)]
-                                   [:org 0xFFFA]
-                                   [:dw (:nmi vectors) :mmc1-reset (:irq vectors)]])
-          {:keys [bytes labels listing]} (asm/assemble code {:org (if home 0x8000 0xC000) :symbols symbols})
-          _ (when (< (:mmc1-reset labels) 0xC000)
-              (throw (ex-info "The cartridge's reset routine fell in the first bank, which isn't showing at power on. The program is too small for :home" {})))
+          control-code [[:label :mmc1-reset]
+                        [:lda [:imm 0x80]]     ; start the shift register over
+                        [:sta 0x8000]
+                        [:lda [:imm control]]
+                        (write-register 0x8000)
+                        [:lda [:imm 0]]
+                        (write-register 0xE000)
+                        [:jmp (:reset vectors)]]
+          ;; the bank-switching code and the reset routine, after everything else:
+          ;; with :home that's the last bank, unless the program is small
+          forms-with (fn [pad]
+                       (asm/flatten-forms [(:code linked)
+                                           (when pad [:org 0xC000])
+                                           [:label :mmc1-fixed] fixed
+                                           control-code
+                                           [:org 0xFFFA]
+                                           [:dw (:nmi vectors) :mmc1-reset (:irq vectors)]]))
+          assemble-with (fn [forms] (asm/assemble forms {:org (if home 0x8000 0xC000) :symbols symbols}))
+          code (forms-with false)
+          {:keys [labels] :as first-try} (assemble-with code)
+          [code {:keys [bytes labels listing]}] (if (and home (< (:mmc1-fixed labels) 0xC000))
+                                                  (let [padded (forms-with true)] [padded (assemble-with padded)])
+                                                  [code first-try])
           home-bank (when home (pad-bank (subvec (vec bytes) 0 rom/prg-bank-size) :home))
-          fixed (pad-bank (if home (subvec (vec bytes) rom/prg-bank-size) bytes) :code)]
+          last-bank (pad-bank (if home (subvec (vec bytes) rom/prg-bank-size) bytes) :code)]
       (cond->
        {:rom (rom/ines {:prg (-> (vec home-bank)
                                  (into (mapcat :bytes assembled))
                                  (into (repeat (* rom/prg-bank-size (- prg-banks wanted)) 0xFF))
-                                 (into fixed))
+                                 (into last-bank))
                         :chr chr :mapper 1 :mirroring mirroring})
-        :prg (if home (into home-bank fixed) fixed)
+        :prg (if home (into home-bank last-bank) last-bank)
         :labels labels
         :listing listing
         :symbols symbols
