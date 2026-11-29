@@ -21,7 +21,10 @@
             :palettes [:flame :iron :screen :wood]}
   ;; streets: no water, so the third palette is gray, for roads
   :streets {:backdrop :green
-            :palettes [:grass :trees :asphalt :wood]}}
+            :palettes [:grass :trees :asphalt :wood]}
+  ;; the cave (a side-on level, poco.cave): black, with blue rock
+  :cave {:backdrop :black
+         :palettes [:cave-rock :iron :screen :wood]}}
 
  :sheets {:outdoors {:png "tiles/outdoors.png" :cell [16 16]}}
 
@@ -125,6 +128,21 @@
             "....33.....33..."
             "...333.....333.."
             "................"]}
+
+
+  ;; the cave's rock: bricks of it, solid (poco.cave)
+  {:id :rock, :palette :cave-rock, :kind :solid
+   :pixels ["3333333333333333" "3111111131111111" "3122222231222222" "3122222231222222"
+            "3122222231222222" "3122222231222222" "3222222232222222" "3333333333333333"
+            "1113111111131111" "1223122222231222" "1223122222231222" "1223122222231222"
+            "1223122222231222" "2223222222232222" "2223222222232222" "3333333333333333"]}
+
+  ;; a wooden ledge in the cave: only the top is there, and you can jump up through it
+  {:id :ledge, :palette :wood, :kind :one-way
+   :pixels ["3333333333333333" "3111111111111113" "3122222222222213" "3222222222222223"
+            "3333333333333333" "................" "................" "................"
+            "................" "................" "................" "................"
+            "................" "................" "................" "................"]}
 
   ;; a sign in the grass
   {:id :sign, :palette :grass, :over :grass, :kind :sign

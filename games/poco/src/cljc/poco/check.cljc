@@ -115,6 +115,14 @@
    (for [[name room] world/rooms
          {:keys [to x y] :as door} (world/doors room)
          problem (cond
+                   ;; the cave: leaving it puts the player at `world/cave-mouth`, which must be this door's room
+                   (= to :cave)
+                   (let [{mouth :room mx :x my :y} world/cave-mouth]
+                     (concat
+                      (when-not (= name mouth)
+                        [(str name "'s door goes to the cave, which comes out in " mouth " (world/cave-mouth)")])
+                      (when (and (= name mouth) (feet-blocked? mouth mx my))
+                        [(str "the cave comes out at x " mx ", y " my " in " mouth ", which is in a wall")])))
                    (not (by-name to)) [(str name "'s door goes to " to ", which isn't a room")]
                    :else
                    (concat

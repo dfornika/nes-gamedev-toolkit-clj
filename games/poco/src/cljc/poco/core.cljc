@@ -19,10 +19,12 @@
             [zeropage.gen :as gen]
             [zeropage.sub :as sub :refer [call]]
             [cartridj.hardware :as hw]
+            [cartridj.platformer :as platformer]
             [cartridj.runtime :as rt]
             [cartridj.tileset :as tileset]
             [poco.art :as art]
             [poco.blocks :as blocks]
+            [poco.cave :as cave]
             [poco.items :as items]
             [poco.menu :as menu]
             [poco.talk :as talk]
@@ -132,6 +134,24 @@
   the left, top, right and bottom of their picture."
   {:left 3 :top 26 :right 12 :bottom 31})
 
+;; The cave (poco.cave): a side-on level, in pixels, and pixels a frame.
+
+(def cave-run-speed "The fastest the player runs in the cave." 1.5)
+(def cave-accel "How quickly they speed up (pixels a frame, every frame)." 0.125)
+(def cave-friction "How quickly they slow down when no direction is held." 0.125)
+(def cave-jump-speed "How fast a jump starts: it goes about this squared over twice `cave-gravity` pixels high (72 is four and a half blocks)." 6)
+(def cave-short-jump "Let go of A while rising and the rise slows to this: tap for a hop, hold for a jump." 2)
+(def cave-gravity 0.25)
+(def cave-max-fall 4)
+
+(def cave-body
+  "The player as cartridj.platformer's move-body wants them described: their
+  16x32 picture, with the box that bumps into things inside it."
+  {:x :cave/x :y :cave/y :vx :cave/vx :vy :cave/vy :wide? true
+   :on-ground :cave/on-ground
+   :gravity cave-gravity :max-fall cave-max-fall
+   :left 3 :right 12 :top 6 :height 32})
+
 ;; ---------------------------------------------------------------------------
 ;; What the game remembers
 
@@ -173,6 +193,8 @@
    [:selected :u8 {:doc "The slot the items screen's cursor is on (0 to 7)"}]
    [:redraw :bool {:doc "The words on the items screen need writing"}]
    ;; the room the player is in, copied out of the bank it's kept in (see `room-bank`)
+   ;; in the cave the player has a place of their own, on the level (which is wider than a screen)
+   [:cave {:x :u16.8, :y :u8.8, :vx :s8.8, :vy :s8.8, :on-ground :bool}]
    [:room-blocks [:array blocks/blocks-size :u8] {:doc "The room's blocks: which block is where"}]
    [:room-attrs [:array blocks/attributes-size :u8] {:doc "The room's attribute bytes"}]
    [:room-solid [:array blocks/solid-size :u8] {:doc "What's solid in the room (see cartridj.screen/kind-columns)"}]])
@@ -546,11 +568,13 @@
              (let [[c r] at]
                [[:lda :rt/px] [:and [:imm 0xF0]] [:cmp [:imm (* 16 c)]] [:bne skip]
                 [:cpy [:imm r]] [:bne skip]]))
-           (gen/move :room [:imm (world/room-number to)])
-           (gen/move16 :player/x [:imm (gen/fixed x)])
-           (gen/move16 :player/y [:imm (gen/fixed y)])
-           (gen/move :facing [:imm (.indexOf art/directions facing)])
-           (rt/restart)
+           (if (= to :cave)
+             (rt/transition :cave)
+             [(gen/move :room [:imm (world/room-number to)])
+              (gen/move16 :player/x [:imm (gen/fixed x)])
+              (gen/move16 :player/y [:imm (gen/fixed y)])
+              (gen/move :facing [:imm (.indexOf art/directions facing)])
+              (rt/restart)])
            [:label skip]]))))]))
 
 (def pick-up
@@ -1262,6 +1286,118 @@
             (rt/when-pressed :start (rt/transition :items))
             (rt/when-pressed :select (rt/transition :title))]})
 
+;; ---------------------------------------------------------------------------
+;; The cave
+
+(defn- cave-palettes
+  "Inside draw-screen: the cave's background palettes and backdrop."
+  []
+  [(video-address 0x3F00)
+   [:lda [:imm (first (art/palettes-in :cave))]]
+   [:sta :ppudata]
+   (copy-palettes (palette-table :cave) 1)])
+
+(def start-cave
+  [(gen/move16 :cave/x [:imm (bit-and (* 256 (:x cave/start)) 0xFFFF)])
+   (gen/move [:+ :cave/x 2] [:imm (bit-shift-right (:x cave/start) 8)])
+   (gen/move16 :cave/y [:imm (gen/fixed (:y cave/start))])
+   (gen/move16 :cave/vx [:imm 0])
+   (gen/move16 :cave/vy [:imm 0])
+   (gen/move :cave/on-ground [:imm 0])
+   (gen/move :facing [:imm (.indexOf art/directions :right)])
+   (gen/move :pose [:imm 0])
+   (gen/move :walk [:imm 0])])
+
+(def leave-cave
+  "On the way out of the cave: back in the world, at the door that leads
+  here (`world/cave-mouth`). It's the cave's :exit action, not done when the
+  door is walked into, because the rest of that frame still draws the
+  player where they were in the cave."
+  (let [{:keys [room x y facing]} world/cave-mouth]
+    [(gen/move :room [:imm (world/room-number room)])
+     (gen/move16 :player/x [:imm (gen/fixed x)])
+     (gen/move16 :player/y [:imm (gen/fixed y)])
+     (gen/move :facing [:imm (.indexOf art/directions facing)])]))
+
+(def move-in-cave
+  (sub/sub
+   :move-in-cave
+   "Left and Right run (speeding up and slowing down), A jumps (as high as
+  it's held), and platformer/move-body does the rest. The door at the end
+  leads out; falling out of the bottom of the screen costs a heart, and the
+  cave starts again (none left: game over)."
+   [(rt/when-held :right
+                  (platformer/speed-up :cave/vx cave-accel cave-run-speed)
+                  (gen/move :facing [:imm (.indexOf art/directions :right)]))
+    (rt/when-held :left
+                  (platformer/speed-up :cave/vx (- cave-accel) (- cave-run-speed))
+                  (gen/move :facing [:imm (.indexOf art/directions :left)]))
+    [:lda :pad/held]
+    [:and [:imm (bit-or (hw/buttons :left) (hw/buttons :right))]]
+    (gen/when-flag :zero (platformer/slow-down :cave/vx cave-friction))
+    (rt/when-pressed :a (platformer/jump cave-body cave-jump-speed))
+    [:lda :pad/held]
+    [:and [:imm (hw/buttons :a)]]
+    (gen/when-flag :zero (platformer/cut-jump cave-body cave-short-jump))
+    (platformer/move-body cave-body)
+    ;; the door: is the player's middle in it?
+    (rt/probe (gen/whole16 :cave/x) 8 (gen/whole :cave/y) 24)
+    (rt/on-kinds [:door] (rt/transition :room))
+    ;; a pit: the floor of the level is a row of rock under the last row of the map, so a
+    ;; player (32 high) can't get further than 208; they're past the floor once they're
+    ;; below where they stand on it (176)
+    [:lda (gen/whole :cave/y)]
+    [:cmp [:imm 192]]
+    (gen/when-flag :carry
+                   [:dec :hearts]
+                   (gen/move :invincible [:imm invincible-frames])
+                   [:lda :hearts]
+                   (gen/if-flag :zero (rt/transition :title) (rt/restart)))]))
+
+(def show-in-cave
+  (sub/sub
+   :show-in-cave
+   "Point the camera at the player, and put them where they are on the screen,
+  in the pictures of the walk (see `move-player`): standing, or the legs
+  of a step when jumping or running."
+   [(rt/follow (gen/whole16 :cave/x) 120 :cave)
+    [:sec]
+    [:lda (gen/whole :cave/x)]
+    [:sbc :camera/x]
+    [:sta (gen/whole :player/x)]
+    (gen/move (gen/lo :player/x) [:imm 0])
+    [:lda (gen/whole :cave/y)]
+    [:sta (gen/whole :player/y)]
+    [:lda :cave/on-ground]
+    (gen/if-flag :zero
+                 (gen/move :pose [:imm 1])
+                 [[:lda (gen/hi :cave/vx)]
+                  [:ora (gen/lo :cave/vx)]
+                  (gen/if-flag :zero
+                               (gen/move :pose [:imm 0])
+                               [[:lda :rt/frame]
+                                (repeat frames-per-step [:lsr :a])
+                                [:and [:imm 3]]
+                                [:clc] [:adc [:imm 1]]
+                                [:sta :pose]])])]))
+
+(def cave-state
+  "Being in the cave: a side-on level that scrolls."
+  {:enter  [start-cave
+            (rt/draw-screen
+             (video-address 0x3F00)
+             [[:lda [:imm 0x0F]] [:sta :ppudata]]
+             (rt/follow (gen/whole16 :cave/x) 120 :cave)
+             (rt/level :cave)
+             (cave-palettes))]
+   :exit   leave-cave
+   :update [(call move-in-cave)
+            [:lda :invincible]
+            (gen/when-flag :not-zero [:dec :invincible])
+            (call show-in-cave)
+            (call draw-player-unless-flickering)
+            (call draw-hearts)]})
+
 (def talk
   "Reading a message. A or B goes back to the room (which draws itself
   again, over the box). The player stands where they were."
@@ -1332,10 +1468,13 @@
               :item-text menu/text-table
               :item-unknown menu/unknown
               :messages talk/table})
+    :levels {:cave cave/level}
+    :metatiles cave/metatiles
     :overlays overlays
     :mapper :mmc1
     :initial :title
     :states [[:title title]
              [:room room]
              [:items items-screen]
-             [:talk talk]]}))
+             [:talk talk]
+             [:cave cave-state]]}))
