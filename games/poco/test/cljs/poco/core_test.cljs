@@ -902,7 +902,7 @@
 (deftest running-scrolls-the-cave
   (let [m (in-the-cave)]
     (harness/hold! m :right)
-    (harness/frames! m 60)
+    (harness/frames! m 90)
     (is (> (cave-x m) 100) "running")
     (is (on-ground? m))
     (is (= :right (facing m)))
@@ -1059,3 +1059,131 @@
         coin-icon (tileset/tile art/sprite-tiles :coin-icon)
         tiles (set (for [i (range 64)] (harness/peek-at m (+ 0x200 (* 4 i) 1))))]
     (is (contains? tiles coin-icon))))
+
+;; ---------------------------------------------------------------------------
+;; The cave's feel: Super Mario Bros.' numbers (cartridj.platformer/smb1)
+
+(defn- cave-vx
+  "The player's sideways speed in the cave, pixels a frame."
+  [m]
+  (let [hi (harness/peek-at m (inc (addr m :cave/vx)))]
+    (+ (if (> hi 127) (- hi 256) hi) (/ (harness/peek-at m (addr m :cave/vx)) 256))))
+
+(defn- frames-until
+  "How many frames (up to `limit`) of holding `buttons` until `done?`."
+  [m buttons done? limit]
+  (apply harness/hold! m buttons)
+  (loop [n 0]
+    (if (or (done? m) (>= n limit))
+      n
+      (do (harness/frame! m) (recur (inc n))))))
+
+(defn- near? [expected actual tolerance] (<= (- expected tolerance) actual (+ expected tolerance)))
+
+(deftest walking-speeds-up-to-a-top-speed
+  (let [m (in-the-cave)
+        n (frames-until m [:right] #(>= (cave-vx %) 1.49) 100)]
+    (is (<= 38 n 48) "about 43 frames to walking speed: it speeds up slowly")
+    (harness/frames! m 30)
+    (is (near? 1.5 (cave-vx m) 0.01) "and walking tops out at 1.5 pixels a frame")))
+
+(deftest running-is-faster-with-b
+  (let [m (in-the-cave)]
+    (put-in-cave! m 40 176)
+    (harness/hold! m :right :b)
+    (harness/frames! m 110)
+    (is (near? 2.5 (cave-vx m) 0.01) "running tops out at 2.5")
+    (testing "and letting go of B slows it back down to walking speed"
+      (harness/hold! m :right)
+      (harness/frames! m 40)
+      (is (near? 1.5 (cave-vx m) 0.01)))))
+
+(deftest letting-go-slows-the-player-down
+  (let [m (in-the-cave)]
+    (put-in-cave! m 40 176)
+    (frames-until m [:right] #(>= (cave-vx %) 1.49) 100)
+    (let [n (frames-until m [] #(zero? (cave-vx %)) 100)]
+      (is (<= 25 n 35) "friction takes about half a second to stop from walking speed"))))
+
+(deftest turning-round-skids
+  (let [m (in-the-cave)]
+    (put-in-cave! m 40 176)
+    (harness/hold! m :right :b)
+    (harness/frames! m 100)
+    (let [n (frames-until m [:left] #(<= (cave-vx %) 0) 100)
+          m2 (in-the-cave)
+          _ (put-in-cave! m2 40 176)
+          _ (harness/hold! m2 :right :b)
+          _ (harness/frames! m2 100)
+          slow (frames-until m2 [] #(<= (cave-vx %) 0) 100)]
+      (is (<= 20 n 30) "pushing the other way stops a run in about 25 frames")
+      (is (< n slow) "quicker than just letting go"))))
+
+(defn- apex
+  "How high (pixels) the player goes in a jump, holding `buttons` all the way up
+  (A for `hold` frames). Starts from the floor, at the start of the level."
+  [m buttons hold]
+  (let [floor (cave-y m)]
+    (harness/hold! m)
+    (loop [n 0 best floor]
+      (if (>= n 120)
+        (- floor best)
+        (do (if (< n hold) (apply harness/hold! m buttons) (apply harness/hold! m (remove #{:a} buttons)))
+            (harness/frame! m)
+            (recur (inc n) (min best (cave-y m))))))))
+
+(deftest a-standing-jump-is-about-four-blocks
+  (let [m (in-the-cave)]
+    (is (<= 62 (apex m [:a] 120) 74))))
+
+(deftest holding-a-longer-goes-higher
+  (let [tap (apex (in-the-cave) [:a] 1)
+        hold (apex (in-the-cave) [:a] 120)]
+    (is (< tap 40) "a tap is a hop")
+    (is (< (* 1.8 tap) hold) "and holding it is a leap")))
+
+(deftest a-running-jump-is-higher-and-longer
+  (let [m (in-the-cave)
+        _ (put-in-cave! m 40 176)
+        _ (harness/hold! m :right :b)
+        _ (harness/frames! m 100)
+        floor (cave-y m)
+        x0 (cave-x m)
+        best (atom floor)]
+    (dotimes [i 100]
+      (harness/hold! m :right :b :a)
+      (harness/frame! m)
+      (swap! best min (cave-y m)))
+    (is (<= 76 (- floor @best) 92) "about five blocks at a run")))
+
+(deftest in-the-air-the-player-keeps-their-speed
+  (let [m (in-the-cave)]
+    (put-in-cave! m 40 176)
+    (frames-until m [:right] #(>= (cave-vx %) 1.49) 100)
+    (harness/hold! m :right :a)
+    (harness/frames! m 3)
+    (harness/hold! m)
+    (let [v (cave-vx m)]
+      (harness/frames! m 12)
+      (is (not (on-ground? m)))
+      (is (= v (cave-vx m)) "no friction while nothing's held and they're in the air"))))
+
+(deftest a-jump-from-a-walk-cant-be-steered-up-to-a-run
+  (let [m (in-the-cave)]
+    (put-in-cave! m 40 176)
+    (frames-until m [:right] #(>= (cave-vx %) 1.49) 100)
+    (harness/hold! m :right :a)
+    (harness/frames! m 3)
+    (harness/hold! m :right :b :a)           ; B only now, in the air
+    (harness/frames! m 20)
+    (is (not (on-ground? m)))
+    (is (near? 1.5 (cave-vx m) 0.01) "still no faster than walking")))
+
+(deftest the-heavy-gravity-has-a-top-speed
+  (let [m (in-the-cave)]
+    (put-in-cave! m (* 16 23) 100)           ; above the first pit
+    (let [fastest (atom 0)]
+      (dotimes [_ 20]
+        (harness/frame! m)
+        (swap! fastest max (let [hi (harness/peek-at m (inc (addr m :cave/vy)))] (if (> hi 127) 0 hi))))
+      (is (= 4 @fastest) "falling at most 4 pixels a frame"))))

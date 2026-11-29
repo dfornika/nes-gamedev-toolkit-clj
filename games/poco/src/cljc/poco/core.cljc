@@ -137,13 +137,16 @@
 
 ;; The cave (poco.cave): a side-on level, in pixels, and pixels a frame.
 
-(def cave-run-speed "The fastest the player runs in the cave." 1.5)
-(def cave-accel "How quickly they speed up (pixels a frame, every frame)." 0.125)
-(def cave-friction "How quickly they slow down when no direction is held." 0.125)
-(def cave-jump-speed "How fast a jump starts: it goes about this squared over twice `cave-gravity` pixels high (72 is four and a half blocks)." 6)
-(def cave-short-jump "Let go of A while rising and the rise slows to this: tap for a hop, hold for a jump." 2)
-(def cave-gravity 0.25)
-(def cave-max-fall 4)
+(def cave-physics
+  "How running and jumping feel in the cave: Super Mario Bros.' numbers
+  (see cartridj.platformer/smb1 for what each is). To tune the feel, change
+  some: (merge platformer/smb1 {:run-speed 3 :skid 0.2}). A is jump (hold it for a higher
+  one) and B is run."
+  platformer/smb1)
+
+(def cave-bounce
+  "How fast the player goes up after jumping on a beetle (pixels a frame)."
+  3.5)
 
 (def things
   "The coins and beetles in the cave, as a pool of objects (cartridj.objects):
@@ -161,7 +164,8 @@
   16x32 picture, with the box that bumps into things inside it."
   {:x :cave/x :y :cave/y :vx :cave/vx :vy :cave/vy :wide? true
    :on-ground :cave/on-ground
-   :gravity cave-gravity :max-fall cave-max-fall
+   :gravity :cave/gravity :max-fall (:max-fall cave-physics)
+   :jump-gravity :cave/jump-gravity :fall-gravity :cave/fall-gravity :air-fast :cave/air-fast
    :left 3 :right 12 :top 6 :height 32})
 
 ;; ---------------------------------------------------------------------------
@@ -206,7 +210,8 @@
    [:redraw :bool {:doc "The words on the items screen need writing"}]
    ;; the room the player is in, copied out of the bank it's kept in (see `room-bank`)
    ;; in the cave the player has a place of their own, on the level (which is wider than a screen)
-   [:cave {:x :u16.8, :y :u8.8, :vx :s8.8, :vy :s8.8, :on-ground :bool}]
+   [:cave {:x :u16.8, :y :u8.8, :vx :s8.8, :vy :s8.8, :on-ground :bool
+           :gravity :s8.8, :jump-gravity :s8.8, :fall-gravity :s8.8, :air-fast :bool}]
    [:cave-feet :u8 {:doc "Where the player's feet were last frame, in the cave (to tell a stomp from a bump)"}]
    [:coin-digits [:array 2 :u8] {:doc "Coins the player has: two decimal digits, tens first"}]
    [:coins-taken [:array 2 :u8] {:doc "A bit for each of the cave's 16 coins: 1 if the player has it"}]
@@ -1411,7 +1416,7 @@
                               [:lda :rt/temp] [:cmp :cave-feet]
                               (gen/if-flag :carry
                                            [(objects/remove-it things)
-                                            (gen/move16 :cave/vy [:imm (gen/fixed -3)])
+                                            (gen/move16 :cave/vy [:imm (gen/fixed (- cave-bounce))])
                                             (gen/move :cave/on-ground [:imm 0])]
                                            (call hurt-by-beetle)))))]}))])))
 
@@ -1458,6 +1463,7 @@
    (gen/move16 :cave/vx [:imm 0])
    (gen/move16 :cave/vy [:imm 0])
    (gen/move :cave/on-ground [:imm 0])
+   (platformer/smb-start cave-body cave-physics)
    (gen/move :cave-feet [:imm (+ (:y cave/start) 32)])
    (gen/move :facing [:imm (.indexOf art/directions :right)])
    (gen/move :pose [:imm 0])
@@ -1500,23 +1506,14 @@
 (def move-in-cave
   (sub/sub
    :move-in-cave
-   "Left and Right run (speeding up and slowing down), A jumps (as high as
-  it's held), and platformer/move-body does the rest. The door at the end
+   "Left and Right walk, and B runs, A jumps (as high as it's held), all the way
+  Super Mario Bros. does it (platformer/smb-move; see `cave-physics`), and
+  platformer/move-body does the rest. The door at the end
   leads out; falling out of the bottom of the screen costs a heart, and the
   cave starts again (none left: game over)."
-   [(rt/when-held :right
-                  (platformer/speed-up :cave/vx cave-accel cave-run-speed)
-                  (gen/move :facing [:imm (.indexOf art/directions :right)]))
-    (rt/when-held :left
-                  (platformer/speed-up :cave/vx (- cave-accel) (- cave-run-speed))
-                  (gen/move :facing [:imm (.indexOf art/directions :left)]))
-    [:lda :pad/held]
-    [:and [:imm (bit-or (hw/buttons :left) (hw/buttons :right))]]
-    (gen/when-flag :zero (platformer/slow-down :cave/vx cave-friction))
-    (rt/when-pressed :a (platformer/jump cave-body cave-jump-speed))
-    [:lda :pad/held]
-    [:and [:imm (hw/buttons :a)]]
-    (gen/when-flag :zero (platformer/cut-jump cave-body cave-short-jump))
+   [(rt/when-held :right (gen/move :facing [:imm (.indexOf art/directions :right)]))
+    (rt/when-held :left (gen/move :facing [:imm (.indexOf art/directions :left)]))
+    (platformer/smb-move cave-body cave-physics)
     (platformer/move-body cave-body)
     ;; the door: is the player's middle in it?
     (rt/probe (gen/whole16 :cave/x) 8 (gen/whole :cave/y) 24)

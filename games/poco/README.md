@@ -228,3 +228,30 @@ the cave has only one palette of its own to give. Then rebuild with `clojure -T:
 
 Make a *new* picture the same way: add a cell or a file, name it in `tiles.edn` or `creatures.edn`, and use its
 name in `art.cljc`.
+
+## How the cave feels
+
+Running and jumping in the cave follow Super Mario Bros.' numbers, which the
+community has worked out from the game's program (`cartridj.platformer/smb1`).
+D-pad left and right walk, **B runs**, **A jumps**.
+
+| | Number | In the cave |
+|---|---|---|
+| Walking speed | 1.5 pixels a frame | `:walk-speed` |
+| Running speed (B held) | 2.5 | `:run-speed` |
+| Speeding up | 0.037 walking, 0.056 running (a frame, every frame) | `:walk-accel`, `:run-accel` |
+| Slowing down, nothing held | 0.051, on the ground only | `:friction` |
+| Skidding (push the other way) | 0.10, twice as hard | `:skid` |
+| A jump | starts at 4 pixels a frame up, 5 if you were going fast | `:jumps` |
+| Gravity going up, A held | 0.125 (0.156 at speed): light | `:jumps` `:gravity` |
+| Gravity otherwise | 0.44 (0.56 at speed): heavy, so you come down faster than you go up | `:jumps` `:fall-gravity` |
+| Fastest fall | 4 | `:max-fall` |
+
+A tap on A is a hop; holding it is a leap of about four blocks standing and five at a run. In the
+air there's no friction, and you can steer, but not faster than you jumped: a jump from a
+walk can't be steered up to a run.
+
+To tune it, change the numbers in `cave-physics` in `core.cljc`; for example
+`(merge platformer/smb1 {:run-speed 3 :skid 0.2})`, or a whole new jump kind in `:jumps`.
+`cave-bounce` is how high you go after jumping on a beetle. (Speeds are kept to
+1/256 of a pixel, so the walking acceleration is 0.035, not 0.037.)
