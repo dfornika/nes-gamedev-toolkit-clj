@@ -11,6 +11,7 @@
             [poco.check :as check]
             [poco.items :as items]
             [poco.talk :as talk]
+            [poco.cave :as cave]
             [poco.core :as poco]
             [poco.world :as world]
             [nes.cartridge :as cartridge]
@@ -24,7 +25,7 @@
 (defn- room [m] (nth world/room-names (harness/peek-at m :room)))
 (defn- facing [m] (nth art/directions (harness/peek-at m :facing)))
 (defn- pose [m] (harness/peek-at m :pose))
-(defn- state [m] (get {0 :title 1 :room 2 :items 3 :talk} (harness/peek-at m :rt/state)))
+(defn- state [m] (get {0 :title 1 :room 2 :items 3 :talk 4 :cave} (harness/peek-at m :rt/state)))
 
 (defn- walk!
   "Hold `button` for `n` frames, then let go."
@@ -207,6 +208,7 @@
 (deftest every-door-leads-where-it-says
   (doseq [[name details] world/rooms
           {:keys [at to x y] door-facing :facing} (world/doors details)
+          :when (not= to :cave)      ; (the cave has its own tests, below)
           :let [[c r] (or at (door-block name))
                 bottom? (= r 14)   ; a door in the bottom row is walked down into
                 m (game)]]
@@ -805,7 +807,7 @@
 (deftest it-is-an-mmc1-cartridge
   (let [{:keys [rom labels]} (poco/build)
         file (js/Uint8Array.from (clj->js rom))]
-    (is (= {:mapper 1 :prg-banks 4 :chr-banks 1 :mirroring :horizontal}
+    (is (= {:mapper 1 :prg-banks 4 :chr-banks 1 :mirroring :vertical}
            (select-keys (nes-rom/parse-header file) [:mapper :prg-banks :chr-banks :mirroring])))
     (testing "the chip starts the game: RESET to the top of the main loop"
       (let [cart (cartridge/load file)
@@ -851,3 +853,114 @@
     (is (>= (get labels :copy-from-bank) 0xC000) "the routine that switches banks is in the last")
     (is (= #{:room-blocks :room-attrs :room-solid}
            (set (filter #{:room-blocks :room-attrs :room-solid} (keys symbols)))))))
+
+;; ---------------------------------------------------------------------------
+;; The cave
+
+(defn- cave-x [m] (+ (harness/peek-at m (+ (addr m :cave/x) 1)) (* 256 (harness/peek-at m (+ (addr m :cave/x) 2)))))
+(defn- cave-y [m] (harness/peek-at m (inc (addr m :cave/y))))
+(defn- on-ground? [m] (pos? (harness/peek-at m :cave/on-ground)))
+(defn- camera [m] (+ (harness/peek-at m :camera/x) (* 256 (harness/peek-at m (inc (addr m :camera/x))))))
+(defn- hearts [m] (harness/peek-at m :hearts))
+
+(defn- put-in-cave!
+  "Put the cave's player at pixel x, y on the level."
+  [m x y]
+  (harness/poke-at! m (inc (addr m :cave/x)) (bit-and x 0xFF) (bit-shift-right x 8))
+  (harness/poke-at! m (inc (addr m :cave/y)) y))
+
+(defn- in-the-cave
+  "A game, started, and into the cave."
+  []
+  (let [m (game)]
+    (harness/poke-at! m :rt/next 4)
+    (harness/frames! m 30)
+    m))
+
+(deftest the-door-in-the-field-leads-to-the-cave
+  (let [m (go-to! (game) :field-left 100 100)]
+    (is (= :room (state m)))
+    (harness/poke-at! m (inc (addr m :player/x)) 66)
+    (harness/poke-at! m (inc (addr m :player/y)) 30)    ; feet in the door
+    (harness/frames! m 3)
+    (is (= :cave (state m)))))
+
+(deftest the-cave-starts-on-its-floor
+  (let [m (in-the-cave)]
+    (is (= :cave (state m)))
+    (is (on-ground? m) "standing")
+    (is (= [(:x cave/start) (:y cave/start)] [(cave-x m) (cave-y m)]) "at the start, not sinking into the floor")
+    (is (= (first (tileset/block art/tiles :rock))
+           (aget (:vram m) (+ 0x2000 (* 2 32)))) "the ceiling is drawn: rock in the top left of the level, under the bar")))
+
+(deftest running-scrolls-the-cave
+  (let [m (in-the-cave)]
+    (harness/hold! m :right)
+    (harness/frames! m 60)
+    (is (> (cave-x m) 100) "running")
+    (is (on-ground? m))
+    (is (= :right (facing m)))
+    (harness/frames! m 60)
+    (is (pos? (camera m)) "the camera follows")
+    (is (= 120 (- (cave-x m) (camera m))) "keeping the player in the middle of the screen")
+    (is (= (- (cave-x m) (camera m)) (first (where m))) "and that's where they're drawn")
+    (harness/hold! m :left)
+    (harness/frames! m 20)
+    (is (= :left (facing m)))))
+
+(deftest the-walls-stop-the-player
+  (let [m (in-the-cave)]
+    (harness/hold! m :left)
+    (harness/frames! m 80)
+    (is (<= 12 (cave-x m) 16) "the rock on the left (a block wide) stops them")))
+
+(deftest a-jump-goes-up-and-lands
+  (let [m (in-the-cave)
+        floor (cave-y m)]
+    (harness/hold! m :a)
+    (harness/frame! m)
+    (harness/hold! m :a)
+    (harness/frames! m 10)
+    (is (< (cave-y m) floor) "off the ground")
+    (is (not (on-ground? m)))
+    (harness/hold! m)
+    (harness/frames! m 80)
+    (is (= floor (cave-y m)) "and back on it")
+    (is (on-ground? m))))
+
+(deftest a-ledge-can-be-jumped-up-onto
+  (let [m (in-the-cave)]
+    ;; under the ledge in row 10 (columns 9 to 12): jump straight up
+    (put-in-cave! m (* 16 10) 176)
+    (harness/frames! m 3)
+    (harness/hold! m :a)
+    (harness/frames! m 40)
+    (harness/hold! m)
+    (harness/frames! m 40)
+    (is (< (cave-y m) 176) "standing on the ledge, higher than the floor")
+    (is (on-ground? m))))
+
+(deftest a-pit-costs-a-heart
+  (let [m (in-the-cave)
+        before (hearts m)]
+    (put-in-cave! m (* 16 23) 176)                      ; over the pit in columns 22 to 24
+    (harness/frames! m 60)
+    (is (= (dec before) (hearts m)))
+    (is (= :cave (state m)))
+    (is (= (:x cave/start) (cave-x m)) "the cave starts again")))
+
+(deftest the-last-heart-ends-the-game-in-a-pit
+  (let [m (in-the-cave)]
+    (harness/poke-at! m :hearts 1)
+    (put-in-cave! m (* 16 23) 176)
+    (harness/frames! m 60)
+    (is (= :title (state m)))))
+
+(deftest the-door-at-the-end-leads-out
+  (let [m (in-the-cave)]
+    (put-in-cave! m (- (* 16 60) 4) 176)
+    (harness/frames! m 4)
+    (is (= :room (state m)))
+    (is (= (:room world/cave-mouth) (room m)))
+    (is (= [(:x world/cave-mouth) (:y world/cave-mouth)] (where m)))
+    (is (= (:facing world/cave-mouth) (facing m)))))

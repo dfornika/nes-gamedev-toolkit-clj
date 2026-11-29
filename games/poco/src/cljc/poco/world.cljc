@@ -120,7 +120,7 @@
             "......RRR....f.T"
             "......RRR......T"
             "T.....RRR......T"]}]
-   
+
    [:brents-house
     {:palettes :indoors   ; its own backdrop and palettes: black (see :palette-sets in tiles.edn)
      :door {:to :oriole-mid, :x 172, :y 76, :facing :down}
@@ -143,7 +143,7 @@
             "#______________#"
             "#______________#"
             "#######dd#######"]}]
-   
+
    [:tylers-house
     {:palettes :indoors   ; its own backdrop and palettes: black (see :palette-sets in tiles.edn)
      :door {:to :oriole-mid, :x 62, :y 76, :facing :down}
@@ -170,8 +170,8 @@
    [:oriole-mid
     {:exits {:left :oriole-and-toronto, :right :oriole-and-regina, :up :field-mid}
      :palettes :streets
-     :doors[{:at [4 4] :to :tylers-house, :x 120, :y 176, :facing :up}
-            {:at [11 4] :to :brents-house, :x 120, :y 176, :facing :up}]
+     :doors [{:at [4 4] :to :tylers-house, :x 120, :y 176, :facing :up}
+             {:at [11 4] :to :brents-house, :x 120, :y 176, :facing :up}]
      ;; `hp`: how many hits it takes; `when-close`: what it does when the
      ;; player is near: :chase, :flee, or :either (it picks, each time)
      :enemies [{:kind :teenager, :x 176, :y 80, :hp 3, :when-close :either}]
@@ -226,7 +226,7 @@
             ".==~.....T.....T"
             "TT==.T........TT"
             "TTTTTT===TTTTTTT"]}]
-   
+
    [:field-mid
     {:exits {:down :oriole-mid, :left :field-left :right :field-right}
      :palettes :streets
@@ -245,14 +245,15 @@
             "................"
             "TT............TT"
             "TTTTTT==TTTTTTTT"]}]
-   
+
    [:field-left
     {:exits {:down :oriole-and-toronto :right :field-mid}
      :palettes :streets
+     :door {:to :cave}   ; a way down into the cave (poco.cave); coming out is `cave-mouth`
      :rows ["BBBBBBBBBBBBBBBB"
             "TTTTT..........."
-            "T..............."
-            "T..............."
+            "T..###.........."
+            "T..#d#.........."
             "T..............."
             "T..............."
             "T..............." ; the gap on the left
@@ -278,6 +279,11 @@
   [name]
   (or (first (keep-indexed (fn [i n] (when (= n name) i)) room-names))
       (throw (ex-info (str "There's no room called " (pr-str name) ". The rooms: " room-names) {}))))
+
+(def cave-mouth
+  "Where the player comes out when they leave the cave (poco.cave): the room
+  with the door into it (a `:to :cave` in `rooms`), and where they stand."
+  {:room :field-left :x 66 :y 44 :facing :down})
 
 (def start
   "The room the game starts in, and where the player stands."

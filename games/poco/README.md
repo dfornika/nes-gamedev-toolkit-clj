@@ -177,3 +177,19 @@ RAM (`:room-blocks`, `:room-attrs`, `:room-solid`), and switches the first bank
 back. That routine is in the last bank, so it's there while the first isn't, and
 it's why drawing a room has to happen with the NMI off (inside `draw-screen`).
 A bank holds 29 rooms; more rooms go in the next bank, `:rooms-2`, on their own.
+
+## The cave
+
+A door in the field in the north-west (`:field-left`) leads down into the cave,
+a side-on level four screens wide that scrolls as you run (`poco/cave.cljc`,
+drawn as text like a room). Left and Right run, A jumps (hold it for a higher
+jump), and the door at the far end leads back out. Wooden ledges (`-`) can be
+jumped up through; falling into a pit costs a heart, and the cave starts again.
+
+It's a state of its own (`:cave` in `core.cljc`) made from the toolkit's
+platform pieces: `cartridj.platformer` for the running and jumping,
+`rt/level` and `rt/follow` for the scrolling. The player is drawn with the
+same pictures as in the world (the right-facing side-on ones, mirrored for the
+left), and the hearts stay in the black bar. To change the cave, change
+`rows` in `poco/cave.cljc`; its blocks (`:rock`, `:ledge`) and colors (the
+`:cave` palette set) are in `tiles.edn` and `palettes.edn`.
