@@ -197,8 +197,8 @@ coin stays picked up, though the count is only for now (nothing spends it). And
 beetles (`b`) that walk to and fro on the floor, turning at walls and edges:
 jump on one to squash it (you bounce), but run into one and it costs a heart.
 Coins and beetles are a pool of objects (`cartridj.objects`), put out from a
-table when the cave starts; their sprites are in the guests' sprite palette,
-which the cave has no use for otherwise.
+table when the cave starts; the beetle's colors are in the guests' sprite palette,
+which the cave has no use for otherwise, and the coins use the player's colors.
 
 It's a state of its own (`:cave` in `core.cljc`) made from the toolkit's
 platform pieces: `cartridj.platformer` for the running and jumping,
@@ -222,8 +222,9 @@ Where each picture lives, and how it gets into the game:
 
 Draw with exactly the palette's colors (the NES palette of Aseprite and LibreSprite has them all) or leave
 a pixel transparent: nothing is repainted for you, and a color that isn't one of the palette's is an error
-that says where. The beetle, coin and coin counter use the palette `:creatures` (gold, brown, black); change the
-three colors there to recolor all of them. Then rebuild with `clojure -T:build rom`.
+that says where. The beetle uses the palette `:beetle` and the coin and counter `:coin` (both in `palettes.edn`). The beetle's
+three colors can be anything; the coin's have to be the player's (one of the sprite palettes in `sprites.edn`), because
+the cave has only one palette of its own to give. Then rebuild with `clojure -T:build rom`.
 
 Make a *new* picture the same way: add a cell or a file, name it in `tiles.edn` or `creatures.edn`, and use its
 name in `art.cljc`.

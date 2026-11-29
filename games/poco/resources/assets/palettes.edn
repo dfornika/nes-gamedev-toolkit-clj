@@ -15,5 +15,9 @@
  :screen      [:pale-cyan 0x2D 0x00]
  ;; the cave's rock: light blue, blue and dark blue, by number
  :cave-rock   [0x21 0x12 0x02]
- ;; the cave's creatures and coins (sprites; see creatures.edn): gold, brown, black
- :creatures   [0x28 0x17 0x0F]}
+ ;; the cave's sprites (see creatures.edn). A sprite palette is three colors, and there are
+ ;; four, the player's three and one more: the beetle has that one (white, green, dark green),
+ ;; and the coin and counter use the player's, so :coin has to be one of the colors of
+ ;; `:palettes` in sprites/sprites.edn, in that order: peach, brown, dark red
+ :beetle      [0x30 0x09 0x08]
+ :coin        [0x05 0x07 0x37]}

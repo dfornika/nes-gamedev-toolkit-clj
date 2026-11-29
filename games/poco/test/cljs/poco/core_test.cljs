@@ -861,7 +861,6 @@
 (defn- cave-y [m] (harness/peek-at m (inc (addr m :cave/y))))
 (defn- on-ground? [m] (pos? (harness/peek-at m :cave/on-ground)))
 (defn- camera [m] (+ (harness/peek-at m :camera/x) (* 256 (harness/peek-at m (inc (addr m :camera/x))))))
-(defn- hearts [m] (harness/peek-at m :hearts))
 
 (defn- put-in-cave!
   "Put the cave's player at pixel x, y on the level."

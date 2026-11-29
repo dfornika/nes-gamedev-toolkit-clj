@@ -1321,8 +1321,8 @@
   [pieces dx dy]
   (mapv (fn [[tile x y attributes]] [tile (+ x dx) (+ y dy) attributes]) pieces))
 
-(def sprite-palette
-  "The sprite palette the cave's coins and beetles use: the guests' slot."
+(def beetle-palette
+  "The sprite palette the cave's beetles use: the guests' slot, which the cave has no guests for."
   art/guest-slot)
 
 (let [x16 (objects/field16 things :x)
@@ -1423,9 +1423,9 @@
            beetle (fn [flipped?]
                     (for [name [:beetle-a :beetle-b]]
                       (shifted ((if flipped? tileset/sprites-flipped tileset/sprites)
-                                art/sprite-tiles name sprite-palette)
+                                art/sprite-tiles name beetle-palette)
                                0 12)))
-           coin (shifted (tileset/sprites art/sprite-tiles :coin sprite-palette) 4 8)]
+           coin (shifted (tileset/sprites art/sprite-tiles :coin art/coin-slot) 4 8)]
        [(objects/each-rotating
          things
          (rt/on-screen x16
@@ -1442,10 +1442,10 @@
    :draw-coin-counter
    "The coin counter, in the black bar at the top right: a coin and two digits."
    (let [digit (fn [i] [[:lda [:+ :coin-digits i]] [:clc] [:adc [:imm (tileset/tile art/sprite-tiles :digits)]]])]
-     (rt/sprite-text 208 7 [(tileset/tile art/sprite-tiles :coin-icon) (digit 0) (digit 1)] sprite-palette))))
+     (rt/sprite-text 208 7 [(tileset/tile art/sprite-tiles :coin-icon) (digit 0) (digit 1)] art/coin-slot))))
 
 (defn- cave-sprite-colors
-  "Inside draw-screen: the cave's coin and beetle colors, in the guests' sprite palette."
+  "Inside draw-screen: the beetle's colors, in the guests' sprite palette (the coins use the player's)."
   []
   [(video-address (+ 0x3F11 (* 4 art/guest-slot)))
    (for [color art/cave-sprite-palette]
