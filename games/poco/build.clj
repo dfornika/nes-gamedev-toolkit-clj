@@ -4,8 +4,7 @@
             [clojure.pprint :as pprint]
             [poco.check :as check]
             [poco.import :as import]
-            [cartridj.rom-edn :refer [container]]
-            [cartridj.rom :refer [ines]]))
+            [cartridj.rom-edn :refer [container]]))
 
 (def game 'io.github.dfornika/legend-of-poco)
 (def version "alpha")
@@ -45,9 +44,7 @@
   [_]
   (check/report)
   (let [cartridge (build-game)
-        chr (get-in cartridge [:source :chr])
-        ines-data (assoc cartridge :chr chr)
-        ines-bytes (byte-array (map unchecked-byte (ines ines-data)))]
+        ines-bytes (byte-array (map unchecked-byte (:rom cartridge)))]
     (.mkdirs (io/file roms-dir))
     (with-open [out (io/output-stream rom-path)]
       (.write out ines-bytes))))

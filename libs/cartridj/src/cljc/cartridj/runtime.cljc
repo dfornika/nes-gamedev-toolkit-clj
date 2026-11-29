@@ -73,6 +73,7 @@
             [cartridj.hardware :as hw]
             [cartridj.memory :as memory]
             [cartridj.rom :as rom]
+            [cartridj.mmc1 :as mmc1]
             [cartridj.screen :as screen]
             [cartridj.sound :as sound]))
 
@@ -98,9 +99,9 @@
     [:lsr :a]
     [:sta :joy1]
     (gen/do-while :no-carry
-      [:lda :joy1]
-      [:lsr :a]
-      [:rol :pad/held])
+                  [:lda :joy1]
+                  [:lsr :a]
+                  [:rol :pad/held])
     [:lda :pad/previous]
     [:eor [:imm 0xFF]]
     [:and :pad/held]
@@ -195,8 +196,8 @@
         (for [[i pieces] (map-indexed vector frames)]
           [[:cmp [:imm i]]
            (gen/when-flag :equal
-             (metasprite x y pieces options)
-             [:jmp done])])
+                          (metasprite x y pieces options)
+                          [:jmp done])])
         [:label done]]))))
 
 (defn sprite
@@ -221,8 +222,8 @@
    [[:ldx :rt/oam-next]
     [:lda [:imm 0xFF]]
     (gen/do-while :not-zero              ; until X wraps round to 0
-      [:sta :oam :x]
-      [:inx] [:inx] [:inx] [:inx])]))
+                  [:sta :oam :x]
+                  [:inx] [:inx] [:inx] [:inx])]))
 
 ;; ---------------------------------------------------------------------------
 ;; The background
@@ -296,16 +297,16 @@
   pairs of a count and a value, ending with a count of 0."
    (let [done (asm/genlabel "unpacked")]
      [(gen/forever
-        [:ldy [:imm 0]]
-        [:lda [:ind :rt/pointer] :y]         ; how many
-        [:beq done]                          ; none: that's the end
-        [:tax]
-        [:iny]
-        [:lda [:ind :rt/pointer] :y]         ; of what
-        (gen/do-while :not-zero
-          [:sta :ppudata]
-          [:dex])
-        (gen/add16 :rt/pointer [:imm 2]))
+       [:ldy [:imm 0]]
+       [:lda [:ind :rt/pointer] :y]         ; how many
+       [:beq done]                          ; none: that's the end
+       [:tax]
+       [:iny]
+       [:lda [:ind :rt/pointer] :y]         ; of what
+       (gen/do-while :not-zero
+                     [:sta :ppudata]
+                     [:dex])
+       (gen/add16 :rt/pointer [:imm 2]))
       [:label done]])))
 
 (defn background
@@ -407,7 +408,6 @@
    [:sta :rt/ctrl]
    [:sta :ppuctrl]])                    ; NMI back on; it turns the picture on
 
-
 ;; ---------------------------------------------------------------------------
 ;; Levels wider than the screen
 ;;
@@ -478,9 +478,9 @@
        [:lda :column/ppu] (when (= half 1) [[:clc] [:adc [:imm 1]]]) [:sta :ppuaddr]
        [:ldx [:imm (* 30 half)]]
        (gen/do-while :not-equal
-         [:lda :column-tiles :x] [:sta :ppudata]
-         [:inx]
-         [:cpx [:imm (+ 30 (* 30 half))]])])
+                     [:lda :column-tiles :x] [:sta :ppudata]
+                     [:inx]
+                     [:cpx [:imm (+ 30 (* 30 half))]])])
     [:lda :rt/ctrl] [:sta :ppuctrl]
     ;; the palette bytes, one for each 32-pixel row
     (for [ar (range 8)]
@@ -562,10 +562,10 @@
      (gen/with-operand :lda (gen/lo x)) [:sbc [:imm offset]] [:sta :camera/x]
      (gen/with-operand :lda (gen/hi x)) [:sbc [:imm 0]] [:sta [:+ :camera/x 1]]
      (gen/when-flag :no-carry                ; before the level's start
-       (gen/move16 :camera/x [:imm 0]))
+                    (gen/move16 :camera/x [:imm 0]))
      (gen/compare16 :camera/x most)
      (gen/when-flag :carry                   ; past its end
-       (gen/move16 :camera/x most))]))
+                    (gen/move16 :camera/x most))]))
 
 (defn on-screen
   "Run `body` if something at level position `x` (16 bits: gen/pair or
@@ -579,8 +579,8 @@
    (gen/with-operand :lda (gen/hi x)) [:sbc [:+ :camera/x 1]]
    ;; (when-flag, not plain branches: the body can be too long to branch over)
    (gen/when-flag :zero                  ; less than 256 pixels right of the camera
-     [:lda :rt/sx] [:cmp [:imm 241]]
-     (gen/when-flag :no-carry body))])
+                  [:lda :rt/sx] [:cmp [:imm 241]]
+                  (gen/when-flag :no-carry body))])
 
 (defn sprite-text
   "Draw a row of tiles as sprites, at a fixed place on the screen: for
@@ -615,11 +615,11 @@
    [[:ldy [:imm 8]]
     [:lda :rt/seed]
     (gen/do-while :not-zero
-      [:asl :a]
-      [:rol [:+ :rt/seed 1]]
-      (gen/when-flag :carry
-        [:eor [:imm 0x39]])
-      [:dey])
+                  [:asl :a]
+                  [:rol [:+ :rt/seed 1]]
+                  (gen/when-flag :carry
+                                 [:eor [:imm 0x39]])
+                  [:dey])
     [:sta :rt/seed]
     [:cmp [:imm 0]]]))
 
@@ -670,7 +670,7 @@
 
 (defn- wait-for-vblank []
   (gen/do-while :positive
-    [:bit :ppustatus]))
+                [:bit :ppustatus]))
 
 (defn- reset-code [initial]
   [[:label :reset]
@@ -695,10 +695,10 @@
    (set-video-address (:palettes hw/video))
    [:ldx [:imm 0]]
    (gen/do-while :not-equal
-     [:lda :palettes :x]
-     [:sta :ppudata]
-     [:inx]
-     [:cpx [:imm 32]])
+                 [:lda :palettes :x]
+                 [:sta :ppudata]
+                 [:inx]
+                 [:cpx [:imm 32]])
 
    (gen/move :rt/mask [:imm 0x1E])      ; show background and sprites
    [:lda [:imm :ctrl-base]] [:sta :rt/ctrl] ; NMI on, and which pattern tables (see `program`)
@@ -721,8 +721,8 @@
      (for [[i s] (map-indexed vector subs)]
        [[:cmp [:imm i]]
         (gen/when-flag :equal
-          (call s)
-          [:jmp done])])
+                       (call s)
+                       [:jmp done])])
      [:label done]]))
 
 ;; ---------------------------------------------------------------------------
@@ -749,8 +749,8 @@
       [:ldy [:imm 0]]
       [:lda [:ind :music/at] :y]           ; how long
       (gen/when-flag :zero                 ; the end: back to the start
-        (gen/move16 :music/at :music/start)
-        [:jmp again])
+                     (gen/move16 :music/at :music/start)
+                     [:jmp again])
       [:sta :music/wait]
       [:iny]
       [:lda [:ind :music/at] :y]           ; the timer's low byte
@@ -800,9 +800,9 @@
    [:lda :rt/next]
    [:cmp :rt/state]
    (gen/when-flag :not-equal
-     (when exits (dispatch exits))
-     (gen/move :rt/state :rt/next)
-     (dispatch enters))
+                  (when exits (dispatch exits))
+                  (gen/move :rt/state :rt/next)
+                  (dispatch enters))
 
    (gen/move :rt/oam-next [:imm 0])
    (dispatch updates)
@@ -826,30 +826,30 @@
    [:lda :rt/ready]
    (gen/when-flag :not-zero
      ;; sprites: copy the page at :oam to the PPU's sprite memory
-     [:lda [:imm 0]] [:sta :oamaddr]
-     [:lda [:imm [:hi :oam]]] [:sta :oamdma]
+                  [:lda [:imm 0]] [:sta :oamaddr]
+                  [:lda [:imm [:hi :oam]]] [:sta :oamdma]
 
      ;; a column of a level coming into view (see `level`)
-     (when levels?
-       [[:lda :column/pending]
-        (gen/when-flag :not-zero (call flush-column))])
+                  (when levels?
+                    [[:lda :column/pending]
+                     (gen/when-flag :not-zero (call flush-column))])
 
      ;; the queue: entries of address (high, low), count, then the tiles
-     [:bit :ppustatus]
-     [:ldx [:imm 0]]
-     [:label :flush-queue]
-     [:cpx :rt/queue-end]
-     (gen/when-flag :no-carry           ; X < the end: there's another entry
-       [:lda :video-queue :x] [:sta :ppuaddr] [:inx]
-       [:lda :video-queue :x] [:sta :ppuaddr] [:inx]
-       [:ldy :video-queue :x] [:inx]
-       (gen/do-while :not-zero
-         [:lda :video-queue :x] [:sta :ppudata] [:inx]
-         [:dey])
-       [:jmp :flush-queue])
-     [:lda [:imm 0]]
-     [:sta :rt/queue-end]
-     [:sta :rt/ready])
+                  [:bit :ppustatus]
+                  [:ldx [:imm 0]]
+                  [:label :flush-queue]
+                  [:cpx :rt/queue-end]
+                  (gen/when-flag :no-carry           ; X < the end: there's another entry
+                                 [:lda :video-queue :x] [:sta :ppuaddr] [:inx]
+                                 [:lda :video-queue :x] [:sta :ppuaddr] [:inx]
+                                 [:ldy :video-queue :x] [:inx]
+                                 (gen/do-while :not-zero
+                                               [:lda :video-queue :x] [:sta :ppudata] [:inx]
+                                               [:dey])
+                                 [:jmp :flush-queue])
+                  [:lda [:imm 0]]
+                  [:sta :rt/queue-end]
+                  [:sta :rt/ready])
 
    ;; Writing PPUADDR moves where the picture is drawn from: put it back,
    ;; to where the camera is. Its x's low byte is the scroll, and its next
@@ -872,6 +872,14 @@
 (def ^:private irq
   [[:label :irq]
    [:rti]])
+
+(defn- build-cartridge
+  "The cartridge for `program`: NROM, or MMC1 (see its :mapper)."
+  [mapper args]
+  (case mapper
+    (nil :nrom) (rom/nrom args)
+    :mmc1 (mmc1/mmc1 (assoc args :home true))
+    (throw (ex-info (str ":mapper is :mmc1 or left out, not " (pr-str mapper)) {:mapper mapper}))))
 
 (defn program
   "Build a game (see the namespace docstring) into a cartridge.
@@ -902,12 +910,17 @@
     :songs      {name notes}: tunes (see cartridj.sound/song), started
                 with (play-song name) and stopped with (stop-music)
     :prg-size   16384 (default) or 32768: how much room the program has
+    :mapper     nil (default: an NROM cartridge, `prg-size` as above) or
+                :mmc1: an MMC1 cartridge (see cartridj.mmc1), with the
+                program starting at $8000 in the first bank and running on
+                into the last: 32 KB, as with :prg-size 32768, but with a
+                chip that can switch more banks in
     :overlays   [{:name :doc :draw (fn [variables] shapes)} ...]: things for a
                 debugger to draw over the picture, from the game's variables
                 (NES.cljs: see nes.inspect.overlay). Passed through as they are
 
   Returns what rom/nrom returns, with :name."
-  [{:keys [name states initial variables tiles sprite-tiles palettes screens levels metatiles tables songs overlays prg-size]}]
+  [{:keys [name states initial variables tiles sprite-tiles palettes screens levels metatiles tables songs overlays prg-size mapper]}]
   (let [states (vec states)
         state-names (mapv first states)
         _ (when-not (some #{initial} state-names)
@@ -927,59 +940,59 @@
         levels? (boolean (seq levels))
         _ (when (and levels? (not metatiles))
             (throw (ex-info ":levels needs :metatiles too: the map the levels were made from" {})))]
-    (assoc (rom/nrom
-            {:code [(reset-code initial)
-                    (main-loop (when (some #(:exit (second %)) states)   ; most games have none
-                                 (map #(state-sub :exit %) states))
-                               (map #(state-sub :enter %) states)
-                               (map #(state-sub :update %) states)
-                               (seq songs)
-                               levels?)
-                    (nmi levels?)
-                    irq
-                    [:label :palettes]
-                    [:db palettes]
-                    (for [[screen-name s] screens]
-                      [[:label (keyword "screen" (clojure.core/name screen-name))]
-                       [:db (screen/pack (screen/nametable s))]
+    (assoc (build-cartridge mapper
+                            {:code [(reset-code initial)
+                                    (main-loop (when (some #(:exit (second %)) states)   ; most games have none
+                                                 (map #(state-sub :exit %) states))
+                                               (map #(state-sub :enter %) states)
+                                               (map #(state-sub :update %) states)
+                                               (seq songs)
+                                               levels?)
+                                    (nmi levels?)
+                                    irq
+                                    [:label :palettes]
+                                    [:db palettes]
+                                    (for [[screen-name s] screens]
+                                      [[:label (keyword "screen" (clojure.core/name screen-name))]
+                                       [:db (screen/pack (screen/nametable s))]
                        ;; what's solid, a column at a time (see `solid-at`)
-                       [:label (keyword "solid" (clojure.core/name screen-name))]
-                       [:db (screen/kind-columns (:solid s))]])
-                    (when levels?
-                      (let [{:keys [tl tr bl br]} (screen/metatile-tables metatiles)]
-                        [[:label :metatiles/tl] [:db tl]
-                         [:label :metatiles/tr] [:db tr]
-                         [:label :metatiles/bl] [:db bl]
-                         [:label :metatiles/br] [:db br]]))
-                    (for [[level-name l] levels
-                          :let [n (clojure.core/name level-name)]]
-                      [[:label (keyword "level-ids" n)] [:db (:ids l)]
-                       [:label (keyword "level-kinds" n)] [:db (:kinds l)]
-                       [:label (keyword "level-attrs" n)] [:db (:attributes l)]])
-                    (for [[label bytes] tables]
-                      [[:label label] [:db bytes]])
-                    (for [[song-name notes] songs]
-                      [[:label (keyword "song" (clojure.core/name song-name))]
-                       [:db (sound/song notes)]])]
-             :vectors {:nmi :nmi :reset :reset :irq :irq}
-             :symbols (merge hw/registers
+                                       [:label (keyword "solid" (clojure.core/name screen-name))]
+                                       [:db (screen/kind-columns (:solid s))]])
+                                    (when levels?
+                                      (let [{:keys [tl tr bl br]} (screen/metatile-tables metatiles)]
+                                        [[:label :metatiles/tl] [:db tl]
+                                         [:label :metatiles/tr] [:db tr]
+                                         [:label :metatiles/bl] [:db bl]
+                                         [:label :metatiles/br] [:db br]]))
+                                    (for [[level-name l] levels
+                                          :let [n (clojure.core/name level-name)]]
+                                      [[:label (keyword "level-ids" n)] [:db (:ids l)]
+                                       [:label (keyword "level-kinds" n)] [:db (:kinds l)]
+                                       [:label (keyword "level-attrs" n)] [:db (:attributes l)]])
+                                    (for [[label bytes] tables]
+                                      [[:label label] [:db bytes]])
+                                    (for [[song-name notes] songs]
+                                      [[:label (keyword "song" (clojure.core/name song-name))]
+                                       [:db (sound/song notes)]])]
+                             :vectors {:nmi :nmi :reset :reset :irq :irq}
+                             :symbols (merge hw/registers
                              ;; PPUCTRL: NMI on, and sprites from the second pattern table if they have one
-                             {:ctrl-base (if sprite-tiles 0x88 0x80)}
-                             (into {} (map-indexed (fn [i n] [(keyword "state" (clojure.core/name n)) i])
-                                                   state-names))
+                                             {:ctrl-base (if sprite-tiles 0x88 0x80)}
+                                             (into {} (map-indexed (fn [i n] [(keyword "state" (clojure.core/name n)) i])
+                                                                   state-names))
                              ;; each level's last ring start, and how far the camera can go
-                             (into {} (for [[level-name {:keys [columns]}] levels
-                                            :let [n (clojure.core/name level-name)]]
-                                        {(keyword "level-last" n) (- columns 32)
-                                         (keyword "camera-max" n) (* 16 (- columns 16))})))
-             :mirroring (if levels? :vertical :horizontal)
-             :prg-size (if prg-size prg-size 16384)
-             :memory (memory/allocate (concat (runtime-variables state-names)
-                                               (when (seq songs)
-                                                 [[:music {:at :u16 :start :u16 :wait :u8 :on :bool}]])
-                                               variables))
-             :chr (chr/bank (if sprite-tiles
-                              (into (vec tiles) (concat (repeat (- 256 (count tiles)) chr/blank) sprite-tiles))
-                              tiles))})
+                                             (into {} (for [[level-name {:keys [columns]}] levels
+                                                            :let [n (clojure.core/name level-name)]]
+                                                        {(keyword "level-last" n) (- columns 32)
+                                                         (keyword "camera-max" n) (* 16 (- columns 16))})))
+                             :mirroring (if levels? :vertical :horizontal)
+                             :prg-size (if prg-size prg-size 16384)
+                             :memory (memory/allocate (concat (runtime-variables state-names)
+                                                              (when (seq songs)
+                                                                [[:music {:at :u16 :start :u16 :wait :u8 :on :bool}]])
+                                                              variables))
+                             :chr (chr/bank (if sprite-tiles
+                                              (into (vec tiles) (concat (repeat (- 256 (count tiles)) chr/blank) sprite-tiles))
+                                              tiles))})
            :name name
            :overlays overlays)))

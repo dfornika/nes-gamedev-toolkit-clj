@@ -1306,7 +1306,7 @@
               :item-unknown menu/unknown
               :messages talk/table})
     :overlays overlays
-    :prg-size 32768
+    :mapper :mmc1
     :initial :title
     :states [[:title title]
              [:room room]
