@@ -20,3 +20,5 @@ target/
 .lsp/
 .portal/
 .calva/
+# where the Windows copy of poco's art is (bin/fetch-art remembers it)
+/games/poco/.art-dir

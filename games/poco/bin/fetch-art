@@ -1,16 +1,25 @@
 #!/usr/bin/env bash
 # Copy art between a folder on Windows (where the pixel editor saves it) and
 # this game's resources/assets, mirroring subfolders: Windows
-# <folder>/tiles/outdoors.png <-> resources/assets/tiles/outdoors.png.
+# <assets>/tiles/outdoors.png <-> resources/assets/tiles/outdoors.png.
 #
-#   bin/fetch-art FOLDER             Windows folder -> repo (newer files only)
-#   bin/fetch-art --watch FOLDER     ...and again every 2 seconds, until ^C
-#   bin/fetch-art --push FOLDER      repo -> Windows folder, to start editing
-#                                    what the repo has (newer files only)
+#   bin/fetch-art [FOLDER]             Windows folder -> repo (newer files only)
+#   bin/fetch-art --watch [FOLDER]     ...and again every 2 seconds, until ^C
+#   bin/fetch-art --push [FOLDER]      repo -> Windows folder, to start editing
+#                                      what the repo has (newer files only)
+#   bin/fetch-art --dry-run ...        say what would be copied, and copy nothing
 #
-# FOLDER can be a WSL path (/mnt/c/Users/me/art/poco) or a Windows one
-# (C:\Users\me\art\poco). Leave it out if the environment variable
-# POCO_ART_DIR has it.
+# FOLDER is where the Windows copy of the game is: any of
+#   the game's folder       /mnt/c/Users/me/Code/game-dev/poco
+#   its resources folder    /mnt/c/Users/me/Code/game-dev/poco/resources
+#   its assets folder       /mnt/c/Users/me/Code/game-dev/poco/resources/assets
+# will do, as a WSL path or a Windows one (C:\Users\me\...): the script finds the
+# assets folder inside it, and says which it found and where the files go.
+# It refuses a folder that doesn't look like a copy of resources/assets
+# (nothing in it is a folder this game has, like tiles/ or sprites/).
+#
+# Leave FOLDER out and it uses the last one you used (kept in .art-dir here, not
+# in git), or the environment variable POCO_ART_DIR.
 #
 # Only the pictures and their editor files are copied: .png, .ase, .aseprite.
 # Then run `clojure -T:build tiles` (and `import` for sprites) to turn them
@@ -25,11 +34,13 @@ usage() { sed -n '2,/^$/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit "${1
 
 watch=false
 push=false
-folder="${POCO_ART_DIR:-}"
+dry=false
+folder=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --watch) watch=true ;;
     --push) push=true ;;
+    --dry-run) dry=true ;;
     -h|--help) usage 0 ;;
     -*) echo "fetch-art: unknown option $1" >&2; usage 1 ;;
     *) folder="$1" ;;
@@ -37,25 +48,84 @@ while [ $# -gt 0 ]; do
   shift
 done
 
-[ -n "$folder" ] || { echo "fetch-art: which folder? (give it, or set POCO_ART_DIR)" >&2; usage 1; }
+remembered="$here/.art-dir"
+if [ -z "$folder" ]; then
+  if [ -n "${POCO_ART_DIR:-}" ]; then folder="$POCO_ART_DIR"
+  elif [ -f "$remembered" ]; then folder="$(cat "$remembered")"
+  fi
+fi
+[ -n "$folder" ] || { echo "fetch-art: which folder? (give it once; it's remembered)" >&2; usage 1; }
 
 # C:\Users\me\art -> /mnt/c/Users/me/art
 case "$folder" in
   [A-Za-z]:\\*|[A-Za-z]:/*) folder="$(wslpath -u "$folder")" ;;
 esac
+folder="${folder%/}"
+[ -d "$folder" ] || $push || { echo "fetch-art: there's no folder $folder" >&2; exit 1; }
 
-if $push; then from="$assets"; to="$folder"; else from="$folder"; to="$assets"; fi
-[ -d "$from" ] || { echo "fetch-art: there's no folder $from" >&2; exit 1; }
-mkdir -p "$to"
+# the folders of this game's art: tiles, sprites
+repo_dirs() { find "$assets" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort; }
+
+# does $1 look like a copy of resources/assets: has a folder this game's has?
+looks_like_assets() {
+  local d name
+  for name in $(repo_dirs); do [ -d "$1/$name" ] && return 0; done
+  return 1
+}
+
+# the assets folder inside what we were given
+assets_folder=""
+for candidate in "$folder/resources/assets" "$folder/assets" "$folder"; do
+  if [ -d "$candidate" ] && looks_like_assets "$candidate"; then assets_folder="$candidate"; break; fi
+done
+
+if [ -z "$assets_folder" ]; then
+  if $push && { [ ! -e "$folder" ] || [ -z "$(ls -A "$folder" 2>/dev/null)" ]; }; then
+    # somewhere new to start editing: make it a copy of the game's folder
+    assets_folder="$folder/resources/assets"
+  elif $push && [ -d "$folder/resources" ] && [ -z "$(ls -A "$folder/resources")" ]; then
+    assets_folder="$folder/resources/assets"
+  else
+    {
+      echo "fetch-art: $folder doesn't look like the Windows copy of the game's art."
+      echo "  Expected it (or its resources/assets inside) to have folders like: $(repo_dirs | tr '\n' ' ')"
+      echo "  What's in it: $(ls "$folder" 2>/dev/null | head -8 | tr '\n' ' ')"
+    } >&2
+    exit 1
+  fi
+fi
+
+if $push; then from="$assets"; to="$assets_folder"; else from="$assets_folder"; to="$assets"; fi
+
+# when fetching, nothing that isn't a folder of this game's may come in: a wrong folder
+# would put files in the wrong place here
+if ! $push; then
+  stray=""
+  for top in $(find "$from" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort); do
+    [ -d "$assets/$top" ] || stray="$stray $top/"
+  done
+  if [ -n "$stray" ]; then
+    echo "fetch-art: $from has folders this game doesn't:$stray" >&2
+    echo "  (it has: $(repo_dirs | tr '\n' ' ')). Is it the right folder? Nothing was copied." >&2
+    exit 1
+  fi
+fi
+
+if $push; then echo "repo $from  ->  Windows $to"; else echo "Windows $from  ->  repo $to"; fi
+$dry || mkdir -p "$to"
 
 copy_newer() {
   local n=0 file rel
   while IFS= read -r -d '' file; do
     rel="${file#"$from"/}"
     if [ ! -e "$to/$rel" ] || [ "$file" -nt "$to/$rel" ]; then
-      mkdir -p "$(dirname "$to/$rel")"
-      cp -p "$file" "$to/$rel"
-      echo "copied $rel"
+      if $dry; then
+        echo "would copy $rel"
+      else
+        mkdir -p "$(dirname "$to/$rel")"
+        cp -p "$file" "$to/$rel"
+        echo "copied $rel"
+      fi
       n=$((n + 1))
     fi
   done < <(find "$from" -type f \( -name '*.png' -o -name '*.ase' -o -name '*.aseprite' \) -print0)
@@ -63,7 +133,9 @@ copy_newer() {
 }
 
 copy_newer
-if $watch; then
+# (remember the folder the user gave, so next time it can be left out)
+$dry || printf '%s\n' "$folder" > "$remembered"
+if $watch && ! $dry; then
   echo "watching $from (^C to stop)"
   while sleep 2; do copy_newer; done
 fi

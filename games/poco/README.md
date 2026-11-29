@@ -76,21 +76,27 @@ resources/assets/
 ```
 
 **Windows to WSL:** if the editor is on Windows, `bin/fetch-art` copies the
-pictures between the Windows folder (the one that has `tiles/` and `sprites/`
-in it) and `resources/assets` (only newer files,
-only `.png`, `.ase` and `.aseprite`). Once:
+pictures between the Windows copy of the game's art and `resources/assets` here
+(only newer files, only `.png`, `.ase` and `.aseprite`). Give it the Windows
+copy of the game's folder: the one that has a `resources` folder in it (or that
+folder, or the `resources/assets` inside it: it finds the right one, and says
+which, and where the files are going). A WSL path or a Windows one will do:
 
 ```bash
-bin/fetch-art --push /mnt/c/Users/you/art/poco/resources/assets   # the repo's pictures -> Windows, to edit
+bin/fetch-art --dry-run /mnt/c/Users/you/Code/game-dev/poco   # what would be copied, without copying
+bin/fetch-art --push /mnt/c/Users/you/Code/game-dev/poco      # once: the repo's pictures -> Windows, to edit
 ```
 
 and after drawing (`--watch` keeps copying while you work):
 
 ```bash
-bin/fetch-art /mnt/c/Users/you/art/poco/resources/assets && clojure -T:build tiles
+bin/fetch-art && clojure -T:build tiles
 ```
 
-(Set `POCO_ART_DIR` to leave the folder out.)
+The folder is remembered (in `.art-dir`, which git ignores) after the first time,
+so it can be left out; or set `POCO_ART_DIR`. A folder that isn't a copy of the
+game's art (nothing in it called `tiles` or `sprites`, or folders here that the game
+doesn't have) is refused, and nothing is copied.
 
 ## Drawing the player
 
