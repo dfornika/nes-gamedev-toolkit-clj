@@ -58,8 +58,10 @@ freed about 7.5 KB of the 32 KB of program: roughly 10 KB is free.
 
 **Done, first version:** the cave (`poco/cave.cljc`): a door in `:field-left`, a
 scrolling side-on level with its own rock and ledges, running, jumping, pits
-that cost a heart, and a door out. Still to do: a jumping picture of its own,
-enemies, things to find, ladders, and its own tiles (needs CHR banking).
+that cost a heart, and a door out; then beetles (walk, turn, squash or hurt) and
+coins (counted, and they stay picked up). Still to do: a jumping picture of its
+own, something to spend coins on, more kinds of creature (flying? the action
+figures?), ladders, and its own tiles (needs CHR banking).
 
 1. A door that leads to a side-on room (a cave, the river's bridge), using
    `cartridj.platformer` and the block kinds `:solid`, `:one-way` and

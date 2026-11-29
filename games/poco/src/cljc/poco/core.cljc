@@ -19,6 +19,7 @@
             [zeropage.gen :as gen]
             [zeropage.sub :as sub :refer [call]]
             [cartridj.hardware :as hw]
+            [cartridj.objects :as objects]
             [cartridj.platformer :as platformer]
             [cartridj.runtime :as rt]
             [cartridj.tileset :as tileset]
@@ -144,6 +145,17 @@
 (def cave-gravity 0.25)
 (def cave-max-fall 4)
 
+(def things
+  "The coins and beetles in the cave, as a pool of objects (cartridj.objects):
+  16 coins and as many beetles as there's room for. :x and :x-hi are where on
+  the level (see poco.cave/things for what a place means), :dir which way a
+  beetle walks (0 right, 1 left) and which coin a coin is."
+  (objects/pool :thing 24 [:coin :beetle] {:x :u8 :x-hi :u8 :y :u8 :dir :u8}))
+
+(def cave-touching
+  "How close the player's top left has to be to a thing's place to touch it (see `poco.cave/things`)."
+  14)
+
 (def cave-body
   "The player as cartridj.platformer's move-body wants them described: their
   16x32 picture, with the box that bumps into things inside it."
@@ -195,6 +207,11 @@
    ;; the room the player is in, copied out of the bank it's kept in (see `room-bank`)
    ;; in the cave the player has a place of their own, on the level (which is wider than a screen)
    [:cave {:x :u16.8, :y :u8.8, :vx :s8.8, :vy :s8.8, :on-ground :bool}]
+   [:cave-feet :u8 {:doc "Where the player's feet were last frame, in the cave (to tell a stomp from a bump)"}]
+   [:coin-digits [:array 2 :u8] {:doc "Coins the player has: two decimal digits, tens first"}]
+   [:coins-taken [:array 2 :u8] {:doc "A bit for each of the cave's 16 coins: 1 if the player has it"}]
+   [:coin-index :u8 {:doc "Counting the cave's coins as they're put out"}]
+   (:variable things)
    [:room-blocks [:array blocks/blocks-size :u8] {:doc "The room's blocks: which block is where"}]
    [:room-attrs [:array blocks/attributes-size :u8] {:doc "The room's attribute bytes"}]
    [:room-solid [:array blocks/solid-size :u8] {:doc "What's solid in the room (see cartridj.screen/kind-columns)"}]])
@@ -378,6 +395,8 @@
    (gen/move :swing [:imm 0])
    (gen/move :winding [:imm 0])
    (gen/move :hearts [:imm max-hearts])
+   (gen/fill :coin-digits 2 [:imm 0])
+   (gen/fill :coins-taken 2 [:imm 0])
    (gen/move :invincible [:imm 0])
    (for [{:keys [index hp x y]} enemies]
      [[:lda [:imm hp]] [:sta [:+ :enemy-hp index]]
@@ -1297,6 +1316,141 @@
    [:sta :ppudata]
    (copy-palettes (palette-table :cave) 1)])
 
+(defn- shifted
+  "`pieces` (see rt/metasprite) moved `dx` right and `dy` down."
+  [pieces dx dy]
+  (mapv (fn [[tile x y attributes]] [tile (+ x dx) (+ y dy) attributes]) pieces))
+
+(def sprite-palette
+  "The sprite palette the cave's coins and beetles use: the guests' slot."
+  art/guest-slot)
+
+(let [x16 (objects/field16 things :x)
+      field #(objects/field things %)]
+
+  (def take-coin
+    (sub/sub
+     :take-coin
+     "The coin in slot X has been touched: it's the player's. A coin is a bit of
+  :coins-taken, so it stays taken when the cave starts again."
+     [;; (its number is in :dir)
+      (gen/with-operand :lda (field :dir))
+      (repeat 3 [:lsr :a])
+      [:tay]
+      (gen/with-operand :lda (field :dir))
+      [:and [:imm 7]]
+      [:tax]
+      [:lda :bit-of :x]
+      [:ora :coins-taken :y]
+      [:sta :coins-taken :y]
+      (objects/slot)
+      (objects/remove-it things)
+      (gen/inc-decimal :coin-digits 2)]))
+
+  (def walk-beetle
+    (sub/sub
+     :walk-beetle
+     "The beetle in slot X takes a step, a pixel every other frame, and turns
+  round at a wall or at the edge of what it's walking on."
+     (let [turn-if (fn [ahead new-dir]
+                     (let [turn (gen/move (field :dir) [:imm new-dir])]
+                       [(rt/probe x16 ahead (field :y) 16)          ; a wall, level with its middle?
+                        (rt/on-kinds [:solid]
+                                     turn
+                                     [(rt/probe x16 ahead (field :y) 24)    ; floor to walk onto?
+                                      (rt/on-kinds rt/landable nil turn)])]))]
+       [[:lda :rt/frame]
+        [:and [:imm 1]]
+        (gen/when-flag :zero
+                       (gen/with-operand :lda (field :dir))
+                       (gen/if-flag :zero
+                                    [(gen/inc16 x16) (turn-if 17 1)]
+                                    [(gen/dec16 x16) (turn-if -1 0)]))])))
+
+  (def hurt-by-beetle
+    (sub/sub
+     :hurt-by-beetle
+     "A beetle has touched the player (not from above): a heart gone, unless
+  they're still flickering from the last one; and at none, game over."
+     [[:lda :invincible]
+      (gen/when-flag :zero
+                     [:dec :hearts]
+                     (gen/move :invincible [:imm invincible-frames])
+                     [:lda :hearts]
+                     (gen/when-flag :zero (rt/transition :title)))]))
+
+  (def update-cave-things
+    (sub/sub
+     :update-cave-things
+     "Every coin and beetle: the beetles walk, and anything the player touches
+  happens: a coin is picked up; a beetle is squashed if the player was above
+  it a moment ago (they bounce), and hurts them if not."
+     (let [player-x (gen/whole16 :cave/x)
+           player-y (gen/whole :cave/y)]
+       [(objects/each
+         things
+         (objects/by-type things {:beetle [(call walk-beetle)]})
+         (objects/by-type
+          things
+          {:coin [(gen/when-close [player-x player-y] [x16 (field :y)] cave-touching
+                                  (call take-coin))]
+           :beetle
+           [;; across, then down: their feet below the beetle's top (its place's y and 12),
+            ;; and their head above its bottom (14)
+            (gen/when-close [player-x [:imm 0]] [x16 [:imm 0]] 12
+                            (gen/with-operand :lda (field :y)) [:clc] [:adc [:imm 12]] [:sta :rt/temp]
+                            [:lda player-y] [:clc] [:adc [:imm 32]] [:sta :rt/temp2]
+                            [:lda :rt/temp] [:cmp :rt/temp2]
+                            (gen/when-flag
+                             :no-carry
+                             (gen/with-operand :lda (field :y)) [:clc] [:adc [:imm 14]] [:sta :rt/temp]
+                             [:lda player-y] [:cmp :rt/temp]
+                             (gen/when-flag
+                              :no-carry
+                              ;; touching. Were they above it a frame ago? (their feet then no lower than its top, nearly)
+                              [:lda :rt/temp] [:cmp :cave-feet]
+                              (gen/if-flag :carry
+                                           [(objects/remove-it things)
+                                            (gen/move16 :cave/vy [:imm (gen/fixed -3)])
+                                            (gen/move :cave/on-ground [:imm 0])]
+                                           (call hurt-by-beetle)))))]}))])))
+
+  (def draw-cave-things
+    (sub/sub
+     :draw-cave-things
+     "Every coin and beetle that's on the screen: a beetle faces the way it walks."
+     (let [with-y {:with :y}
+           beetle (fn [flipped?]
+                    (for [name [:beetle-a :beetle-b]]
+                      (shifted ((if flipped? tileset/sprites-flipped tileset/sprites)
+                                art/sprite-tiles name sprite-palette)
+                               0 12)))
+           coin (shifted (tileset/sprites art/sprite-tiles :coin sprite-palette) 4 8)]
+       [(objects/each-rotating
+         things
+         (rt/on-screen x16
+                       (objects/by-type
+                        things
+                        {:coin (rt/metasprite :rt/sx (field :y) coin with-y)
+                         :beetle [(gen/with-operand :lda (field :dir))
+                                  (gen/if-flag :zero
+                                               (rt/animated :rt/sx (field :y) (beetle false) (assoc with-y :every 8))
+                                               (rt/animated :rt/sx (field :y) (beetle true) (assoc with-y :every 8)))]})))]))))
+
+(def draw-coin-counter
+  (sub/sub
+   :draw-coin-counter
+   "The coin counter, in the black bar at the top right: a coin and two digits."
+   (let [digit (fn [i] [[:lda [:+ :coin-digits i]] [:clc] [:adc [:imm (tileset/tile art/sprite-tiles :digits)]]])]
+     (rt/sprite-text 208 7 [(tileset/tile art/sprite-tiles :coin-icon) (digit 0) (digit 1)] sprite-palette))))
+
+(defn- cave-sprite-colors
+  "Inside draw-screen: the cave's coin and beetle colors, in the guests' sprite palette."
+  []
+  [(video-address (+ 0x3F11 (* 4 art/guest-slot)))
+   (for [color art/cave-sprite-palette]
+     [[:lda [:imm color]] [:sta :ppudata]])])
+
 (def start-cave
   [(gen/move16 :cave/x [:imm (bit-and (* 256 (:x cave/start)) 0xFFFF)])
    (gen/move [:+ :cave/x 2] [:imm (bit-shift-right (:x cave/start) 8)])
@@ -1304,9 +1458,33 @@
    (gen/move16 :cave/vx [:imm 0])
    (gen/move16 :cave/vy [:imm 0])
    (gen/move :cave/on-ground [:imm 0])
+   (gen/move :cave-feet [:imm (+ (:y cave/start) 32)])
    (gen/move :facing [:imm (.indexOf art/directions :right)])
    (gen/move :pose [:imm 0])
-   (gen/move :walk [:imm 0])])
+   (gen/move :walk [:imm 0])
+   ;; the coins and beetles, as the level has them (the coins already taken stay taken)
+   (objects/clear things)
+   (gen/fill :thing/dir (:size things) [:imm 0])
+   (objects/spawn-all things :cave-things)
+   (gen/move :coin-index [:imm 0])
+   (let [field #(objects/field things %)]
+     (objects/each
+      things
+      (objects/by-type
+       things
+       {:coin [[:lda :coin-index]
+               (gen/with-operand :sta (field :dir))      ; (so it knows which it is)
+               (repeat 3 [:lsr :a])
+               [:tay]
+               [:lda :coin-index]
+               [:and [:imm 7]]
+               [:tax]
+               [:lda :bit-of :x]
+               [:and :coins-taken :y]
+               (gen/when-flag :not-zero
+                              (objects/slot)
+                              (objects/remove-it things))
+               [:inc :coin-index]]})))])
 
 (def leave-cave
   "On the way out of the cave: back in the world, at the door that leads
@@ -1389,14 +1567,20 @@
              [[:lda [:imm 0x0F]] [:sta :ppudata]]
              (rt/follow (gen/whole16 :cave/x) 120 :cave)
              (rt/level :cave)
-             (cave-palettes))]
+             (cave-palettes)
+             (cave-sprite-colors))]
    :exit   leave-cave
    :update [(call move-in-cave)
             [:lda :invincible]
             (gen/when-flag :not-zero [:dec :invincible])
+            (call update-cave-things)
+            ;; (where their feet are now is where they were, next frame)
+            [:lda (gen/whole :cave/y)] [:clc] [:adc [:imm 32]] [:sta :cave-feet]
             (call show-in-cave)
             (call draw-player-unless-flickering)
-            (call draw-hearts)]})
+            (call draw-cave-things)
+            (call draw-hearts)
+            (call draw-coin-counter)]})
 
 (def talk
   "Reading a message. A or B goes back to the room (which draws itself
@@ -1457,6 +1641,7 @@
                                                  :let [{:keys [rows]} (get (into {} world/rooms) name)]]
                                              (blocks/room-tables name world/legend rows (world/screens name))))]))
     :tables (merge
+             {:cave-things (objects/placements things cave/things)}
              art/picture-tables
              blocks/corner-tables
              (into {} (for [set-name (cons nil (keys (:palette-sets art/background)))]
