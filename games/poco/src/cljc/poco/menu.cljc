@@ -2,7 +2,7 @@
   "The items screen, laid out: a grid of eight slots, two rows of four, with
   what the selected one is called and does written underneath.
 
-  The background is a screen like the rooms (see poco.world), with an empty
+  The background is a screen like the world's (see poco.world), with an empty
   frame in each slot. What the player has isn't known until the game runs,
   so the picture of each item they have is drawn over its frame when the
   screen is opened (see poco.core). The words under the picture are the same

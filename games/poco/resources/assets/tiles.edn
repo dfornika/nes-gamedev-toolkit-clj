@@ -8,12 +8,12 @@
 ;; with :pixels: see cartridj.assets.) Their order here is their order in the
 ;; cartridge's graphics.
 {:backdrop :green
- ;; the four palettes a room is drawn in, in order: a metatile's :palette is one of these
+ ;; the four palettes a screen is drawn in, in order: a metatile's :palette is one of these
  :palettes [:grass :trees :water :wood]
 
- ;; Other sets of four palettes, and a backdrop, for rooms that ask for one (`:palettes`
- ;; in poco.world): a tile's :palette is a name from the set of the room it's in (the
- ;; world's, above, if the room doesn't ask), and a room can only use tiles whose palette
+ ;; Other sets of four palettes, and a backdrop, for screens that ask for one (`:palettes`
+ ;; in poco.world): a tile's :palette is a name from the set of the screen it's in (the
+ ;; world's, above, if the screen doesn't ask), and a screen can only use tiles whose palette
  ;; its set has. :wood is in the fourth place in all of them, so the brick and the door can
  ;; be anywhere, and the text box (always in the fourth) looks the same.
  :palette-sets
@@ -51,7 +51,7 @@
   {:id :door, :palette :wood, :kind :door
    :source {:sheet :outdoors, :cell [6 0]}}
 
-  ;; the path, gray: the same drawing, in the gray palette (rooms with the :streets set)
+  ;; the path, gray: the same drawing, in the gray palette (screens with the :streets set)
   {:id :road, :palette :asphalt
    :source {:sheet :outdoors, :cell [4 0]}}
 
@@ -66,7 +66,7 @@
             "................" "................" "................" "................"]}
 
   ;; the black bar across the top of the screen, for the hearts: black is the last color of
-  ;; :wood, so it's the same in every room (and not a wall: leaving by the top is walking into it)
+  ;; :wood, so it's the same in every screen (and not a wall: leaving by the top is walking into it)
   {:id :bar, :palette :wood
    :pixels ["3333333333333333" "3333333333333333" "3333333333333333" "3333333333333333"
             "3333333333333333" "3333333333333333" "3333333333333333" "3333333333333333"

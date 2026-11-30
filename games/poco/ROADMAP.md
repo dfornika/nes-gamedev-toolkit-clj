@@ -2,35 +2,35 @@
 
 Where we're taking the game, roughly in order. The long view: a stripped-down
 Stardew Valley / Zelda in Port Coquitlam, with friends and family as
-characters, teenagers as the enemies, and rooms that switch to a platformer
+characters, teenagers as the enemies, and screens that switch to a platformer
 (and perhaps other genres). Small steps, each one playable.
 
-Done: walking (with a walk cycle and facing), four rooms, a house you can go
+Done: walking (with a walk cycle and facing), four screens, a house you can go
 inside, the items screen, an item to pick up (the stick), text boxes and a
 sign, and swinging the stick (B). The toolkit side of the plan is in `libs/cartridj/ROADMAP.md`.
 
 ## Now: the neighborhood
 
-Make the rooms look like home. This is the author's part of the work, and the
+Make the screens look like home. This is the author's part of the work, and the
 more of it that's drawn in a pixel editor rather than as ASCII, the better:
 see "Assets as data" and "The asset pipeline" in the toolkit's roadmap.
 
 - Tiles: the real streets, houses, trees, fences (more than four palettes of
-  color per room is the limit: look at `art/palettes`).
-- Rooms: `world.cljc` is the map. Bigger is just more rooms.
-- Per-room *background* palettes are not possible yet (sprites have them: see the README): all rooms share four background
-  palettes. Worth adding if the neighborhood needs it (a night room, an indoor
-  room that isn't brown).
+  color per screen is the limit: look at `art/palettes`).
+- Screens: `world.cljc` is the map. Bigger is just more screens.
+- Per-screen *background* palettes are not possible yet (sprites have them: see the README): all screens share four background
+  palettes. Worth adding if the neighborhood needs it (a night screen, an indoor
+  screen that isn't brown).
 
 ## Next: things to do
 
 Each of these uses what's there:
 
-1. **NPCs to talk to.** *Started*: a room's `:npcs` stand there, can't be
+1. **NPCs to talk to.** *Started*: a screen's `:npcs` stand there, can't be
    walked through, and say two lines when faced and A is pressed (the dad in
    the house, drawn as the player for now). Still to do: their own art, which
-   needs the colors of the people in a room to fit in its sprite palettes:
-   the player takes three of the four, and a room loads one more for its
+   needs the colors of the people in a screen to fit in its sprite palettes:
+   the player takes three of the four, and a screen loads one more for its
    guest (**done**: see "Colors of the sprites" in the README); a longer talk than two lines; and
    the dad giving the wooden sword.
 2. **Using an item.** B swings the stick (two pictures per direction:
@@ -46,7 +46,7 @@ Each of these uses what's there:
 4. **Teenagers.** *Started*: he wanders (walks, pauses, thinks again at
    random), chases or flees when the player is close, and is stunned when hit. Still to do: knock-back, hurting the player, more than one of them.
 5. **Pickups beyond the stick.** The mechanism is there (`:pickup` in a
-   room). Items need colors that suit where they lie (see `art/stick-on-floor`,
+   screen). Items need colors that suit where they lie (see `art/stick-on-floor`,
    which only works because the stick's colors are the floor's), or to be
    drawn as sprites.
 
@@ -54,7 +54,7 @@ Each of these uses what's there:
 small routine, `draw-picture`), instead of code for each picture. That
 freed about 7.5 KB of the 32 KB of program: roughly 10 KB is free.
 
-## Then: a platformer room
+## Then: a platformer screen
 
 **Done, first version:** the cave (`poco/cave.cljc`): a door in `:field-left`, a
 scrolling side-on level with its own rock and ledges, running, jumping, pits
@@ -63,7 +63,7 @@ coins (counted, and they stay picked up). The cave's running and jumping have Su
 own, something to spend coins on, more kinds of creature (flying? the action
 figures?), ladders, and its own tiles (needs CHR banking).
 
-1. A door that leads to a side-on room (a cave, the river's bridge), using
+1. A door that leads to a side-on screen (a cave, the river's bridge), using
    `cartridj.platformer` and the block kinds `:solid`, `:one-way` and
    `:ladder`. At first in the same ROM, sharing tiles with the overworld:
    learn what a mode switch needs.
@@ -76,12 +76,12 @@ figures?), ladders, and its own tiles (needs CHR banking).
 
 - Music, and more than the one sound effect.
 - Saving the game (the items and where you are).
-- More rooms than fit in one ROM bank, once there's a mapper.
+- More screens than fit in one ROM bank, once there's a mapper.
 - Other genres, and references to other games.
 
 ## Ideas parked
 
-- A map screen, showing the rooms the player has been in.
+- A map screen, showing the screens the player has been in.
 - Day and night, by palette.
 - Friends and family as playable characters: the player's art as data
   (see "Assets as data" in the toolkit's roadmap) makes a second one cheap.

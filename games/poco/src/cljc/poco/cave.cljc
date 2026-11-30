@@ -4,7 +4,7 @@
   poco.world) and left by the door at its far end, which puts the player
   back at `world/cave-mouth`.
 
-  Drawn as text, like a room, but 64 characters wide, and seen from the
+  Drawn as text, like a screen, but 64 characters wide, and seen from the
   side, so what's solid is what you stand on:
 
     #  rock (solid)       -  a ledge: jump up through it, land on it

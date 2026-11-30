@@ -1,7 +1,7 @@
 (ns poco.world
-  "Where The Legend of PoCo happens: its rooms, drawn as text.
+  "Where The Legend of PoCo happens: its screens, drawn as text.
 
-  A room is one screen: 15 rows of 16 characters, a character for each
+  A screen is one screenful of the world: 15 rows of 16 characters, a character for each
   16x16 block of the picture. What the characters mean is `legend`:
 
     .  grass         f  flowers       =  path
@@ -9,34 +9,34 @@
     d  door          _  black floor (indoors)   s  the wooden sword, to pick up
     S  sign (solid): face it and press A to read it
     F  flame, C  cauldron (solid; a burning cauldron is a flame over a cauldron)
-    R  road: the path in gray (only in a room with `:palettes :streets`)
+    R  road: the path in gray (only in a screen with `:palettes :streets`)
     o  a hole in the sand: a door, to the cave
     B  the black bar at the top of the screen: the whole first row, always
 
   A door takes you inside (or back out): `:door` says where to, and where
-  you appear there. Walk into any `d` block. A room with more than one door
+  you appear there. Walk into any `d` block. A screen with more than one door
   has `:doors` instead, a list of them, each with the block it's in
-  (`:at [column row]`) as well as where it goes: two houses, two rooms. A
+  (`:at [column row]`) as well as where it goes: two houses, two screens. A
   door with no `:at` is every `d` block that isn't named by another.
 
-  `:npcs` are people standing in a room, who talk when faced and A is
+  `:npcs` are people standing on a screen, who talk when faced and A is
   pressed; `:enemies` stand there too (and will do more). Neither can be
   walked through.
 
-  Walk off the edge of a room, through a gap in its border, and you're in
-  the room that's on that side: `:exits` says which. (The gaps and the
+  Walk off the edge of a screen, through a gap in its border, and you're in
+  the screen that's on that side: `:exits` says which. (The gaps and the
   exits have to match up: leave a gap with no exit, and you just can't walk
-  out of it.) Rooms are numbered in the order they're listed: that's all
+  out of it.) Screens are numbered in the order they're listed: that's all
   the game knows about them.
 
-  Add a room, or change one, then `(play! (poco.core/build))`.
+  Add a screen, or change one, then `(play! (poco.core/build))`.
 
                  north-east
         river ->  woods
           ^         ^
         home  ->  park
 
-  (This is a tiny map to start with. Bigger is just more rooms.)"
+  (This is a tiny map to start with. Bigger is just more screens.)"
   (:require [cartridj.screen :as screen]
             [cartridj.tileset :as tileset]
             [poco.art :as art]))
@@ -47,15 +47,15 @@
    \F :flame, \C :cauldron, \R :road, \B :bar, \o :hole})
 
 (def bar-row
-  "The first row of every room's map: the black bar at the top of the screen,
-  where the hearts are drawn. (The top of the room, with its gap for an
+  "The first row of every screen's map: the black bar at the top of the screen,
+  where the hearts are drawn. (The top of the screen, with its gap for an
   exit up, is the second row.)"
   (apply str (repeat 16 \B)))
 
-(def rooms
-  "[[name {:rows (15 of 16 characters) :exits {:up :down :left :right room-name}}] ...]"
-  [[:oriole-and-toronto
-    {:exits {:up :field-left, :right :oriole-mid}
+(def screens
+  "[[name {:rows (15 of 16 characters) :exits {:up :down :left :right screen-name}}] ...]"
+  [[:oriole-west
+    {:exits {:up :field-left, :right :oriole-centre}
      :palettes :streets   ; no water here: the third palette is gray, for the road
      :door {:to :jeffs-house, :x 120, :y 176, :facing :up}
      :sign ["WELCOME TO" "PORT COQUITLAM!"]
@@ -77,8 +77,8 @@
 
    [:jeffs-house
     {:palettes :indoors   ; its own backdrop and palettes: black (see :palette-sets in tiles.edn)
-     :door {:to :oriole-and-toronto, :x 160, :y 76, :facing :down}
-     ;; the item lying in the room, and which block it's in (column, row)
+     :door {:to :oriole-west, :x 160, :y 76, :facing :down}
+     ;; the item lying on the screen, and which block it's in (column, row)
      :pickup {:item :sword, :at [7 7]}
      ;; someone to talk to: `kind` says which picture (sprites/npcs/poses.edn), x and y
      ;; where (the top left of their 16x32), and `says` what they say (two lines).
@@ -100,8 +100,8 @@
             "#______________#"
             "#######dd#######"]}]
 
-   [:oriole-and-regina
-    {:exits {:left :oriole-mid, :up :field-right}
+   [:oriole-east
+    {:exits {:left :oriole-centre, :up :field-right}
      :palettes :streets
      ;; `hp`: how many hits it takes; `when-close`: what it does when the
      ;; player is near: :chase, :flee, or :either (it picks, each time)
@@ -124,8 +124,8 @@
 
    [:brents-house
     {:palettes :indoors   ; its own backdrop and palettes: black (see :palette-sets in tiles.edn)
-     :door {:to :oriole-mid, :x 172, :y 76, :facing :down}
-     ;; the item lying in the room, and which block it's in (column, row)
+     :door {:to :oriole-centre, :x 172, :y 76, :facing :down}
+     ;; the item lying on the screen, and which block it's in (column, row)
      ;; someone to talk to: `kind` says which picture (sprites/npcs/poses.edn), x and y
      ;; where (the top left of their 16x32), and `says` what they say (two lines).
      :npcs []
@@ -147,8 +147,8 @@
 
    [:tylers-house
     {:palettes :indoors   ; its own backdrop and palettes: black (see :palette-sets in tiles.edn)
-     :door {:to :oriole-mid, :x 62, :y 76, :facing :down}
-     ;; the item lying in the room, and which block it's in (column, row)
+     :door {:to :oriole-centre, :x 62, :y 76, :facing :down}
+     ;; the item lying on the screen, and which block it's in (column, row)
      ;; someone to talk to: `kind` says which picture (sprites/npcs/poses.edn), x and y
      ;; where (the top left of their 16x32), and `says` what they say (two lines).
      :npcs []
@@ -168,8 +168,8 @@
             "#______________#"
             "#######dd#######"]}]
 
-   [:oriole-mid
-    {:exits {:left :oriole-and-toronto, :right :oriole-and-regina, :up :field-mid}
+   [:oriole-centre
+    {:exits {:left :oriole-west, :right :oriole-east, :up :field-mid}
      :palettes :streets
      :doors [{:at [4 4] :to :tylers-house, :x 120, :y 176, :facing :up}
              {:at [11 4] :to :brents-house, :x 120, :y 176, :facing :up}]
@@ -211,7 +211,7 @@
             "T............TTT"]}]
 
    [:field-right
-    {:exits {:up :hyde-creek, :down :oriole-and-regina, :left :field-mid}
+    {:exits {:up :hyde-creek, :down :oriole-east, :left :field-mid}
      :door {:to :cave}   ; the hole in the sand by the ditch: the way down into the cave (poco.cave)
      :rows ["BBBBBBBBBBBBBBBB"
             "T............TTT"
@@ -230,7 +230,7 @@
             "TTTTTT===TTTTTTT"]}]
 
    [:field-mid
-    {:exits {:down :oriole-mid, :left :field-left :right :field-right}
+    {:exits {:down :oriole-centre, :left :field-left :right :field-right}
      :palettes :streets
      :rows ["BBBBBBBBBBBBBBBB"
             "...............T"
@@ -249,7 +249,7 @@
             "TTTTTT==TTTTTTTT"]}]
 
    [:field-left
-    {:exits {:down :oriole-and-toronto :right :field-mid}
+    {:exits {:down :oriole-west :right :field-mid}
      :palettes :streets
      :rows ["BBBBBBBBBBBBBBBB"
             "TTTTT..........."
@@ -267,51 +267,51 @@
             "TT..T.......T.TT"
             "TTTTTTTT=TTTTTTT"]}]])
 
-(def room-names (mapv first rooms))
+(def screen-names (mapv first screens))
 
 (defn doors
-  "A room's doors, as a list: its `:doors`, or its one `:door`. Those that
+  "A screen's doors, as a list: its `:doors`, or its one `:door`. Those that
   name their block (`:at`) come first, so one without is only what's left."
-  [room]
-  (sort-by (comp nil? :at) (or (:doors room) (some-> (:door room) vector))))
+  [screen]
+  (sort-by (comp nil? :at) (or (:doors screen) (some-> (:door screen) vector))))
 
-(defn room-number
-  "The number the game keeps for the room called `name`."
+(defn screen-number
+  "The number the game keeps for the screen called `name`."
   [name]
-  (or (first (keep-indexed (fn [i n] (when (= n name) i)) room-names))
-      (throw (ex-info (str "There's no room called " (pr-str name) ". The rooms: " room-names) {}))))
+  (or (first (keep-indexed (fn [i n] (when (= n name) i)) screen-names))
+      (throw (ex-info (str "There's no screen called " (pr-str name) ". The screens: " screen-names) {}))))
 
 (def cave-mouth
-  "Where the player comes out when they leave the cave (poco.cave): the room
-  with the door into it (a `:to :cave` in `rooms`), and where they stand."
-  {:room :field-right :x 34 :y 170 :facing :right})
+  "Where the player comes out when they leave the cave (poco.cave): the screen
+  with the door into it (a `:to :cave` in `screens`), and where they stand."
+  {:screen :field-right :x 34 :y 170 :facing :right})
 
 (def start
-  "The room the game starts in, and where the player stands."
-  {:room :oriole-and-toronto :x 24 :y 96})
+  "The screen the game starts in, and where the player stands."
+  {:screen :oriole-west :x 24 :y 96})
 
 (defn- metatiles-for
-  "The blocks of room `name`, colored by its palette set, and only those
+  "The blocks of screen `name`, colored by its palette set, and only those
   its rows use: it's an error to use a block whose palette the set doesn't have."
-  [name {:keys [rows] :as room}]
-  (let [set-name (:palettes room)
+  [name {:keys [rows] :as screen}]
+  (let [set-name (:palettes screen)
         all (art/metatiles-in set-name)
         used (distinct (for [row rows, ch row] (or (legend ch)
-                                                   (throw (ex-info (str "The room " (pr-str name) " has " (pr-str ch) ", which isn't in the legend") {})))))]
+                                                   (throw (ex-info (str "The screen " (pr-str name) " has " (pr-str ch) ", which isn't in the legend") {})))))]
     (into {} (for [id used
                    :let [{:keys [palette palette-name] :as m} (all id)]]
                (do (when-not palette
-                     (throw (ex-info (str "The room " (pr-str name) " uses " (pr-str id) ", which is in the palette "
-                                          (pr-str palette-name) ", but the room's palettes (" (pr-str (or set-name :world)) ": "
+                     (throw (ex-info (str "The screen " (pr-str name) " uses " (pr-str id) ", which is in the palette "
+                                          (pr-str palette-name) ", but the screen's palettes (" (pr-str (or set-name :world)) ": "
                                           (pr-str (:palettes (art/palette-set set-name))) ") don't have it.") {})))
                    [id (dissoc m :palette-name)])))))
 
-(def screens
-  "Each room as a screen for cartridj.runtime, named for the room: {:home
-  screen ...}. Plus the title."
+(def screen-data
+  "Each screen drawn, as cartridj.runtime wants it (what cartridj.screen/screen
+  makes), named for the screen: {:oriole-west ...}. Plus the title."
   (merge
-   (into {} (for [[name room] rooms]
-              [name (screen/screen {:metatiles (metatiles-for name room) :legend legend :rows (:rows room)
+   (into {} (for [[name details] screens]
+              [name (screen/screen {:metatiles (metatiles-for name details) :legend legend :rows (:rows details)
                                     :font-base (tileset/tile art/tiles :font)})]))
    {:title (screen/screen
             {:metatiles {:sky {:tiles [0 0 0 0] :palette 3}}

@@ -1,16 +1,16 @@
 (ns poco.blocks
-  "The rooms as blocks, not tiles.
+  "The screens as blocks, not tiles.
 
-  A room's 1024 bytes of background (960 tiles and 64 attribute bytes) don't
+  A screen's 1024 bytes of background (960 tiles and 64 attribute bytes) don't
   pack well: every block is four different tiles, so there are hardly any
-  runs (cartridj.screen/pack: about 2000 bytes a room). But a room is only
+  runs (cartridj.screen/pack: about 2000 bytes a screen). But a screen is only
   16 by 15 *blocks*, and there are few kinds of block. So the cartridge
-  keeps, for each room, one byte a block (which kind of block it is: 240
+  keeps, for each screen, one byte a block (which kind of block it is: 240
   bytes), and the 64 attribute bytes; and one set of four tables (the tile
   in each corner of each kind of block). `draw-blocks` writes the four tiles
   of every block to video memory.
 
-  The blocks' numbers are their places in `numbering`: every room uses the
+  The blocks' numbers are their places in `numbering`: every screen uses the
   same ones."
   (:require [cartridj.screen :as screen]
             [poco.art :as art]
@@ -27,12 +27,12 @@
   (let [{:keys [tl tr bl br]} (screen/metatile-tables art/metatiles)]
     {:block/tl tl :block/tr tr :block/bl bl :block/br br}))
 
-(def blocks-size "Bytes of a room's blocks: 16 by 15." 240)
-(def attributes-size "Bytes of a room's attributes." 64)
-(def solid-size "Bytes of what's solid in a room." 256)
+(def blocks-size "Bytes of a screen's blocks: 16 by 15." 240)
+(def attributes-size "Bytes of a screen's attributes." 64)
+(def solid-size "Bytes of what's solid in a screen." 256)
 
-(defn room-tables
-  "The tables for room `name`, with its :rows (as in poco.world), its
+(defn screen-tables
+  "The tables for screen `name`, with its :rows (as in poco.world), its
   `legend` and its `screen` (what cartridj.screen/screen made of it): its
   blocks (240 bytes), attributes (64) and what's solid (as the runtime
   looks it up), under :blocks/name, :attrs/name and :solid/name."

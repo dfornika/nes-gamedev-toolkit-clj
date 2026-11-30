@@ -71,7 +71,7 @@
   vectors are, so that's where the program's code goes. The others take
   turns at $8000-$BFFF: the program picks which one is showing with
   `select-bank` (it starts with the first). That makes them the place for
-  what the game has lots of and only needs one piece of at a time: room
+  what the game has lots of and only needs one piece of at a time: screen
   maps, tunes, text. Code can be in them too, but it can only be reached
   while its bank is switched in.
 
