@@ -162,7 +162,7 @@ number, so a new picture costs a few bytes of data, not code.
 ## In the game
 
 D-pad: walk. A: read a sign or talk to someone (face them, close up; A or B closes the text). People and the teenager can't be walked through. B: hold it to hold the stick (once you've picked it up) or the wooden sword up, and walk about with it up; let go to swing it. The wooden sword, which lies on the floor in front of the dad in the house (it reaches 16 pixels instead of 10, and takes two hits off instead of one: `sword-reach`, `sword-damage`; the swing pictures still show the stick): it hits what's just in front of you, and the teenager wanders about, and explodes after three hits. Start: the items screen (D-pad moves the cursor; Start or B goes back). Select: back to the title.
-Walk through a gap in the trees into the next screen, or into the brick house's door to go inside (and out again through the door at the bottom). There's a stick lying on the floor inside: walk over it to pick it up (then look in the items screen). You start without it; `starting` in `poco.items` says what you begin with. Walking diagonally is no faster than straight: both directions are slowed to 0.7071 (1 / the square root of 2) of the speed.
+Walk through a gap in the trees into the next screen, or into the brick house's door to go inside (and out again through the door at the bottom). There's a stick lying on the floor inside: walk over it to pick it up (then look in the items screen). You start without it; `starting` in `poco.items` says what you begin with. Walking diagonally is no faster than straight: both directions are slowed to 0.7071 (1 / the square root of 2) of the speed. The player takes six frames to get up to speed and coasts for about as long when the D-pad is let go (`pace-speeds`); a door stops them.
 
 **Hearts and damage:** the player starts with `max-hearts` (3, in `core.cljc`), drawn as sprites in the top left (a full heart for each left, an outline for each lost: `art/hearts`, in the red of one of the player's palettes). An enemy that touches the player (and isn't stunned) takes a heart off them, and then they flicker for `invincible-frames` (60), when nothing can hurt them. With no hearts left it's game over: back to the title, and Start gives a new game with all of them.
 
@@ -244,7 +244,8 @@ D-pad left and right walk, **B runs**, **A jumps**.
 
 | | Number | In the cave |
 |---|---|---|
-| Walking speed | 1.5 pixels a frame | `:walk-speed` |
+| Walking speed, and how quickly they get to it and stop | 1.2 pixels a frame, reached in 6 frames and coasted down from in 6 | `pace-speeds` (a speed per frame of getting going: `[1.2]` is no inertia) |
+| How long the player stands still after a swing | 3 frames | `swing-frames` (6: half of it) |
 | Running speed (B held) | 2.5 | `:run-speed` |
 | Speeding up | 0.037 walking, 0.056 running (a frame, every frame) | `:walk-accel`, `:run-accel` |
 | Slowing down, nothing held | 0.051, on the ground only | `:friction` |

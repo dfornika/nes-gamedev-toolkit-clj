@@ -34,9 +34,17 @@
 ;; ---------------------------------------------------------------------------
 ;; Numbers to tune
 
+(def pace-speeds
+  "How far the player walks each frame, in pixels, as they get going: one
+  speed per frame of holding the D-pad, the last being full speed. Letting go,
+  they coast back down through the same speeds, in the direction they were
+  going, so a stop takes as many frames as the start. Make it shorter, or its
+  speeds closer to the last, for less; [1.2] is no inertia at all."
+  [0.4 0.65 0.85 1.0 1.12 1.2])
+
 (def walk-speed
-  "How far the player walks each frame, in pixels."
-  1.2)
+  "How far the player walks each frame at full speed, in pixels."
+  (peek pace-speeds))
 
 (def diagonal-speed
   "How far they walk along each axis when walking diagonally: the speed
@@ -48,8 +56,8 @@
 (def swing-frames
   "How long a swing of the stick lasts, in frames: the player stands still
   for half of it, the weapon coming down (the swing's second picture: see
-  sprites/player/poses.edn), once B is let go."
-  12)
+  sprites/player/poses.edn), once B is let go. (It was 12: that felt sticky.)"
+  6)
 
 (def swing-reach
   "How far the stick reaches past the player's feet, in pixels: a wimpy
@@ -187,6 +195,9 @@
    [:moving :bool {:doc "Walking this frame"}]
    [:speed  :u8.8 {:doc "Pixels to walk this frame: less when going diagonally"}]
    [:walk   :u8   {:doc "Counts frames of walking"}]
+   [:pace   :u8   {:doc "How far into getting up to speed the player is (0: stopped, up to the number of `pace-speeds`): it goes up while the D-pad is held and down, coasting, after"}]
+   [:drive  :u8   {:doc "The D-pad directions the player is moving in this frame: the ones held, or when none are, the ones they were last going in"}]
+   [:drift  :u8   {:doc "The directions held last (what `drive` is while coasting)"}]
    [:pose   :u8   {:doc "What to draw: 0 standing, 1 to 4 the steps of the walk, 5 and 6 the swing, 7 to 10 the steps of the walk with the weapon held up"}]
    [:winding :bool {:doc "B is held: the weapon is held up, ready to swing when it's let go"}]
    [:swing  :u8   {:doc "Frames left of swinging the stick (0: not swinging)"}]
@@ -543,6 +554,14 @@
      (nudge true)
      [:label done]]))
 
+(defn- drive-in
+  "Run `body` if the player is moving in the direction of `button` this frame
+  (see :drive)."
+  [button & body]
+  [[:lda :drive]
+   [:and [:imm (hw/buttons button)]]
+   (gen/when-flag :not-zero body)])
+
 (defn- step
   "What walking in a direction does. `axis` is :player/x or :player/y,
   `sign` which way it changes, `facing` which way that makes the player
@@ -555,7 +574,7 @@
   (let [done (asm/genlabel "stepped")
         revert (gen/move16 axis :rt/old)
         leave [(leave-screen edge revert) [:jmp done]]]
-    (rt/when-held button
+    (drive-in button
                   [(gen/move :facing [:imm (.indexOf art/directions facing)])
                    (gen/move :moving [:imm 1])
                    (gen/move16 :rt/old axis)                       ; where we were
@@ -592,6 +611,7 @@
              (let [[c r] at]
                [[:lda :rt/px] [:and [:imm 0xF0]] [:cmp [:imm (* 16 c)]] [:bne skip]
                 [:cpy [:imm r]] [:bne skip]]))
+           (gen/move :pace [:imm 0])   ; stopped: through a door, they arrive standing
            (if (= to :cave)
              (rt/transition :cave)
              [(gen/move :screen [:imm (world/screen-number to)])
@@ -655,6 +675,9 @@
                          [:jmp done])])
        [:label done]]))))
 
+(def ^:private dpad
+  (bit-or (hw/buttons :left) (hw/buttons :right) (hw/buttons :up) (hw/buttons :down)))
+
 (def move-player
   (sub/sub
    :move-player
@@ -665,15 +688,37 @@
     [:lda :swing]
     (gen/when-flag
      :zero
-     ;; diagonal (a left or right held, and an up or down too): the slower speed
-     (gen/move16 :speed [:imm (gen/fixed walk-speed)])
+     ;; which way: the D-pad, or when it's let go, the way they were going, until they stop
      [:lda :pad/held]
-     [:and [:imm (bit-or (hw/buttons :left) (hw/buttons :right))]]
-     (gen/when-flag :not-zero
-                    [:lda :pad/held]
-                    [:and [:imm (bit-or (hw/buttons :up) (hw/buttons :down))]]
-                    (gen/when-flag :not-zero
-                                   (gen/move16 :speed [:imm (gen/fixed diagonal-speed)])))
+     [:and [:imm dpad]]
+     (gen/if-flag
+      :not-zero
+      [[:sta :drive]
+       [:sta :drift]
+       [:lda :pace]
+       [:cmp [:imm (count pace-speeds)]]
+       (gen/when-flag :no-carry [:inc :pace])]
+      [[:lda :pace]
+       (gen/if-flag :zero
+                    (gen/move :drive [:imm 0])
+                    [[:dec :pace]
+                     (gen/move :drive :drift)])])
+     ;; the speed for this far into getting up to speed (pace 1 is the first), and
+     ;; the slower speed for going diagonally (a left or right and an up or down)
+     [:lda :drive]
+     (gen/when-flag
+      :not-zero
+      [:ldx :pace]
+      [:lda :pace-lo :x] [:sta (gen/lo :speed)]
+      [:lda :pace-hi :x] [:sta (gen/hi :speed)]
+      [:lda :drive]
+      [:and [:imm (bit-or (hw/buttons :left) (hw/buttons :right))]]
+      (gen/when-flag :not-zero
+                     [:lda :drive]
+                     [:and [:imm (bit-or (hw/buttons :up) (hw/buttons :down))]]
+                     (gen/when-flag :not-zero
+                                    [:lda :pace-diag-lo :x] [:sta (gen/lo :speed)]
+                                    [:lda :pace-diag-hi :x] [:sta (gen/hi :speed)])))
      (step :right {:axis :player/x :sign :+ :facing :right :edge :right :edge-at 240})
      (step :left  {:axis :player/x :sign :- :facing :left  :edge :left  :edge-at 240})
      (step :down  {:axis :player/y :sign :+ :facing :down  :edge :down  :edge-at 208})
@@ -830,6 +875,7 @@
                           (gen/move :winding [:imm 0])
                           (gen/move :swing [:imm follow])
                           (gen/move :walk [:imm 0])
+                          (gen/move :pace [:imm 0])
                           (gen/move :pose [:imm 6])
                           (call strike))]))])])))
 
@@ -1638,7 +1684,12 @@
                                                  :let [{:keys [rows]} (get (into {} world/screens) name)]]
                                              (blocks/screen-tables name world/legend rows (world/screen-data name))))]))
     :tables (merge
-             {:cave-things (objects/placements things cave/things)}
+             {:cave-things (objects/placements things cave/things)
+              ;; speeds by pace (see pace-speeds), as 8.8 numbers a byte each; pace 0 is never used
+              :pace-lo (mapv #(bit-and 0xFF (gen/fixed %)) (cons 0 pace-speeds))
+              :pace-hi (mapv #(bit-shift-right (gen/fixed %) 8) (cons 0 pace-speeds))
+              :pace-diag-lo (mapv #(bit-and 0xFF (gen/fixed (* % 0.7071))) (cons 0 pace-speeds))
+              :pace-diag-hi (mapv #(bit-shift-right (gen/fixed (* % 0.7071)) 8) (cons 0 pace-speeds))}
              art/picture-tables
              blocks/corner-tables
              (into {} (for [set-name (cons nil (keys (:palette-sets art/background)))]

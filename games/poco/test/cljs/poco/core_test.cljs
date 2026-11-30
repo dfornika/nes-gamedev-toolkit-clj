@@ -28,12 +28,12 @@
 (defn- state [m] (get {0 :title 1 :screen 2 :items 3 :talk 4 :cave} (harness/peek-at m :rt/state)))
 
 (defn- walk!
-  "Hold `button` for `n` frames, then let go."
+  "Hold `button` for `n` frames, then let go, and wait for the coast to end."
   [m button n]
   (harness/hold! m button)
   (harness/frames! m n)
   (harness/hold! m)
-  (harness/frame! m))
+  (harness/frames! m (inc (count poco/pace-speeds))))
 
 (defn- walk-out!
   "Hold `button` until the screen changes (or `limit` frames), then let go
@@ -105,7 +105,9 @@
       (is (= #{1 2 3 4} poses) "every step of the cycle, and not standing"))
     (harness/hold! m)
     (harness/frames! m 2)
-    (is (zero? (pose m)) "standing when they stop")
+    (is (not (zero? (pose m))) "still coasting a little")
+    (harness/frames! m (count poco/pace-speeds))
+    (is (zero? (pose m)) "standing when they've stopped")
     (is (= :right (facing m)) "still facing the same way")))
 
 (deftest the-sprites-are-where-the-player-is
@@ -157,20 +159,39 @@
         (is (= home (screen m)) "so the south of it is a wall")
         (is (< (second (where m)) 208))))))
 
+(defn- full-speed-run
+  "How far the player goes in 20 frames of holding `buttons`, once they're up to speed."
+  [& buttons]
+  (let [m (game)]
+    (apply harness/hold! m buttons)
+    (harness/frames! m 10)
+    (let [[x y] (where m)]
+      (harness/frames! m 20)
+      (let [[x2 y2] (where m)] [(- x2 x) (- y2 y)]))))
+
 (deftest diagonals-are-no-faster
-  (let [straight (let [m (game)]
-                   (walk! m :right 20)
-                   (- (first (where m)) (:x world/start)))
-        [dx dy] (let [m (game) [x y] (where m)]
-                  (harness/hold! m :right :up)
-                  (harness/frames! m 20)
-                  (harness/hold! m)
-                  (harness/frame! m)
-                  (let [[x2 y2] (where m)] [(- x2 x) (- y2 y)]))]
+  (let [[straight] (full-speed-run :right)
+        [dx dy] (full-speed-run :right :up)]
     (is (<= (- (* 20 poco/walk-speed) 1) straight (* 20 poco/walk-speed)) "20 frames at the walking speed")
     (is (<= (- (* 20 poco/diagonal-speed) 2) dx (+ (* 20 poco/diagonal-speed) 1)) "slower along each axis")
     (is (<= (- (* 20 poco/diagonal-speed) 2) (- dy) (+ (* 20 poco/diagonal-speed) 1)))
     (is (< (+ (* dx dx) (* dy dy)) (* 1.1 straight straight)) "about as far as a straight line")))
+
+(deftest walking-has-a-little-inertia
+  (let [m (game) x0 (first (where m))]
+    (harness/hold! m :right)
+    (harness/frames! m 3)
+    (let [x3 (first (where m))]
+      (is (< (- x3 x0) (* 3 poco/walk-speed)) "getting going takes a few frames")
+      (harness/frames! m 20)
+      (harness/hold! m)
+      (let [x-stop (first (where m))]
+        (harness/frames! m (inc (count poco/pace-speeds)))
+        (is (> (first (where m)) (+ x-stop 2)) "letting go, they coast a few pixels")
+        (is (< (first (where m)) (+ x-stop 8)) "and not far")
+        (let [x-end (first (where m))]
+          (harness/frames! m 10)
+          (is (= x-end (first (where m))) "then they've stopped"))))))
 
 (defn- door-block
   "The column and row of the first door block (d) in screen `screen-name`'s map."
@@ -422,7 +443,7 @@
         (harness/frame! m)
         (let [here (where m)
               seen (loop [n 0 seen []]
-                     (if (= n 5)
+                     (if (= n (dec (quot poco/swing-frames 2)))
                        seen
                        (do (harness/frame! m) (recur (inc n) (conj seen (pose m))))))]
           (is (= [6] (distinct seen)) "the follow-through")
