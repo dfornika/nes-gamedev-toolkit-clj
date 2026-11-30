@@ -1,0 +1,8 @@
+GIMP Palette
+Name: Poco beetle
+Columns: 4
+#
+ 73 170  16  backdrop ($1A)
+255 255 255  beetle 1 ($30)
+ 56 105   0  beetle 2 ($09)
+ 73  89   0  beetle 3 ($08)

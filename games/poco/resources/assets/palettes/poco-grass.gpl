@@ -1,0 +1,8 @@
+GIMP Palette
+Name: Poco grass
+Columns: 4
+#
+ 73 170  16  backdrop ($1A)
+113 243  65  grass 1 ($2A)
+ 56 109   0  grass 2 ($0A)
+235 211  32  grass 3 ($28)

@@ -1,0 +1,8 @@
+GIMP Palette
+Name: Poco firecracker
+Columns: 4
+#
+ 73 170  16  backdrop ($1A)
+255 255 255  firecracker 1 ($30)
+227  81   0  firecracker 2 ($16)
+162  48   0  firecracker 3 ($06)

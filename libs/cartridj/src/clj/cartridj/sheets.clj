@@ -16,6 +16,7 @@
   text (. 1 2 3: see cartridj.assets) using the drawing's palette:
 
   - a see-through pixel (alpha 0) is `.`: for a background tile, the backdrop
+    (so is one painted in the backdrop color, if the game passes :backdrop)
   - every other pixel has to be exactly one of the palette's three colors
     (in the NES palette `:table`: Aseprite's by default, which LibreSprite
     has too), unless you ask for `:nearest? true`, which picks the closest
@@ -49,7 +50,7 @@
 
 (defn- cell-rows
   "One cell of an image as {:rows :problems}. `rgbs` are the palette's colors."
-  [{:keys [width height pixels]} [cw ch] [col row] rgbs nearest?]
+  [{:keys [width height pixels]} [cw ch] [col row] rgbs nearest? backdrop-rgb]
   (let [x0 (* col cw) y0 (* row ch)]
     (if (or (neg? col) (neg? row) (> (+ x0 cw) width) (> (+ y0 ch) height))
       {:problems [(str "the cell " [col row] " isn't on the sheet, which is " width "x" height " pixels: "
@@ -65,6 +66,7 @@
                                    (zero? a) \.
                                    (not= 255 a) (do (swap! bad update :half (fnil conj []) [x y]) \.)
                                    (>= i 0) (nth "123" i)
+                                   (= rgb backdrop-rgb) \.
                                    nearest? (nth "123" (apply min-key #(distance rgb (nth rgbs %)) (range 3)))
                                    :else (do (swap! bad update rgb (fnil conj []) [x y]) \.))))))]
         {:rows rows
@@ -84,9 +86,12 @@
   {sheet {[col row] rows}} (rows of text), or throws with everything that's
   wrong. A cell that more than one drawing uses (the same picture in two
   palettes) is read in the colors of the first. Options: :table
-  (:aseprite or :jsnes), :nearest?."
-  [{:keys [dir sheets assets palettes table nearest?] :or {table :aseprite}}]
+  (:aseprite or :jsnes), :nearest?, and :backdrop (a color): a pixel that's
+  that color, and not one of the drawing's three, counts as see-through, so a
+  tile can be painted with its backdrop showing instead of left transparent."
+  [{:keys [dir sheets assets palettes table nearest? backdrop] :or {table :aseprite}}]
   (let [t (table-of table)
+        backdrop-rgb (when backdrop (t (palette/color backdrop)))
         images (memoize (fn [sheet]
                           (let [{:keys [png]} (get sheets sheet)]
                             (when-not png
@@ -110,7 +115,7 @@
                             colors (or (palettes palette)
                                        (throw (ex-info (str (pr-str id) ": there's no palette " (pr-str palette)) {})))
                             cell-size (get-in sheets [sheet :cell] [16 16])
-                            result (cell-rows (images sheet) cell-size cell (palette-rgb colors t) nearest?)]]
+                            result (cell-rows (images sheet) cell-size cell (palette-rgb colors t) nearest? backdrop-rgb)]]
                   (assoc result :id id :sheet sheet :cell cell))
         problems (for [{:keys [id sheet cell problems]} results, p problems]
                    (str (pr-str id) " (cell " cell " of " (pr-str sheet) "): " p))]

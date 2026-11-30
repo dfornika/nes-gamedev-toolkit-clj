@@ -1,0 +1,8 @@
+GIMP Palette
+Name: Poco screen
+Columns: 4
+#
+ 73 170  16  backdrop ($1A)
+162 255 243  screen 1 ($3C)
+121 121 121  screen 2 ($2D)
+121 121 121  screen 3 ($00)

@@ -62,3 +62,8 @@
   that aren't exactly one."
   [opts]
   (import/import-tiles (select-keys opts [:nearest?])))
+
+(defn palettes
+  "Write the game's palettes as Aseprite palette files (poco.import/export-palettes)."
+  [_]
+  (import/export-palettes))

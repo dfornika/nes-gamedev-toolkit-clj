@@ -53,7 +53,9 @@ clojure -T:build tiles
 
 which reads the cells into `sheets.edn` (that's what the game builds from). Rules:
 
-- transparent pixels show the backdrop color (the grass's green);
+- transparent pixels show the backdrop color (the grass's green), and so do
+  pixels painted exactly that green (`$1A`: Aseprite has a near-identical
+  chartreuse, `$19`, which is not it);
 - every other pixel has to be exactly one of the tile's palette's three colors
   (in `palettes.edn`; the NES palette of Aseprite and LibreSprite has them),
   or `clojure -T:build tiles :nearest? true` takes the closest of the three;
@@ -61,6 +63,11 @@ which reads the cells into `sheets.edn` (that's what the game builds from). Rule
   cell to the sheet, and its colors to a palette if need be).
 
 Mistakes are listed with the tile, the cell and the pixel.
+
+To draw with only the game's colors, `clojure -T:build palettes` writes
+`resources/assets/palettes/*.gpl`: one file per palette in `palettes.edn` (its
+backdrop and three colors, four swatches) and `poco-all.gpl`. In Aseprite:
+Palette Options > Preset > Open Palette.
 
 **Where the art lives** (the Windows folder has the same layout, so copying
 is one-to-one):

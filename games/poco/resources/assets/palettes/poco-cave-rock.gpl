@@ -1,0 +1,8 @@
+GIMP Palette
+Name: Poco cave-rock
+Columns: 4
+#
+ 73 170  16  backdrop ($1A)
+ 97 162 255  cave-rock 1 ($21)
+ 65  65 255  cave-rock 2 ($12)
+ 40   0 186  cave-rock 3 ($02)

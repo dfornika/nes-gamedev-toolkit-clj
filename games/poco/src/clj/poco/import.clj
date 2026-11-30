@@ -15,6 +15,7 @@
 
     clojure -T:build tiles"
   (:require [clojure.edn :as edn]
+            [cartridj.palette :as palette]
             [clojure.java.io :as io]
             [cartridj.sheets :as sheets]
             [cartridj.sprites :as sprites]))
@@ -78,7 +79,8 @@
         cells (sheets/import-cells (merge {:dir assets
                                            :sheets (merge (:sheets tiles) (:sheets creatures))
                                            :assets (concat (:metatiles tiles) (:drawings creatures))
-                                           :palettes (read-edn "palettes.edn")}
+                                           :palettes (read-edn "palettes.edn")
+                                           :backdrop (:backdrop tiles)}
                                           options))
         out (str assets "/sheets.edn")]
     (sheets/write-cells! out cells
@@ -86,3 +88,34 @@
                               ";; what's in the cells that tiles.edn uses. Change the pictures, not this.\n"))
     (println (reduce + (map count (vals cells))) "tiles from" (count cells) "sheet(s); wrote" out)
     cells))
+
+(defn- gpl
+  "A palette file in the GIMP format, which Aseprite opens (Palette > Preset >
+  Open Palette): `entries` are [name color-number], in the colors Aseprite
+  uses for them (the ones `import-tiles` reads)."
+  [title entries]
+  (str "GIMP Palette\nName: " title "\nColumns: 4\n#\n"
+       (apply str (for [[n c] entries
+                        :let [[r g b] (palette/rgb-palette-aseprite (palette/color c))]]
+                    (format "%3d %3d %3d  %s ($%02X)\n" r g b n (palette/color c))))))
+
+(defn export-palettes
+  "Write the game's palettes as files Aseprite can open, into
+  resources/assets/palettes: one for each palette of palettes.edn (the
+  backdrop first, since tiles are drawn on it, then its three colors) and
+  poco-all.gpl, with every color the game uses. Pare Aseprite's 64 colors down
+  to just these, and nothing you draw can be a color the importer refuses."
+  []
+  (let [palettes (read-edn "palettes.edn")
+        tiles (read-edn "tiles.edn")
+        dir (io/file assets "palettes")
+        backdrop (:backdrop tiles)
+        write! (fn [name title entries]
+                 (spit (io/file dir (str name ".gpl")) (gpl title entries)))]
+    (.mkdirs dir)
+    (doseq [[n colors] palettes]
+      (write! (str "poco-" (name n)) (str "Poco " (name n))
+              (cons ["backdrop" backdrop] (map-indexed (fn [i c] [(str (name n) " " (inc i)) c]) colors))))
+    (let [all (distinct (cons backdrop (concat [:black :white] (mapcat val palettes))))]
+      (write! "poco-all" "Poco: every color" (for [c all] [(if (keyword? c) (name c) "") c])))
+    (println "wrote" (inc (count palettes)) "palette files in" (str dir))))

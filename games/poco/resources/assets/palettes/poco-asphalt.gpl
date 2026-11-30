@@ -1,0 +1,8 @@
+GIMP Palette
+Name: Poco asphalt
+Columns: 4
+#
+ 73 170  16  backdrop ($1A)
+121 121 121  asphalt 1 ($2D)
+121 121 121  asphalt 2 ($00)
+178 178 178  asphalt 3 ($10)

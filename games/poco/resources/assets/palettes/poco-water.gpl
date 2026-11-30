@@ -1,0 +1,8 @@
+GIMP Palette
+Name: Poco water
+Columns: 4
+#
+ 73 170  16  backdrop ($1A)
+ 65  97 251  water 1 ($11)
+ 97 162 255  water 2 ($21)
+255 255 255  water 3 ($30)

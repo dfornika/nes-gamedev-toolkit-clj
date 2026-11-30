@@ -1,0 +1,8 @@
+GIMP Palette
+Name: Poco wood
+Columns: 4
+#
+ 73 170  16  backdrop ($1A)
+255 162   0  wood 1 ($27)
+195 113   0  wood 2 ($17)
+  0   0   0  wood 3 ($0F)

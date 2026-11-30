@@ -1,0 +1,8 @@
+GIMP Palette
+Name: Poco pizza
+Columns: 4
+#
+ 73 170  16  backdrop ($1A)
+235 211  32  pizza 1 ($28)
+227  81   0  pizza 2 ($16)
+255 162   0  pizza 3 ($27)

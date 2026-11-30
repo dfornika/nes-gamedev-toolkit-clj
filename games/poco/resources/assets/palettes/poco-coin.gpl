@@ -1,0 +1,8 @@
+GIMP Palette
+Name: Poco coin
+Columns: 4
+#
+ 73 170  16  backdrop ($1A)
+178  16  48  coin 1 ($05)
+121  65   0  coin 2 ($07)
+255 219 162  coin 3 ($37)
