@@ -1,0 +1,8 @@
+GIMP Palette
+Name: Poco ui
+Columns: 4
+#
+ 73 170  16  backdrop ($1A)
+255 255 255  ui 1 ($30)
+162 162 162  ui 2 ($3D)
+178 178 178  ui 3 ($10)

@@ -1,0 +1,8 @@
+GIMP Palette
+Name: Poco trees
+Columns: 4
+#
+ 73 170  16  backdrop ($1A)
+ 56 109   0  trees 1 ($0A)
+ 73 170  16  trees 2 ($1A)
+121  65   0  trees 3 ($07)

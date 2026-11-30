@@ -1,0 +1,8 @@
+GIMP Palette
+Name: Poco flame
+Columns: 4
+#
+ 73 170  16  backdrop ($1A)
+235 211  32  flame 1 ($28)
+255 162   0  flame 2 ($27)
+227  81   0  flame 3 ($16)

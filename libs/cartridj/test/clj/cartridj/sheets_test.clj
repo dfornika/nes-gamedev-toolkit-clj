@@ -76,6 +76,19 @@
   (testing "a palette that isn't there"
     (is (re-find #"no palette :metal" (error-of #(import-from sheet-rows (assoc (asset [0 0]) :palette :metal)))))))
 
+(deftest backdrop-colored-pixels-are-see-through
+  (let [dir (temp-dir)
+        green (table (palette/color :green))
+        rows ["aabbgggg" "aabbgggg" "aabbgggg" "aabbgggg" "aabbgggg" "aabbgggg" "aabbgggg" "aabbgggg"]
+        run (fn [options] (sheets/import-cells (merge {:dir dir :sheets {:s {:png "s.png" :cell [8 8]}}
+                                                       :assets [(asset [0 0])] :palettes palettes} options)))]
+    (picture! (io/file dir "s.png") (assoc colors \g green) rows)
+    (is (re-find #"isn't one of the palette's colors" (error-of #(run {}))))
+    (is (= (vec (repeat 8 "1122....")) (get-in (run {:backdrop :green}) [:s [0 0]])))
+    (testing "a color the palette has stays the palette's"
+      (is (= (vec (repeat 8 "22331111"))
+             (get-in (run {:backdrop :green :palettes {:wood [:green 0x27 0x17]}}) [:s [0 0]]))))))
+
 (deftest a-sheet-and-back
   (let [dir (temp-dir)
         drawings [{:id :a :palette :wood :pixels (vec (repeat 8 "1122...."))}
