@@ -75,8 +75,8 @@
 
 (def guest-palettes
   "{character [palette ...]}: the sprite palettes a character brings, in
-  the slots after the shared ones (see cartridj.sprites). A room that shows
-  the character loads them: see poco.core/draw-room."
+  the slots after the shared ones (see cartridj.sprites). A screen that shows
+  the character loads them: see poco.core/show-screen."
   (:guests art))
 
 (def guest-slot
@@ -394,7 +394,7 @@
 (defn palette-set
   "The backdrop and four background palettes (names, see palettes.edn) of a
   set: `nil` is the world's, otherwise a name from :palette-sets in
-  tiles.edn (:indoors, :streets...), which a room asks for with :palettes."
+  tiles.edn (:indoors, :streets...), which a screen asks for with :palettes."
   [set-name]
   (if set-name
     (or (get-in background [:palette-sets set-name])
@@ -406,7 +406,7 @@
   "The 16x16 blocks that backgrounds are made of, as colored by palette set
   `set-name` (see `palette-set`): four tiles, and which of that set's four
   palettes colors them (nil if it doesn't have the tile's palette: the
-  block can't be used in a room with that set). :kind says what it's like
+  block can't be used in a screen with that set). :kind says what it's like
   to walk into: :solid blocks the player, :empty doesn't."
   [set-name]
   (let [numbers (into {} (map-indexed (fn [i name] [name i])) (:palettes (palette-set set-name)))]
@@ -433,12 +433,12 @@
 (def palettes
   "Four background palettes (each three colors besides the backdrop) and
   four for sprites: the player's, which the importer found in the pictures,
-  and a guest's after them (a room loads the guest it needs: see
-  poco.core/draw-room). Colors are names (see cartridj.palette/colors) or numbers."
+  and a guest's after them (a screen loads the guest it needs: see
+  poco.core/show-screen). Colors are names (see cartridj.palette/colors) or numbers."
   (palette/palettes
    {:backdrop   backdrop
     :background (mapv (:colors background) (:palettes background))
-    ;; the shared palettes, then (to start with) the first guest's: a room
+    ;; the shared palettes, then (to start with) the first guest's: a screen
     ;; that shows another guest loads its own over them
     :sprites    sprite-palettes}))
 

@@ -1,5 +1,5 @@
 (ns poco.check
-  "Looking over the map for mistakes, in words that say which room and
+  "Looking over the map for mistakes, in words that say which screen and
   which blocks (columns 0 to 15 across, rows 0 to 14 down):
 
     (poco.check/report)             ; prints them, or says all's well
@@ -16,19 +16,19 @@
             [poco.art :as art]
             [poco.world :as world]))
 
-(def ^:private by-name (into {} world/rooms))
+(def ^:private by-name (into {} world/screens))
 
 (def ^:private opposite {:left :right, :right :left, :up :down, :down :up})
 
 (defn- kind-at
-  "The kind of the block at column c, row r of room `name`'s map."
+  "The kind of the block at column c, row r of screen `name`'s map."
   [name c r]
   (get-in art/metatiles [(get world/legend (get-in (vec (:rows (by-name name))) [r c])) :kind] :empty))
 
 (defn- free? [name c r] (not (#{:solid :sign} (kind-at name c r))))
 
 (defn- edge-gap
-  "The places along room `name`'s `edge` (:left :right :up :down) where the
+  "The places along screen `name`'s `edge` (:left :right :up :down) where the
   player could walk through: the rows (for left and right) or columns (for
   up and down) of the blocks on that edge that aren't solid."
   [name edge]
@@ -56,10 +56,10 @@
       (str "no " noun "s"))))
 
 (defn- exit-problems []
-  (for [[name {:keys [exits]}] world/rooms
+  (for [[name {:keys [exits]}] world/screens
         [edge to] exits
         problem (if-not (by-name to)
-                  [(str name " " edge " exit goes to " to ", which isn't a room")]
+                  [(str name " " edge " exit goes to " to ", which isn't a screen")]
                   (let [back (get-in by-name [to :exits (opposite edge)])
                         here (edge-gap name edge)
                         there (edge-gap to (opposite edge))
@@ -75,7 +75,7 @@
     problem))
 
 (defn- feet-blocked?
-  "Are the player's feet, with their top left at x y in room `name`, in something solid?"
+  "Are the player's feet, with their top left at x y in screen `name`, in something solid?"
   [name x y]
   (boolean (some (fn [[dx dy]] (not (free? name (quot (+ x dx) 16) (quot (+ y dy) 16))))
                  [[3 26] [12 26] [3 31] [12 31]])))
@@ -88,8 +88,8 @@
 
 (defn- door-problems []
   (concat
-   (for [[name room] world/rooms
-         :let [ds (world/doors room) blocks (door-blocks name)]
+   (for [[name screen] world/screens
+         :let [ds (world/doors screen) blocks (door-blocks name)]
          problem
          (concat
           (when (and (empty? ds) (seq blocks))
@@ -112,18 +112,18 @@
               (when (and (every? :at ds) (seq loose))
                 [(str name " has door blocks at " (pr-str (vec loose)) " (column, row) that no :door is at")]))))]
      problem)
-   (for [[name room] world/rooms
-         {:keys [to x y] :as door} (world/doors room)
+   (for [[name screen] world/screens
+         {:keys [to x y] :as door} (world/doors screen)
          problem (cond
-                   ;; the cave: leaving it puts the player at `world/cave-mouth`, which must be this door's room
+                   ;; the cave: leaving it puts the player at `world/cave-mouth`, which must be this door's screen
                    (= to :cave)
-                   (let [{mouth :room mx :x my :y} world/cave-mouth]
+                   (let [{mouth :screen mx :x my :y} world/cave-mouth]
                      (concat
                       (when-not (= name mouth)
                         [(str name "'s door goes to the cave, which comes out in " mouth " (world/cave-mouth)")])
                       (when (and (= name mouth) (feet-blocked? mouth mx my))
                         [(str "the cave comes out at x " mx ", y " my " in " mouth ", which is in a wall")])))
-                   (not (by-name to)) [(str name "'s door goes to " to ", which isn't a room")]
+                   (not (by-name to)) [(str name "'s door goes to " to ", which isn't a screen")]
                    :else
                    (concat
                     (when (feet-blocked? to x y)
@@ -136,7 +136,7 @@
      problem)))
 
 (defn- pickup-problems []
-  (for [[name {:keys [pickup]}] world/rooms
+  (for [[name {:keys [pickup]}] world/screens
         :when pickup
         :let [[c r] (:at pickup)
               kind (kind-at name c r)]
@@ -145,7 +145,7 @@
          " there, which isn't a pickup (s)")))
 
 (defn- bar-problems []
-  (for [[name {:keys [rows]}] world/rooms
+  (for [[name {:keys [rows]}] world/screens
         :when (not= (first rows) world/bar-row)]
     (str name "'s first row of the map is " (pr-str (first rows)) ", but it's the black bar at the top of the screen (for the hearts): it has to be " (pr-str world/bar-row))))
 

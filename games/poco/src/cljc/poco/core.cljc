@@ -2,7 +2,7 @@
   "The Legend of PoCo: walk round a little world, one screen at a time.
 
   The D-pad walks (the player faces the way they're going, and their legs
-  move while they do); walk off the edge of a room, through a gap, and you
+  move while they do); walk off the edge of a screen, through a gap, and you
   arrive in the next one. B swings the stick (if the player has it). A reads
   a sign (face it first). Start opens the items screen (and closes it
   again); Select goes back to the title.
@@ -10,7 +10,7 @@
   This file is the rules. How things look is in poco.art, and where they
   are in poco.world: that's what to change most. The rest is the machinery
   that makes a program of it, written in cartridj.runtime's terms: states
-  (the title, and being in a room), each with the code to run when it
+  (the title, and being in a screen), each with the code to run when it
   starts and every frame.
 
   At the REPL, `(play! (poco.core/build))` builds the game and runs it:
@@ -172,16 +172,16 @@
 ;; What the game remembers
 
 (def enemies
-  "Every enemy of every room (:enemies in poco.world), each with its :room
+  "Every enemy of every screen (:enemies in poco.world), each with its :screen
   and a number (:index): the game keeps how many hits each has left, by
   that number."
   (vec (map-indexed (fn [i enemy] (assoc enemy :index i))
-                    (for [[room {:keys [enemies]}] world/rooms
+                    (for [[screen {:keys [enemies]}] world/screens
                           enemy enemies]
-                      (assoc enemy :room room)))))
+                      (assoc enemy :screen screen)))))
 
 (def variables
-  [[:room   [:enum (zipmap (range) world/room-names)] {:doc "Which room the player is in"}]
+  [[:screen   [:enum (zipmap (range) world/screen-names)] {:doc "Which screen the player is in"}]
    [:player {:x :u8.8, :y :u8.8}]                      ; fixed point: it can move by parts of a pixel
    [:facing [:enum (zipmap (range) art/directions)] {:doc "The way the player faces"}]
    [:moving :bool {:doc "Walking this frame"}]
@@ -208,7 +208,7 @@
    [:pic-count :u8 {:doc "Bytes of the picture draw-picture is drawing (4 a piece)"}]
    [:selected :u8 {:doc "The slot the items screen's cursor is on (0 to 7)"}]
    [:redraw :bool {:doc "The words on the items screen need writing"}]
-   ;; the room the player is in, copied out of the bank it's kept in (see `room-bank`)
+   ;; the screen the player is in, copied out of the bank it's kept in (see `screen-bank`)
    ;; in the cave the player has a place of their own, on the level (which is wider than a screen)
    [:cave {:x :u16.8, :y :u8.8, :vx :s8.8, :vy :s8.8, :on-ground :bool
            :gravity :s8.8, :jump-gravity :s8.8, :fall-gravity :s8.8, :air-fast :bool}]
@@ -217,20 +217,20 @@
    [:coins-taken [:array 2 :u8] {:doc "A bit for each of the cave's 16 coins: 1 if the player has it"}]
    [:coin-index :u8 {:doc "Counting the cave's coins as they're put out"}]
    (:variable things)
-   [:room-blocks [:array blocks/blocks-size :u8] {:doc "The room's blocks: which block is where"}]
-   [:room-attrs [:array blocks/attributes-size :u8] {:doc "The room's attribute bytes"}]
-   [:room-solid [:array blocks/solid-size :u8] {:doc "What's solid in the room (see cartridj.screen/kind-columns)"}]])
+   [:screen-blocks [:array blocks/blocks-size :u8] {:doc "The screen's blocks: which block is where"}]
+   [:screen-attrs [:array blocks/attributes-size :u8] {:doc "The screen's attribute bytes"}]
+   [:screen-solid [:array blocks/solid-size :u8] {:doc "What's solid in the screen (see cartridj.screen/kind-columns)"}]])
 
 ;; ---------------------------------------------------------------------------
 ;; Code generators
 
-(defn by-room
-  "Run (code room-name) for the room the player is in: the code for every
-  room, one after another, each one only when it's the one."
+(defn by-screen
+  "Run (code screen-name) for the screen the player is in: the code for every
+  screen, one after another, each one only when it's the one."
   [code]
-  (let [done (asm/genlabel "roomed")]
-    [[:lda :room]
-     (for [[i name] (map-indexed vector world/room-names)]
+  (let [done (asm/genlabel "screened")]
+    [[:lda :screen]
+     (for [[i name] (map-indexed vector world/screen-names)]
        [[:cmp [:imm i]]
         (gen/when-flag :equal
                        (code name)
@@ -258,12 +258,12 @@
   (keyword (str "palettes-" (name (or set-name :world)))))
 
 (defn world-palettes
-  "Inside draw-screen: the background palettes of room `name`, and the
-  backdrop color: the world's, or those of the palette set the room asks
+  "Inside draw-screen: the background palettes of screen `name`, and the
+  backdrop color: the world's, or those of the palette set the screen asks
   for (see :palette-sets in tiles.edn). (A function: each use needs labels
   of its own.)"
   [name]
-  (let [set-name (:palettes (get (into {} world/rooms) name))]
+  (let [set-name (:palettes (get (into {} world/screens) name))]
     [(video-address 0x3F00)
      [:lda [:imm (first (art/palettes-in set-name))]]
      [:sta :ppudata]
@@ -282,9 +282,9 @@
 
 (defn- take-away-pickup
   "Inside draw-screen: if the player has already taken the item that's
-  lying in this room (see :pickup in poco.world), draw the floor over it."
+  lying in this screen (see :pickup in poco.world), draw the floor over it."
   [name]
-  (when-let [{:keys [item at]} (:pickup (get (into {} world/rooms) name))]
+  (when-let [{:keys [item at]} (:pickup (get (into {} world/screens) name))]
     (let [[c r] at
           [top-left top-right bottom-left bottom-right]
           (tileset/block art/tiles :void)]
@@ -299,14 +299,14 @@
                       [:lda [:imm bottom-right]] [:sta :ppudata])])))
 
 (defn- enemies-in
-  "The enemies (with their numbers) in the room called `name`."
+  "The enemies (with their numbers) in the screen called `name`."
   [name]
-  (filter #(= name (:room %)) enemies))
+  (filter #(= name (:screen %)) enemies))
 
 (defn- standing-in
-  "The characters (:npcs and enemies) of the room called `name`."
+  "The characters (:npcs and enemies) of the screen called `name`."
   [name]
-  (concat (:npcs (get (into {} world/rooms) name)) (enemies-in name)))
+  (concat (:npcs (get (into {} world/screens) name)) (enemies-in name)))
 
 (defn- alive
   "`code` for a character, run only while it's there: people always are,
@@ -319,14 +319,14 @@
 
 (defn- guest-palettes
   "Inside draw-screen: load the sprite palettes of the guest character
-  that's in this room (see cartridj.sprites): the people and enemies of the
-  room need theirs, in the slots after the player's. A room can have one
+  that's in this screen (see cartridj.sprites): the people and enemies of the
+  screen need theirs, in the slots after the player's. A screen can have one
   guest's palettes, not two."
   [name]
   (let [guests (distinct (mapcat #(art/guests-of (:kind %)) (standing-in name)))]
     (when (> (count guests) 1)
-      (throw (ex-info (str "The room " (pr-str name) " has characters with palettes of their own: "
-                           (pr-str guests) ". There's room for one guest's in a room.") {})))
+      (throw (ex-info (str "The screen " (pr-str name) " has characters with palettes of their own: "
+                           (pr-str guests) ". There's room for one guest's in a screen.") {})))
     (when-let [who (first guests)]
       (for [[i palette] (map-indexed vector (art/guest-palettes who))
             :let [slot (+ art/guest-slot i)]]
@@ -334,63 +334,63 @@
          (for [color palette]
            [[:lda [:imm color]] [:sta :ppudata]])]))))
 
-(def ^:private room-bytes
-  "What a room takes in a bank: its blocks, attributes and what's solid."
+(def ^:private screen-bytes
+  "What a screen takes in a bank: its blocks, attributes and what's solid."
   (+ blocks/blocks-size blocks/attributes-size blocks/solid-size))
 
-(def ^:private room-banks
-  "The rooms' names by the bank that keeps their data: {:rooms-1 [names] ...},
-  as many rooms to a bank as will fit."
+(def ^:private screen-banks
+  "The screens' names by the bank that keeps their data: {:screens-1 [names] ...},
+  as many screens to a bank as will fit."
   (into (sorted-map)
-        (map-indexed (fn [i names] [(keyword (str "rooms-" (inc i))) (vec names)]))
-        (partition-all (quot 16384 room-bytes) (map first world/rooms))))
+        (map-indexed (fn [i names] [(keyword (str "screens-" (inc i))) (vec names)]))
+        (partition-all (quot 16384 screen-bytes) (map first world/screens))))
 
-(defn- room-bank
-  "The name of the bank that keeps room `name`'s data."
+(defn- screen-bank
+  "The name of the bank that keeps screen `name`'s data."
   [name]
-  (some (fn [[bank names]] (when (some #{name} names) bank)) room-banks))
+  (some (fn [[bank names]] (when (some #{name} names) bank)) screen-banks))
 
-(defn- room-background
-  "Inside draw-screen: draw the background of room `name`, from its blocks
+(defn- screen-background
+  "Inside draw-screen: draw the background of screen `name`, from its blocks
   (see poco.blocks), and make it the screen that `solid-at` asks about."
   [name]
   (let [n (clojure.core/name name)]
     [(video-address 0x2000)
-     ;; the room's data is in a bank, which is only switched in while it's copied out
-     (rt/copy-from-bank (room-bank name) (keyword "blocks" n) :room-blocks blocks/blocks-size)
-     (rt/copy-from-bank (room-bank name) (keyword "attrs" n) :room-attrs blocks/attributes-size)
-     (rt/copy-from-bank (room-bank name) (keyword "solid" n) :room-solid blocks/solid-size)
-     (gen/move16 :rt/pointer [:imm :room-blocks])
+     ;; the screen's data is in a bank, which is only switched in while it's copied out
+     (rt/copy-from-bank (screen-bank name) (keyword "blocks" n) :screen-blocks blocks/blocks-size)
+     (rt/copy-from-bank (screen-bank name) (keyword "attrs" n) :screen-attrs blocks/attributes-size)
+     (rt/copy-from-bank (screen-bank name) (keyword "solid" n) :screen-solid blocks/solid-size)
+     (gen/move16 :rt/pointer [:imm :screen-blocks])
      (call blocks/draw-blocks)
-     (gen/move16 :rt/pointer [:imm :room-attrs])
+     (gen/move16 :rt/pointer [:imm :screen-attrs])
      (call blocks/draw-attributes)
      ;; (as cartridj.runtime/background does) it doesn't scroll
      (gen/move16 :camera/x [:imm 0])
      (gen/move :scroll/on [:imm 0])
-     (gen/move16 :rt/map [:imm :room-solid])]))
+     (gen/move16 :rt/map [:imm :screen-solid])]))
 
-(defn draw-room
-  "Draw the room the player is in. The screen goes blank while it does, and
-  a blank screen is the backdrop color: so that's black while the room is
-  drawn, and the room's real backdrop is queued, to be written at the
+(defn show-screen
+  "Draw the screen the player is in. The screen goes blank while it does, and
+  a blank screen is the backdrop color: so that's black while the screen is
+  drawn, and the screen's real backdrop is queued, to be written at the
   vertical blank when the picture comes back (or the screen flashes green
-  between rooms)."
+  between screens)."
   []
   (rt/draw-screen
    (video-address 0x3F00)
    [[:lda [:imm 0x0F]] [:sta :ppudata]]
-   (by-room room-background)
-   (by-room guest-palettes)
-   (by-room take-away-pickup)
-   (by-room world-palettes)
+   (by-screen screen-background)
+   (by-screen guest-palettes)
+   (by-screen take-away-pickup)
+   (by-screen world-palettes)
    (video-address 0x3F00)
    [[:lda [:imm 0x0F]] [:sta :ppudata]]       ; (world-palettes wrote the backdrop: black again)
    (video-address 0x2000)
-   (by-room (fn [name]
-              (rt/queue 0x3F00 [:imm (first (art/palettes-in (:palettes (get (into {} world/rooms) name))))])))))
+   (by-screen (fn [name]
+                (rt/queue 0x3F00 [:imm (first (art/palettes-in (:palettes (get (into {} world/screens) name))))])))))
 
 (def start-game
-  [(gen/move :room [:imm (world/room-number (:room world/start))])
+  [(gen/move :screen [:imm (world/screen-number (:screen world/start))])
    (gen/move16 :player/x [:imm (gen/fixed (:x world/start))])
    (gen/move16 :player/y [:imm (gen/fixed (:y world/start))])
    (gen/move :facing [:imm 0])
@@ -467,40 +467,40 @@
   (sub/sub
    :feet-in-way
    "A is 1 if the player's feet are in something solid, or in a character
-  standing in the room, and 0 if the way is clear."
+  standing in the screen, and 0 if the way is clear."
    (let [hit (asm/genlabel "bumped")
          done (asm/genlabel "free")
          {:keys [left top right bottom]} feet]
      [(for [[dx dy] [[left top] [right top] [left bottom] [right bottom]]]
         [(rt/probe (gen/whole :player/x) dx (gen/whole :player/y) dy)
          (rt/on-kinds [:solid :sign] [[:jmp hit]])])
-      (by-room (fn [name]
-                 (for [who (standing-in name)]
-                   (alive who (if-let [index (:index who)]
-                                (when-overlapping-enemy index [left top right bottom] [[:jmp hit]])
-                                (when-overlapping [left top right bottom] (feet-of who) [[:jmp hit]]))))))
+      (by-screen (fn [name]
+                   (for [who (standing-in name)]
+                     (alive who (if-let [index (:index who)]
+                                  (when-overlapping-enemy index [left top right bottom] [[:jmp hit]])
+                                  (when-overlapping [left top right bottom] (feet-of who) [[:jmp hit]]))))))
       [:lda [:imm 0]]
       [:jmp done]
       [:label hit]
       [:lda [:imm 1]]
       [:label done]])))
 
-(defn- leave-room
-  "The player's gone past the `edge` of the room (:left :right :up :down):
-  into the room on that side, if there is one, and otherwise back to where
+(defn- leave-screen
+  "The player's gone past the `edge` of the screen (:left :right :up :down):
+  into the screen on that side, if there is one, and otherwise back to where
   they were (`put-back`). Arriving puts them just inside the opposite edge."
   [edge put-back]
   (let [arrive ({:left  #(gen/move16 :player/x [:imm (gen/fixed 222)])
                  :right #(gen/move16 :player/x [:imm (gen/fixed 2)])
                  :up    #(gen/move16 :player/y [:imm (gen/fixed 200)])
                  :down  #(gen/move16 :player/y [:imm (gen/fixed 2)])} edge)
-        exits (into {} world/rooms)]
-    (by-room
+        exits (into {} world/screens)]
+    (by-screen
      (fn [name]
        (if-let [to (get-in exits [name :exits edge])]
-         [(gen/move :room [:imm (world/room-number to)])
+         [(gen/move :screen [:imm (world/screen-number to)])
           (arrive)
-          (rt/restart)]             ; start the new room afresh
+          (rt/restart)]             ; start the new screen afresh
          put-back)))))
 
 (defn- corner-solid
@@ -550,11 +550,11 @@
   `edge-at` or more (walking past 0 wraps round to 255, so that's how
   walking off the left or top shows up) but less than `edge-until`, if
   that's given (going off the top, the player has to get their feet
-  into the top row of the room first, or any column would be a way out)."
+  into the top row of the screen first, or any column would be a way out)."
   [button {:keys [axis sign facing edge edge-at edge-until]}]
   (let [done (asm/genlabel "stepped")
         revert (gen/move16 axis :rt/old)
-        leave [(leave-room edge revert) [:jmp done]]]
+        leave [(leave-screen edge revert) [:jmp done]]]
     (rt/when-held button
                   [(gen/move :facing [:imm (.indexOf art/directions facing)])
                    (gen/move :moving [:imm 1])
@@ -577,16 +577,16 @@
 (def enter-door
   (sub/sub
    :enter-door
-   "If the player's feet are in a door, go through it: into the room it
+   "If the player's feet are in a door, go through it: into the screen it
   leads to (see :door and :doors in poco.world), at the place it says."
    [(rt/probe (gen/whole :player/x) (quot (+ (:left feet) (:right feet)) 2)
               (gen/whole :player/y) (:top feet))
     (rt/on-kinds
      [:door]
-     (by-room
+     (by-screen
       (fn [name]
         ;; after the probe, :rt/px is the x of the block the feet are in, and Y its row
-        (for [{:keys [at to x y facing]} (world/doors (get (into {} world/rooms) name))
+        (for [{:keys [at to x y facing]} (world/doors (get (into {} world/screens) name))
               :let [skip (asm/genlabel "door")]]
           [(when at
              (let [[c r] at]
@@ -594,7 +594,7 @@
                 [:cpy [:imm r]] [:bne skip]]))
            (if (= to :cave)
              (rt/transition :cave)
-             [(gen/move :room [:imm (world/room-number to)])
+             [(gen/move :screen [:imm (world/screen-number to)])
               (gen/move16 :player/x [:imm (gen/fixed x)])
               (gen/move16 :player/y [:imm (gen/fixed y)])
               (gen/move :facing [:imm (.indexOf art/directions facing)])
@@ -605,7 +605,7 @@
   (sub/sub
    :pick-up
    "If the player's feet are on an item lying about, take it: it's theirs
-  (a bit of `items`), the game says so, and when that's read the room is
+  (a bit of `items`), the game says so, and when that's read the screen is
   drawn again without it. An item
   that's been taken is still there as far as the map goes, so it only
   counts the first time."
@@ -613,9 +613,9 @@
               (gen/whole :player/y) (quot (+ (:top feet) (:bottom feet)) 2))
     (rt/on-kinds
      [:pickup]
-     (by-room
+     (by-screen
       (fn [name]
-        (if-let [{:keys [item]} (:pickup (get (into {} world/rooms) name))]
+        (if-let [{:keys [item]} (:pickup (get (into {} world/screens) name))]
           [[:lda :items]
            [:and [:imm (item-bit item)]]
            (gen/when-flag :zero
@@ -630,7 +630,7 @@
   (sub/sub
    :read-sign
    "A reads a sign: if the player faces one, close enough, the game says
-  what it says (the :sign of the room, in poco.world)."
+  what it says (the :sign of the screen, in poco.world)."
    (let [done (asm/genlabel "read")
          {:keys [left right top bottom]} feet
          middle (quot (+ left right) 2)
@@ -646,9 +646,9 @@
                          (rt/probe (gen/whole :player/x) dx (gen/whole :player/y) dy)
                          (rt/on-kinds
                           [:sign]
-                          (by-room
+                          (by-screen
                            (fn [name]
-                             (if (:sign (get (into {} world/rooms) name))
+                             (if (:sign (get (into {} world/screens) name))
                                [(gen/move :message [:imm (talk/number [:sign name])])
                                 (rt/transition :talk)]
                                []))))
@@ -704,11 +704,11 @@
        :up    [left (- top r) right (dec top)]))))
 
 (defn- hits
-  "Inside `strike`: every enemy in the room whose feet are in the box in
+  "Inside `strike`: every enemy in the screen whose feet are in the box in
   front of the player (`reach` deep) loses `damage` hits, and flickers for
   a moment, or explodes if it has none left."
   [reach damage]
-  (by-room
+  (by-screen
    (fn [name]
      (for [{:keys [index] :as who} (enemies-in name)
            :let [hp [:+ :enemy-hp index]]]
@@ -746,7 +746,7 @@
 (def hurt-player
   (sub/sub
    :hurt-player
-   "An enemy in the room that's touching the player (and isn't stunned)
+   "An enemy in the screen that's touching the player (and isn't stunned)
   takes a heart off them, and then they flicker for `invincible-frames`,
   when nothing can hurt them. Out of hearts, the game's over: back to the
   title."
@@ -757,7 +757,7 @@
       (gen/when-flag :not-zero
                      [:dec :invincible]
                      [:jmp done])
-      (by-room
+      (by-screen
        (fn [name]
          (for [{:keys [index] :as who} (enemies-in name)]
            (alive who
@@ -836,7 +836,7 @@
 (defn- enemy-step
   "Inside `move-enemy`: enemy number `index` takes a pixel's step along
   `axis` (:enemy-x or :enemy-y), `more?` (right or down) or not. It goes
-  back if that's off the room, in something solid, or into the player."
+  back if that's off the screen, in something solid, or into the player."
   [index axis more?]
   (let [cell [:+ axis index]
         {:keys [left top right bottom]} feet
@@ -957,8 +957,8 @@
 (def move-enemies
   (sub/sub
    :move-enemies
-   "Enemies that are in the room and not stunned walk about: see `move-enemy`."
-   (by-room
+   "Enemies that are in the screen and not stunned walk about: see `move-enemy`."
+   (by-screen
     (fn [name]
       (for [who (enemies-in name)]
         (alive who (move-enemy who)))))))
@@ -1028,11 +1028,11 @@
 (def draw-characters
   (sub/sub
    :draw-characters
-   "Draw the people and enemies of the room (:npcs and :enemies in
+   "Draw the people and enemies of the screen (:npcs and :enemies in
   poco.world): not the enemies that are out of hits, and one that's just
   been hit flickers. An enemy that's walking takes steps (facing the way it
-  last went, left or right); the people stand where the room puts them."
-   (by-room
+  last went, left or right); the people stand where the screen puts them."
+   (by-screen
     (fn [name]
       (for [{:keys [kind x y index] :as who} (standing-in name)
             :let [skip (asm/genlabel "unseen")
@@ -1087,9 +1087,9 @@
          [[:lda :facing]
           [:cmp [:imm i]]
           (gen/when-flag :equal
-                         (by-room
+                         (by-screen
                           (fn [name]
-                            (for [{:keys [kind says] :as who} (:npcs (get (into {} world/rooms) name))
+                            (for [{:keys [kind says] :as who} (:npcs (get (into {} world/screens) name))
                                   :when says]
                               (when-overlapping (ahead direction) (feet-of who)
                                                 [(gen/move :message [:imm (talk/number [:npc name kind])])
@@ -1261,7 +1261,7 @@
    (gen/do-while :not-equal [:sta :ppudata] [:dex])])
 
 (def box-enter
-  "Show the box over the room, at the bottom, or at the top if that's where
+  "Show the box over the screen, at the bottom, or at the top if that's where
   the player is. Message number `message` is 64 bytes at message * 64 in
   the table."
   (let [at-top (asm/genlabel "boxtop")
@@ -1289,13 +1289,13 @@
    :update [(rt/when-pressed :start
                              [(rt/stir-random)
                               start-game
-                              (rt/transition :room)])]})
+                              (rt/transition :screen)])]})
 
-(def room
-  "Being in a room. Arriving draws it, and `restart` (walking into
-  another room) arrives afresh."
+(def screen
+  "Being in a screen. Arriving draws it, and `restart` (walking into
+  another screen) arrives afresh."
   {:enter  [(gen/move :winding [:imm 0])
-            (draw-room)]
+            (show-screen)]
    :update [(call move-player)
             (call swing-stick)
             (call enter-door)
@@ -1497,8 +1497,8 @@
   here (`world/cave-mouth`). It's the cave's :exit action, not done when the
   door is walked into, because the rest of that frame still draws the
   player where they were in the cave."
-  (let [{:keys [room x y facing]} world/cave-mouth]
-    [(gen/move :room [:imm (world/room-number room)])
+  (let [{:keys [screen x y facing]} world/cave-mouth]
+    [(gen/move :screen [:imm (world/screen-number screen)])
      (gen/move16 :player/x [:imm (gen/fixed x)])
      (gen/move16 :player/y [:imm (gen/fixed y)])
      (gen/move :facing [:imm (.indexOf art/directions facing)])]))
@@ -1517,7 +1517,7 @@
     (platformer/move-body cave-body)
     ;; the door: is the player's middle in it?
     (rt/probe (gen/whole16 :cave/x) 8 (gen/whole :cave/y) 24)
-    (rt/on-kinds [:door] (rt/transition :room))
+    (rt/on-kinds [:door] (rt/transition :screen))
     ;; a pit: the floor of the level is a row of rock under the last row of the map, so a
     ;; player (32 high) can't get further than 208; they're past the floor once they're
     ;; below where they stand on it (176)
@@ -1580,15 +1580,15 @@
             (call draw-coin-counter)]})
 
 (def talk
-  "Reading a message. A or B goes back to the room (which draws itself
+  "Reading a message. A or B goes back to the screen (which draws itself
   again, over the box). The player stands where they were."
   {:enter  box-enter
    :update [(call draw-player)
-            (rt/when-pressed :a (rt/transition :room))
-            (rt/when-pressed :b (rt/transition :room))]})
+            (rt/when-pressed :a (rt/transition :screen))
+            (rt/when-pressed :b (rt/transition :screen))]})
 
 (def items-screen
-  "The items screen. Start or B goes back to the room."
+  "The items screen. Start or B goes back to the screen."
   {:enter  [(rt/draw-screen (item-palettes) (rt/background :items) draw-icons)
             (gen/move :redraw [:imm 1])]
    :update [(call move-cursor)
@@ -1597,8 +1597,8 @@
                            (call show-item-text)
                            (gen/move :redraw [:imm 0]))
             (call draw-cursor)
-            (rt/when-pressed :start (rt/transition :room))
-            (rt/when-pressed :b (rt/transition :room))]})
+            (rt/when-pressed :start (rt/transition :screen))
+            (rt/when-pressed :b (rt/transition :screen))]})
 
 ;; ---------------------------------------------------------------------------
 ;; The debugger's overlay
@@ -1607,7 +1607,7 @@
   [{:name "Feet"
     :doc "The box of the player's feet, the only part that bumps into things."
     :draw (fn [{:keys [player] state :rt.state}]
-            (when (= state :room)
+            (when (= state :screen)
               (let [{:keys [left top right bottom]} feet]
                 [[:rect {:x (+ (:x player) left) :y (+ (:y player) top)
                          :w (- (inc right) left) :h (- (inc bottom) top)
@@ -1615,7 +1615,7 @@
    {:name "Swing"
     :doc "Where the stick hits, while it's swinging."
     :draw (fn [{:keys [player facing swing] state :rt.state}]
-            (when (and (= state :room) (pos? (or swing 0)))
+            (when (and (= state :screen) (pos? (or swing 0)))
               (let [direction (if (number? facing) (nth art/directions facing) facing)
                     [x1 y1 x2 y2] (swing-box direction)]
                 [[:rect {:x (+ (:x player) x1) :y (+ (:y player) y1)
@@ -1631,12 +1631,12 @@
     :tiles (:tiles art/tiles)
     :sprite-tiles (:tiles art/sprite-tiles)
     :palettes art/palettes
-    :screens {:title (:title world/screens) :items menu/screen-data}
-    ;; the rooms' data is in banks of its own: it's copied out when a room is drawn
-    :bank-tables (into {} (for [[bank names] room-banks]
+    :screens {:title (:title world/screen-data) :items menu/screen-data}
+    ;; the screens' data is in banks of its own: it's copied out when a screen is drawn
+    :bank-tables (into {} (for [[bank names] screen-banks]
                             [bank (into {} (for [name names
-                                                 :let [{:keys [rows]} (get (into {} world/rooms) name)]]
-                                             (blocks/room-tables name world/legend rows (world/screens name))))]))
+                                                 :let [{:keys [rows]} (get (into {} world/screens) name)]]
+                                             (blocks/screen-tables name world/legend rows (world/screen-data name))))]))
     :tables (merge
              {:cave-things (objects/placements things cave/things)}
              art/picture-tables
@@ -1656,7 +1656,7 @@
     :mapper :mmc1
     :initial :title
     :states [[:title title]
-             [:room room]
+             [:screen screen]
              [:items items-screen]
              [:talk talk]
              [:cave cave-state]]}))

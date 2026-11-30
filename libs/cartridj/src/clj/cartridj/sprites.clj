@@ -25,7 +25,7 @@
     characters' pictures get palettes that are always loaded (the player).
     Every other character has *guest* palettes, for the tiles that don't fit
     the shared ones: they go in the slots after the shared palettes, and a
-    room that shows that character loads them (there are only four slots, so
+    screen that shows that character loads them (there are only four slots, so
     the fewer the player takes, the more a guest can have).
   - the tiles' drawings (strings of . 1 2 3, as cartridj.chr reads them),
     with identical ones shared, and for each frame the sprites to draw:

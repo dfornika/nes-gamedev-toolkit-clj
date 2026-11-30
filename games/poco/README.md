@@ -23,12 +23,12 @@ Change something, save, run that line again: a new game, in under a second.
 
 | File | What's in it |
 |------|--------------|
-| `src/cljc/poco/world.cljc` | **The rooms**, drawn with letters (`T` tree, `~` water, `=` path, `#` brick, `d` door, `_` wooden floor, `s` a stick to pick up, `S` a sign, `F` and `C` a burning cauldron, `R` a gray road, `s` the sword, `B` the black bar at the top: the first row, always). Add a room, add a door to it. |
+| `src/cljc/poco/world.cljc` | **The screens**, drawn with letters (`T` tree, `~` water, `=` path, `#` brick, `d` door, `_` wooden floor, `s` a stick to pick up, `S` a sign, `F` and `C` a burning cauldron, `R` a gray road, `s` the sword, `B` the black bar at the top: the first row, always). Add a screen, add a door to it. |
 | `resources/assets/tiles.edn` | **The background's tiles**: each a cell of a tilesheet (`tiles/outdoors.png`) or a drawing in text (`. 1 2 3`), its palette by name, and what it's like to walk into (`:kind`). `:over` draws one on another (the stick on the floor). The colors are in `palettes.edn`. See "Drawing the background". |
 | `src/cljc/poco/art.cljc` | **How things look**: reads those files, and puts the pictures and colors together; which picture is which step of the walk (`poses`, from `poses.edn`). |
 | `resources/assets/items.edn`, `palettes.edn` | **The items**, as data: each one's drawing (text, a letter a pixel), palette (by name), words, and whether you start with it. `src/cljc/poco/items.cljc` reads and checks them (`cartridj.assets`). |
 | `src/cljc/poco/menu.cljc` | **The items screen's layout** (slots, where the words go). |
-| `src/cljc/poco/talk.cljc` | **What the game says** in its text box: finding an item, and signs (a room's `:sign` in `world.cljc`). |
+| `src/cljc/poco/talk.cljc` | **What the game says** in its text box: finding an item, and signs (a screen's `:sign` in `world.cljc`). |
 | `src/cljc/poco/core.cljc` | **The rules**: walking speed (`walk-speed`), how fast the legs move (`frames-per-step`), the player's feet. |
 | `resources/assets/sprites/{player,enemies}/*.png` | **The player and the enemies**, drawn in Aseprite (16x32, one file per picture; `player.ase`, `teenager-01.ase`... are the Aseprite files they come from). They share the four sprite palettes, so they're imported together. The NPCs and the items are drawn in `sprites/npcs` and `sprites/items`, and aren't in the game yet. | |
 
@@ -114,13 +114,13 @@ which tile doesn't). The player's pictures get *shared* palettes, which are
 always loaded (three right now: the fewer the player takes, the more is left
 for everyone else). Every other character (the teenager, the NPCs) brings
 *guest* palettes, only for the tiles that don't fit the shared ones, and a
-room that has that character in it loads them (`:npcs` and `:enemies` in
-`world.cljc`) into the slots after the shared ones. So each room can have one
+screen that has that character in it loads them (`:npcs` and `:enemies` in
+`world.cljc`) into the slots after the shared ones. So each screen can have one
 guest's colors, not two: the importer says so if a character needs more than
-there's room for, and the game won't build with two guests in a room. A
+there's room for, and the game won't build with two guests in a screen. A
 character that only uses the player's colors costs nothing. Right now the
 player takes three (brown, crimson and steel blue, in pairs, with skin), and
-the fourth slot is the room's guest: the teenager's (black, steel blue, skin)
+the fourth slot is the screen's guest: the teenager's (black, steel blue, skin)
 in the park, Bruno's (black, skin) in the house.
 
 **The teenager** (`enemies/poses.edn`): a standing picture and two steps for
@@ -131,7 +131,7 @@ the player is within `enemy-notice-range`, he chases or flees, as his
 time). The numbers (`enemy-walk-frames`, `enemy-pause-odds`,
 `enemy-alert-frames`...) are at the top of `core.cljc`. He's stunned while he
 flickers after a hit, can't walk through walls or the player, and only moves
-in the room you're in.
+in the screen you're in.
 
 The importer reuses a tile that's another one flipped (the sprite attributes
 flip it back), to save tiles. Sprites and the background have a pattern table
@@ -146,24 +146,24 @@ once in `poco.art/all-pictures`, and the ROM keeps its pieces as data
 (`picture-tables`). `draw-picture` in `core.cljc` draws any of them from its
 number, so a new picture costs a few bytes of data, not code.
 
-**Palette sets:** the background has four palettes at a time, and which four can depend on the room. `:palette-sets` in `tiles.edn` lists the sets (the world's four are the top-level `:palettes`): `:indoors` (black backdrop, flame, iron and screen palettes, for the house) and `:streets` (grass, trees and a gray palette instead of water, for roads). A room asks for one with `:palettes :streets` in `world.cljc`, and the set is loaded when you walk in. A tile's `:palette` is a name; it's colored by the room's set, and the game won't build with a room that uses a tile whose palette the set doesn't have (a `R` road, the gray path, needs `:streets`; water needs the world's). `:wood` is always the fourth, so the brick, the doors and the text box look the same everywhere. A room with gray roads can't have water in it.
+**Palette sets:** the background has four palettes at a time, and which four can depend on the screen. `:palette-sets` in `tiles.edn` lists the sets (the world's four are the top-level `:palettes`): `:indoors` (black backdrop, flame, iron and screen palettes, for the house) and `:streets` (grass, trees and a gray palette instead of water, for roads). A screen asks for one with `:palettes :streets` in `world.cljc`, and the set is loaded when you walk in. A tile's `:palette` is a name; it's colored by the screen's set, and the game won't build with a screen that uses a tile whose palette the set doesn't have (a `R` road, the gray path, needs `:streets`; water needs the world's). `:wood` is always the fourth, so the brick, the doors and the text box look the same everywhere. A screen with gray roads can't have water in it.
 
-**Rooms in the ROM:** a room is stored as one byte a block (`poco.blocks`: 240 bytes, which kind of block), its 64 attribute bytes, and what's solid; one set of four tables says which tiles make up each kind of block, and `draw-blocks` writes them out when you walk in. (The plain way, cartridj's `pack`, is about 2,000 bytes a room, because every block is four different tiles, which don't pack: about 530 bytes now.) The tests read video memory back (the test harness keeps what's written through `$2006`/`$2007`) to check every room is drawn as its map says.
+**Screens in the ROM:** a screen is stored as one byte a block (`poco.blocks`: 240 bytes, which kind of block), its 64 attribute bytes, and what's solid; one set of four tables says which tiles make up each kind of block, and `draw-blocks` writes them out when you walk in. (The plain way, cartridj's `pack`, is about 2,000 bytes a screen, because every block is four different tiles, which don't pack: about 530 bytes now.) The tests read video memory back (the test harness keeps what's written through `$2006`/`$2007`) to check every screen is drawn as its map says.
 
 **Checking the map:** `clojure -T:build check` (also run first by `clojure -T:build rom`), or `(poco.check/report)` in the REPL, says in words what's wrong with the map: exits with no way back, gaps that don't line up with the gap on the other side (named by rows or columns of blocks), doors that go nowhere or arrive in a wall, and pickups that aren't where the map draws them. The tests fail on the same problems.
 
 ## In the game
 
 D-pad: walk. A: read a sign or talk to someone (face them, close up; A or B closes the text). People and the teenager can't be walked through. B: hold it to hold the stick (once you've picked it up) or the wooden sword up, and walk about with it up; let go to swing it. The wooden sword, which lies on the floor in front of the dad in the house (it reaches 16 pixels instead of 10, and takes two hits off instead of one: `sword-reach`, `sword-damage`; the swing pictures still show the stick): it hits what's just in front of you, and the teenager wanders about, and explodes after three hits. Start: the items screen (D-pad moves the cursor; Start or B goes back). Select: back to the title.
-Walk through a gap in the trees into the next room, or into the brick house's door to go inside (and out again through the door at the bottom). There's a stick lying on the floor inside: walk over it to pick it up (then look in the items screen). You start without it; `starting` in `poco.items` says what you begin with. Walking diagonally is no faster than straight: both directions are slowed to 0.7071 (1 / the square root of 2) of the speed.
+Walk through a gap in the trees into the next screen, or into the brick house's door to go inside (and out again through the door at the bottom). There's a stick lying on the floor inside: walk over it to pick it up (then look in the items screen). You start without it; `starting` in `poco.items` says what you begin with. Walking diagonally is no faster than straight: both directions are slowed to 0.7071 (1 / the square root of 2) of the speed.
 
 **Hearts and damage:** the player starts with `max-hearts` (3, in `core.cljc`), drawn as sprites in the top left (a full heart for each left, an outline for each lost: `art/hearts`, in the red of one of the player's palettes). An enemy that touches the player (and isn't stunned) takes a heart off them, and then they flicker for `invincible-frames` (60), when nothing can hurt them. With no hearts left it's game over: back to the title, and Start gives a new game with all of them.
 
-**The bar:** the first row of every room's map (`BBBBBBBBBBBBBBBB`, 16 pixels) is a black bar across the top of the screen, where the hearts are. It's the last color of `:wood` (the dark brown it was is black now; the bricks' outlines and the text box are black too), so it's the same in every room. A room's top, and its gap for an exit up, is the second row; leaving by the top is walking up into the bar. The map check says if a first row isn't the bar.
+**The bar:** the first row of every screen's map (`BBBBBBBBBBBBBBBB`, 16 pixels) is a black bar across the top of the screen, where the hearts are. It's the last color of `:wood` (the dark brown it was is black now; the bricks' outlines and the text box are black too), so it's the same in every screen. A screen's top, and its gap for an exit up, is the second row; leaving by the top is walking up into the bar. The map check says if a first row isn't the bar.
 
 ## Looking inside
 
-The emulator's tabs show the game's variables (`room`, `facing`, `pose`,
+The emulator's tabs show the game's variables (`screen`, `facing`, `pose`,
 `player`), and the **Feet** overlay draws the box that bumps into things.
 Try changing `player/x` in the Lens while it runs.
 
@@ -176,19 +176,19 @@ walks the player round and checks the walls, the walk and the doors.
 
 PoCo is an MMC1 cartridge (mapper 1): `:mapper :mmc1` in `core.cljc`. Its program
 is in the first bank (showing from reset) and runs on into the last, as on a
-plain NROM cartridge. The rooms' data (each room's blocks, attributes and what's
-solid, `poco.blocks/room-tables`) is in banks of its own, `:bank-tables`: when a
-room is drawn, `rt/copy-from-bank` switches its bank in, copies the data into
-RAM (`:room-blocks`, `:room-attrs`, `:room-solid`), and switches the first bank
+plain NROM cartridge. The screens' data (each screen's blocks, attributes and what's
+solid, `poco.blocks/screen-tables`) is in banks of its own, `:bank-tables`: when a
+screen is drawn, `rt/copy-from-bank` switches its bank in, copies the data into
+RAM (`:screen-blocks`, `:screen-attrs`, `:screen-solid`), and switches the first bank
 back. That routine is in the last bank, so it's there while the first isn't, and
-it's why drawing a room has to happen with the NMI off (inside `draw-screen`).
-A bank holds 29 rooms; more rooms go in the next bank, `:rooms-2`, on their own.
+it's why drawing a screen has to happen with the NMI off (inside `draw-screen`).
+A bank holds 29 screens; more screens go in the next bank, `:screens-2`, on their own.
 
 ## The cave
 
 A hole in the sand by the ditch in `:field-right` leads down into the cave, a
 side-on level four screens wide that scrolls as you run (`poco/cave.cljc`,
-drawn as text like a room). Left and Right run, A jumps (hold it for a higher
+drawn as text like a screen). Left and Right run, A jumps (hold it for a higher
 jump), and the door at the far end leads back out. Wooden ledges (`-`) can be
 jumped up through; falling into a pit costs a heart, and the cave starts again.
 

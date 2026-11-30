@@ -1,7 +1,7 @@
 (ns poco.core-test
   "Plays The Legend of PoCo on the ClojureScript CPU by itself (see
   zeropage.harness): walking, the walk cycle, the walls, and the doors
-  between rooms."
+  between screens."
   (:require [cljs.test :refer [deftest is testing]]
             [cartridj.chr :as chr]
             [poco.art :as art]
@@ -22,10 +22,10 @@
 (defn- addr [m name] (get (:symbols m) name))
 (defn- whole [m name] (harness/peek-at m (inc (addr m name))))
 (defn- where [m] [(whole m :player/x) (whole m :player/y)])
-(defn- room [m] (nth world/room-names (harness/peek-at m :room)))
+(defn- screen [m] (nth world/screen-names (harness/peek-at m :screen)))
 (defn- facing [m] (nth art/directions (harness/peek-at m :facing)))
 (defn- pose [m] (harness/peek-at m :pose))
-(defn- state [m] (get {0 :title 1 :room 2 :items 3 :talk 4 :cave} (harness/peek-at m :rt/state)))
+(defn- state [m] (get {0 :title 1 :screen 2 :items 3 :talk 4 :cave} (harness/peek-at m :rt/state)))
 
 (defn- walk!
   "Hold `button` for `n` frames, then let go."
@@ -36,13 +36,13 @@
   (harness/frame! m))
 
 (defn- walk-out!
-  "Hold `button` until the room changes (or `limit` frames), then let go
+  "Hold `button` until the screen changes (or `limit` frames), then let go
   at once. Returns how many frames it took."
   [m button limit]
-  (let [from (room m)]
+  (let [from (screen m)]
     (harness/hold! m button)
     (let [n (loop [n 0]
-              (if (or (not= from (room m)) (>= n limit))
+              (if (or (not= from (screen m)) (>= n limit))
                 n
                 (do (harness/frame! m) (recur (inc n)))))]
       (harness/hold! m)
@@ -52,16 +52,16 @@
   (harness/hold! m button) (harness/frame! m)
   (harness/hold! m) (harness/frame! m))
 
-(def home "The room the game starts in." (:room world/start))
-(def park "The first room with a teenager in it."
-  (first (for [[n r] world/rooms :when (seq (:enemies r))] n)))
-(def house "The first room with someone to talk to in it."
-  (first (for [[n r] world/rooms :when (seq (:npcs r))] n)))
+(def home "The screen the game starts in." (:screen world/start))
+(def park "The first screen with a teenager in it."
+  (first (for [[n r] world/screens :when (seq (:enemies r))] n)))
+(def house "The first screen with someone to talk to in it."
+  (first (for [[n r] world/screens :when (seq (:npcs r))] n)))
 
-(defn- the [room-name] (get (into {} world/rooms) room-name))
+(defn- the [screen-name] (get (into {} world/screens) screen-name))
 
 (defn- game
-  "A game, started: in the first room, at the start."
+  "A game, started: in the first screen, at the start."
   []
   (let [m (harness/boot! (harness/console (poco/build)))]
     (harness/frames! m 2)
@@ -70,27 +70,27 @@
     m))
 
 (defn- go-to!
-  "Into room `to`, the player's top left at x, y, the room drawn afresh
+  "Into screen `to`, the player's top left at x, y, the screen drawn afresh
   (the items screen and back is the way to ask)."
   [m to x y]
-  (harness/poke-at! m :room (.indexOf world/room-names to))
+  (harness/poke-at! m :screen (.indexOf world/screen-names to))
   (harness/poke-at! m (inc (addr m :player/x)) x)
   (harness/poke-at! m (inc (addr m :player/y)) y)
   (tap! m :start) (harness/frames! m 3)
   (tap! m :start) (harness/frames! m 3)
   m)
 
-(deftest every-room-is-drawn-as-its-map-says
+(deftest every-screen-is-drawn-as-its-map-says
   (let [m (game)]
-    (doseq [[room-name _] world/rooms
-            :let [m (go-to! m room-name 100 100)
+    (doseq [[screen-name _] world/screens
+            :let [m (go-to! m screen-name 100 100)
                   drawn (vec (for [i (range 1024)] (aget (:vram m) (+ 0x2000 i))))]]
-      (is (= (screen/nametable (get world/screens room-name)) drawn)
-          (str "video memory has the room " room-name " (tiles, then attributes)")))))
+      (is (= (screen/nametable (get world/screen-data screen-name)) drawn)
+          (str "video memory has the screen " screen-name " (tiles, then attributes)")))))
 
 (deftest the-game-starts-at-the-start
   (let [m (game)]
-    (is (= (:room world/start) (room m)))
+    (is (= (:screen world/start) (screen m)))
     (is (= [(:x world/start) (:y world/start)] (where m)))
     (is (= :down (facing m)))
     (is (zero? (pose m)) "standing")))
@@ -124,12 +124,12 @@
         sprites-after-the-player (fn [m n]
                                    (for [i (range player-pieces (+ player-pieces n))]
                                      (mapv #(harness/peek-at m (+ (addr m :oam) (* 4 i) %)) [0 1 2 3])))]
-    (testing "not in the first room"
+    (testing "not in the first screen"
       (is (every? #(= 0xFF (first %)) (drop poco/max-hearts (sprites-after-the-player (game) (+ poco/max-hearts (count pieces)))))
           "(after the hearts, which come last)"))
-    (testing "in the park, where the room puts them"
+    (testing "in the park, where the screen puts them"
       (let [m (go-to! (game) park 8 100)]
-        (is (= park (room m)))
+        (is (= park (screen m)))
         (is (= (sort (for [[_ dx dy] pieces] [(+ y dy) (+ x dx)]))
                (sort (map (fn [[sy _ _ sx]] [sy sx]) (sprites-after-the-player m (count pieces))))))))))
 
@@ -137,24 +137,24 @@
   (let [m (game)]
     (walk! m :left 80)
     (is (<= 13 (first (where m)) 15) "the trees' edge is at x = 16, and the feet start 3 in")
-    (is (= home (room m)))))
+    (is (= home (screen m)))))
 
-(deftest walking-off-an-edge-goes-to-the-next-room
+(deftest walking-off-an-edge-goes-to-the-next-screen
   (let [m (game)
-        next-room (get-in (the home) [:exits :right])]
+        next-screen (get-in (the home) [:exits :right])]
     (walk-out! m :right 300)
     (harness/frames! m 3)
-    (is (= next-room (room m)))
+    (is (= next-screen (screen m)))
     (is (<= 0 (first (where m)) 10) "just inside the left edge")
     (walk-out! m :left 300)
     (harness/frames! m 3)
-    (is (= home (room m)) "and back again")
+    (is (= home (screen m)) "and back again")
     (is (= :left (facing m)))
     (testing "the way is a gap: a wall elsewhere is just a wall"
       (let [m (game)]
-        (is (nil? (get-in (the home) [:exits :down])) "(the start room has no way south)")
+        (is (nil? (get-in (the home) [:exits :down])) "(the start screen has no way south)")
         (walk! m :down 200)
-        (is (= home (room m)) "so the south of it is a wall")
+        (is (= home (screen m)) "so the south of it is a wall")
         (is (< (second (where m)) 208))))))
 
 (deftest diagonals-are-no-faster
@@ -173,15 +173,15 @@
     (is (< (+ (* dx dx) (* dy dy)) (* 1.1 straight straight)) "about as far as a straight line")))
 
 (defn- door-block
-  "The column and row of the first door block (d) in room `room-name`'s map."
-  [room-name]
-  (first (for [[r row] (map-indexed vector (:rows (the room-name)))
+  "The column and row of the first door block (d) in screen `screen-name`'s map."
+  [screen-name]
+  (first (for [[r row] (map-indexed vector (:rows (the screen-name)))
                [c ch] (map-indexed vector row)
                :when (= \d ch)]
            [c r])))
 
 (defn- before-the-door!
-  "The player just below the door block of the start room, ready to walk up into it."
+  "The player just below the door block of the start screen, ready to walk up into it."
   [m]
   (let [[c r] (door-block home)]
     (go-to! m home (* 16 c) (- (* 16 (inc r)) 20))
@@ -192,21 +192,21 @@
   (let [m (before-the-door! (game))
         {:keys [to x y] door-facing :facing} (:door (the home))
         back (:door (the to))]
-    (is (= home (room m)))
+    (is (= home (screen m)))
     (walk-out! m :up 80)
     (harness/frames! m 3)
-    (is (= to (room m)) "walking into the door goes inside")
+    (is (= to (screen m)) "walking into the door goes inside")
     (is (= door-facing (facing m)) "facing the way the door says")
     (is (= [x y] (where m)) "where the door says")
     (testing "and out again"
       (walk-out! m :down 120)
       (harness/frames! m 3)
-      (is (= home (room m)))
+      (is (= home (screen m)))
       (is (= (:facing back) (facing m)))
       (is (= [(:x back) (:y back)] (where m)) "in front of the door"))))
 
 (deftest every-door-leads-where-it-says
-  (doseq [[name details] world/rooms
+  (doseq [[name details] world/screens
           {:keys [at to x y] door-facing :facing} (world/doors details)
           :when (not= to :cave)      ; (the cave has its own tests, below)
           :let [[c r] (or at (door-block name))
@@ -216,7 +216,7 @@
     (harness/poke-at! m :facing (.indexOf art/directions (if bottom? :down :up)))
     (walk-out! m (if bottom? :down :up) 80)
     (harness/frames! m 3)
-    (is (= to (room m)) (str "the door at " [c r] " of " name " goes to " to))
+    (is (= to (screen m)) (str "the door at " [c r] " of " name " goes to " to))
     (is (= [x y] (where m)) (str "the door at " [c r] " of " name " puts you where it says"))
     (is (= door-facing (facing m)))))
 
@@ -227,16 +227,16 @@
 (deftest guests-bring-their-own-sprite-palettes
   (is (= #{:teenager} (art/guests-of :teenager)) "the teenager brings his black")
   (is (= #{:bruno} (art/guests-of :dad)) "the dad is Bruno, who brings a palette of his own")
-  (is (= 3 art/guest-slot) "the player takes three palettes, leaving the fourth to a room's guest")
+  (is (= 3 art/guest-slot) "the player takes three palettes, leaving the fourth to a screen's guest")
   (testing "everything a character is drawn in is a palette the cartridge has"
     (doseq [kind [:teenager :dad]
             step (range 3)
             direction art/directions
             :let [palettes-used (set (for [[_ _ _ p] (art/character-pieces kind step direction)] (bit-and p 3)))]]
       (is (every? #(< % 4) palettes-used) (str kind step))))
-  (testing "no room has two guests"
-    (doseq [[room {:keys [npcs enemies]}] world/rooms]
-      (is (<= (count (distinct (mapcat #(art/guests-of (:kind %)) (concat npcs enemies)))) 1) (str room)))))
+  (testing "no screen has two guests"
+    (doseq [[screen {:keys [npcs enemies]}] world/screens]
+      (is (<= (count (distinct (mapcat #(art/guests-of (:kind %)) (concat npcs enemies)))) 1) (str screen)))))
 
 (defn- in-the-park!
   "A game with the stick, in the park next to the teenager: `gap` pixels
@@ -290,8 +290,8 @@
 (deftest the-swing-overlay-shows-the-box
   (let [draw (:draw (second poco/overlays))
         player {:x 100 :y 50}]
-    (is (nil? (draw {:rt.state :room :player player :facing :right :swing 0})))
-    (let [[[_ {:keys [x y w h]}]] (draw {:rt.state :room :player player :facing :right :swing 5})]
+    (is (nil? (draw {:rt.state :screen :player player :facing :right :swing 0})))
+    (let [[[_ {:keys [x y w h]}]] (draw {:rt.state :screen :player player :facing :right :swing 5})]
       (is (= [(+ 100 13) (+ 50 26) poco/swing-reach 6] [x y w h])))))
 
 (def sword-bit (bit-shift-left 1 (first (keep-indexed (fn [i {:keys [id]}] (when (= id :sword) i)) items/items))))
@@ -332,12 +332,12 @@
     (is (= (talk/number [:found item]) (harness/peek-at m :message)))
     (tap! m :a)
     (harness/frames! m 3)
-    (is (= :room (state m)) "A goes back to the game")
+    (is (= :screen (state m)) "A goes back to the game")
     (testing "it stays gone"
       (walk! m :down 20)
       (walk! m :up 20)
       (is (pos? (bit-and bit (harness/peek-at m :items))))
-      (is (= :room (state m)) "and doesn't say so again"))))
+      (is (= :screen (state m)) "and doesn't say so again"))))
 
 (deftest the-dad-can-be-talked-to
   (let [m (below-the-pickup! (game))
@@ -358,18 +358,18 @@
       (is (= (talk/number [:npc house :dad]) (harness/peek-at m :message)))
       (tap! m :a)
       (harness/frames! m 3)
-      (is (= :room (state m))))
+      (is (= :screen (state m))))
     (testing "from further away, A does nothing"
       (walk! m :down 20)
       (harness/hold! m :up) (harness/frame! m) (harness/hold! m)
       (tap! m :a)
       (harness/frames! m 3)
-      (is (= :room (state m))))))
+      (is (= :screen (state m))))))
 
 (defn- sign-block
-  "The column and row of the first sign block (S) in room `room-name`."
-  [room-name]
-  (first (for [[r row] (map-indexed vector (:rows (the room-name)))
+  "The column and row of the first sign block (S) in screen `screen-name`."
+  [screen-name]
+  (first (for [[r row] (map-indexed vector (:rows (the screen-name)))
                [c ch] (map-indexed vector row)
                :when (= \S ch)]
            [c r])))
@@ -379,7 +379,7 @@
         [c r] (sign-block home)]
     (tap! m :a)
     (harness/frames! m 3)
-    (is (= :room (state m)) "A with nothing in front of you does nothing")
+    (is (= :screen (state m)) "A with nothing in front of you does nothing")
     ;; standing above the sign (a block up and a little more), facing down
     (go-to! m home (+ (* 16 c) 1) (- (* 16 r) 32))
     (harness/poke-at! m :facing (.indexOf art/directions :down))
@@ -392,8 +392,8 @@
       (is (= at (where m)) "no walking while reading"))
     (tap! m :b)
     (harness/frames! m 3)
-    (is (= :room (state m)))
-    (is (= home (room m)))))
+    (is (= :screen (state m)))
+    (is (= home (screen m)))))
 
 (deftest swinging-the-stick
   (testing "without the stick, B does nothing"
@@ -435,22 +435,22 @@
           (harness/frames! m 4)
           (is (not= at (where m)) "walks again afterwards"))))))
 
-(deftest rooms-have-palette-sets
-  (testing "a block is colored by the palettes of the room's set"
+(deftest screens-have-palette-sets
+  (testing "a block is colored by the palettes of the screen's set"
     (is (= 3 (:palette ((art/metatiles-in nil) :path))) "the brown path, in the world's fourth palette")
     (is (= 2 (:palette ((art/metatiles-in :streets) :road))) "the gray road: the streets' third")
     (is (nil? (:palette ((art/metatiles-in nil) :road))) "but the world has no gray palette")
     (is (= 3 (:palette ((art/metatiles-in :streets) :brick)) (:palette ((art/metatiles-in :indoors) :brick))
            (:palette ((art/metatiles-in nil) :brick))) "the brick is in the same place in all of them"))
-  (testing "the home room has the streets' palettes"
+  (testing "the home screen has the streets' palettes"
     (is (= :streets (:palettes (the home)))))
-  (testing "a room can't use a block its palettes don't have"
-    (is (thrown-with-msg? js/Error #"room's palettes"
+  (testing "a screen can't use a block its palettes don't have"
+    (is (thrown-with-msg? js/Error #"screen's palettes"
                           (#'world/metatiles-for :test {:palettes :streets :rows ["~."]}))
-        "water in a room with no water palette")
-    (is (thrown-with-msg? js/Error #"room's palettes"
+        "water in a screen with no water palette")
+    (is (thrown-with-msg? js/Error #"screen's palettes"
                           (#'world/metatiles-for :test {:rows ["R."]}))
-        "a gray road in a room with the world's palettes")
+        "a gray road in a screen with the world's palettes")
     (is (map? (#'world/metatiles-for :test {:palettes :streets :rows ["R.T"]})))))
 
 (deftest left-is-right-mirrored
@@ -471,22 +471,22 @@
   [ch]
   (not (#{:solid :sign} (get-in art/metatiles [(get world/legend ch) :kind] :empty))))
 
-(deftest the-top-of-a-room-is-a-wall-except-at-its-gap
+(deftest the-top-of-a-screen-is-a-wall-except-at-its-gap
   (let [rows (vec (:rows (the home)))
         top (second rows)   ; (the first is the bar)
         clear-below? (fn [c] (every? #(free-block? (get-in rows [% c])) [2]))   ; open ground under it, to stand in
         gap (first (keep-indexed (fn [c ch] (when (and (free-block? ch) (clear-below? c)) c)) top))
         wall (first (keep-indexed (fn [c ch] (when (and (not (free-block? ch)) (clear-below? c)) c)) top))]
-    (is (some? gap) "(this test wants a gap in the top of the start room, with open ground under it)")
+    (is (some? gap) "(this test wants a gap in the top of the start screen, with open ground under it)")
     (is (some? wall) "(and a wall in the top row, with open ground under it)")
     (let [m (go-to! (game) home (* 16 wall) 16)]
       (walk! m :up 120)
-      (is (= home (room m)) "walking up in the trees")
+      (is (= home (screen m)) "walking up in the trees")
       (is (let [y (second (where m))] (or (< y 20) (> y 240))) "...but right up to them (a little off the top of the screen)"))
     (let [m (go-to! (game) home (* 16 gap) 16)]
       (walk-out! m :up 200)
       (harness/frames! m 3)
-      (is (= (get-in (the home) [:exits :up]) (room m)) "through the gap"))))
+      (is (= (get-in (the home) [:exits :up]) (screen m)) "through the gap"))))
 
 (deftest the-player-slides-round-a-corner
   (let [rows (:rows (the home))
@@ -534,7 +534,7 @@
     (open-items m)
     (tap! m :b)
     (harness/frames! m 3)
-    (is (= :room (state m)) "B closes it too")))
+    (is (= :screen (state m)) "B closes it too")))
 
 (deftest the-cursor-moves-round-the-slots
   (let [m (open-items (game))]
@@ -607,9 +607,9 @@
 (deftest the-teenager-wanders
   (let [m (doto (game) (harness/poke-at! :items 2r1111) (harness/poke-at! :hearts 99))
         start (first (:enemies (the park)))]
-    (is (= [(:x start) (:y start)] (teenager-at m)) "he starts where the room puts him")
+    (is (= [(:x start) (:y start)] (teenager-at m)) "he starts where the screen puts him")
     (go-to! m park 8 100)                                 ; out of his way, by the left gap
-    (is (= park (room m)))
+    (is (= park (screen m)))
     (testing "he moves, and keeps to the floor"
       (let [seen (atom #{})
             {:keys [left top right bottom]} poco/feet]
@@ -633,11 +633,11 @@
       (is (= 1 (count stunned)) "he doesn't move while he flickers"))
     (is (some? before))))
 
-(deftest the-teenager-stays-in-his-room
+(deftest the-teenager-stays-in-his-screen
   (let [m (game)
         before (teenager-at m)]
     (harness/frames! m 300)
-    (is (= home (room m)))
+    (is (= home (screen m)))
     (is (= before (teenager-at m)) "nobody's there to see him")))
 
 (deftest the-teenager-doesnt-walk-through-the-player
@@ -824,7 +824,7 @@
         (is (= (:mmc1-reset labels) (harness/pc m)) "RESET goes to the cartridge's own routine first")
         (harness/run-until! m (:main labels) 1000000)
         (is (= (:main labels) (harness/pc m)) "...and on to the game's, up to the top of its main loop")
-        (testing "copying a room's blocks out of its bank, on the chip"
+        (testing "copying a screen's blocks out of its bank, on the chip"
           (let [{:keys [symbols banks]} (poco/build)
                 label (first (filter #(= "blocks" (namespace %)) (keys (:labels (first banks)))))
                 from (get (:labels (first banks)) label)
@@ -838,21 +838,21 @@
             (harness/run-until! m back 10000)
             (is (= (vec (take 240 (drop (+ 16 (* 0x4000 (:number (first banks))) (- from 0x8000)) rom)))
                    (vec (for [i (range 240)] (aget ram (+ 0x400 i)))))
-                "the bytes of the room are in RAM")))))))
+                "the bytes of the screen are in RAM")))))))
 
-(deftest the-rooms-are-kept-in-banks
+(deftest the-screens-are-kept-in-banks
   (let [{:keys [labels symbols banks prg]} (poco/build)
-        rooms (set (map first world/rooms))]
-    (is (seq banks) "the rooms' data is in banks of its own")
-    (is (= rooms (set (for [{:keys [labels]} banks
+        screens (set (map first world/screens))]
+    (is (seq banks) "the screens' data is in banks of its own")
+    (is (= screens (set (for [{:keys [labels]} banks
                             label (keys labels)
                             :when (= "blocks" (namespace label))]
                         (keyword (name label)))))
-        "every room's blocks are in a bank")
+        "every screen's blocks are in a bank")
     (is (every? #(< (get labels %) 0xC000) [:main :nmi]) "the main loop and NMI are in the first bank")
     (is (>= (get labels :copy-from-bank) 0xC000) "the routine that switches banks is in the last")
-    (is (= #{:room-blocks :room-attrs :room-solid}
-           (set (filter #{:room-blocks :room-attrs :room-solid} (keys symbols)))))))
+    (is (= #{:screen-blocks :screen-attrs :screen-solid}
+           (set (filter #{:screen-blocks :screen-attrs :screen-solid} (keys symbols)))))))
 
 ;; ---------------------------------------------------------------------------
 ;; The cave
@@ -885,7 +885,7 @@
 
 (deftest the-hole-in-the-field-leads-to-the-cave
   (let [m (go-to! (game) :field-right 100 100)]
-    (is (= :room (state m)))
+    (is (= :screen (state m)))
     (harness/poke-at! m (inc (addr m :player/x)) 18)
     (harness/poke-at! m (inc (addr m :player/y)) 170)    ; feet in the hole
     (harness/frames! m 3)
@@ -966,8 +966,8 @@
   (let [m (in-the-cave)]
     (put-in-cave! m (- (* 16 60) 4) 176)
     (harness/frames! m 4)
-    (is (= :room (state m)))
-    (is (= (:room world/cave-mouth) (room m)))
+    (is (= :screen (state m)))
+    (is (= (:screen world/cave-mouth) (screen m)))
     (is (= [(:x world/cave-mouth) (:y world/cave-mouth)] (where m)))
     (is (= (:facing world/cave-mouth) (facing m)))))
 
