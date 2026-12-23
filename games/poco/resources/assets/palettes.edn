@@ -7,6 +7,10 @@
  :grass       [:light-green :dark-green :light-yellow]
  ;; two greens darker than the grass, and the trunk ($0A, $0B, $07)
  :trees       [0x0A 0x0B 0x07]
+ ;; the dark forest, on black: Dan's olives for the firs and the undergrowth, and a trail in dark
+ ;; brown. The colors are in the order that suits the tiles drawn for :trees and for the path
+ :forest       [0x18 0x08 0x07]
+ :forest-trail [0x17 0x07 0x08]
  :water       [:azure :light-azure :white]
  :flame       [:light-yellow :light-orange :red]
  ;; grays, by number: this emulator's :light-gray ($3D) is pinkish and its :gray ($10) beige,

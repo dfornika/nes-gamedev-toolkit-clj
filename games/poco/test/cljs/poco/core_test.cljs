@@ -5,6 +5,7 @@
   (:require [cljs.test :refer [deftest is testing]]
             [cartridj.chr :as chr]
             [poco.art :as art]
+            [poco.blocks :as blocks]
             [poco.menu :as menu]
             [poco.room :as room]
             [cartridj.screen :as screen]
@@ -199,10 +200,10 @@
     (is (= home (screen m)) "and back again")
     (is (= :left (facing m)))
     (testing "the way is a gap: a wall elsewhere is just a wall"
-      (let [m (game)]
-        (is (nil? (get-in (the home) [:exits :down])) "(the start screen has no way south)")
+      (let [m (go-to! (game) :prairie-centre 112 130)]
+        (is (nil? (get-in (the :prairie-centre) [:exits :down])) "(there's no way south from the middle of Prairie Avenue)")
         (walk! m :down 200)
-        (is (= home (screen m)) "so the south of it is a wall")
+        (is (= :prairie-centre (screen m)) "so the south of it is a wall")
         (is (< (second (where m)) 208))))))
 
 (defn- full-speed-run
@@ -552,7 +553,7 @@
         (is (not (green id [8 15])))))
     (testing "every number of neighbors has a block"
       (is (= 47 (count (filter #(= :path (:edged %)) (:metatiles art/background)))))
-      (is (<= (count art/metatiles) 256) "a block's number is a byte"))))
+      (is (<= (count blocks/numbering) 256) "a block's number is a byte"))))
 
 (deftest the-water-has-banks
   (let [ids (mapv #(mapv world/legend %) (#'world/with-edges ["....." ".~~~." ".~~~." ".~~~." "....."]))
@@ -567,8 +568,38 @@
           [r row] (map-indexed vector rows), [c ch] (map-indexed vector row)]
     (case (world/legend ch)
       :fir-top (is (= :fir-trunk (world/legend (get-in rows [(inc r) c]))) (str "no trunk under the fir at " [c r] " in " screen-name))
+      :dark-fir-top (is (= :dark-fir-trunk (world/legend (get-in rows [(inc r) c]))) (str "no trunk under the dark fir at " [c r] " in " screen-name))
+      :dark-fir-trunk (is (= :dark-fir-top (world/legend (get-in rows [(dec r) c]))) (str "no top on the dark fir at " [c r] " in " screen-name))
       :fir-trunk (is (= :fir-top (world/legend (get-in rows [(dec r) c]))) (str "no top on the fir at " [c r] " in " screen-name))
       nil)))
+
+(deftest round-the-block-and-into-the-woods
+  (testing "down the side road, along Prairie Avenue and back up to Oriole"
+    (let [m (go-to! (game) :oriole-west 80 170)]
+      (doseq [[button there] [[:down :prairie-west] [:down nil] [:right :prairie-centre] [:right :prairie-east]]]
+        (if there
+          (do (walk-out! m button 400) (is (= there (screen m))) (harness/frames! m 3))
+          (walk! m button 90)))                             ; from the side road to the avenue
+      (walk! m :right 80)
+      (walk-out! m :up 400)
+      (is (= :oriole-east (screen m)))))
+  (testing "into the house on Prairie Avenue, and out"
+    (let [m (go-to! (game) :prairie-centre 112 110)]
+      (walk-out! m :up 200)
+      (is (= :dans-house (screen m)))
+      (harness/frames! m 3)
+      (walk-out! m :down 200)
+      (is (= :prairie-centre (screen m)))))
+  (testing "from the field into the forest, on black, and back"
+    (let [m (go-to! (game) :field-right 210 76)]
+      (walk-out! m :right 200)
+      (is (= :dark-forest (screen m)))
+      (harness/frames! m 3)
+      (is (= 0x0F (aget (:vram m) 0x3F00)) "the backdrop is black")
+      (walk-out! m :left 200)
+      (is (= :field-right (screen m)))
+      (harness/frames! m 3)
+      (is (= art/backdrop (aget (:vram m) 0x3F00)) "and green again"))))
 
 (deftest the-menus-have-their-letters
   ;; a screen with a house in it puts the house's tiles over the menus'
