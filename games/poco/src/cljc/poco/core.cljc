@@ -707,11 +707,77 @@
                      (gen/move :message (room/at :pickup-message))
                      (rt/transition :talk))])]))
 
+(def buy
+  (sub/sub
+   :buy
+   "The player has pressed A at the thing for sale that's number X of the screen's :wares (see
+  poco.world): it's theirs, if they have the coins and don't have one already, and the
+  game says which. The price comes off the two digits of :coin-digits."
+   (let [ones [:+ :coin-digits 1]
+         pay (asm/genlabel "pay")
+         done (asm/genlabel "bought")
+         say (fn [message] [message [:sta :message] (rt/transition :talk)])]
+     [[:lda (room/at :ware-bit) :x]
+      [:and :items]
+      (gen/when-flag :not-zero
+                     (say [:lda [:imm (talk/number [:have-one])]])
+                     [:jmp done])
+      ;; ten coins or more is enough for anything
+      [:lda :coin-digits]
+      [:bne pay]
+      [:lda ones]
+      [:cmp (room/at :ware-price) :x]
+      [:bcs pay]
+      (say [:lda (room/at :ware-dear) :x])
+      [:jmp done]
+      [:label pay]
+      [:lda ones]
+      [:sec]
+      [:sbc (room/at :ware-price) :x]
+      (gen/when-flag :no-carry           ; below zero: take one of the tens
+                     [:dec :coin-digits]
+                     [:clc] [:adc [:imm 10]])
+      [:sta ones]
+      [:lda :items]
+      [:ora (room/at :ware-bit) :x]
+      [:sta :items]
+      (say [:lda (room/at :ware-sold) :x])
+      [:label done]])))
+
+(def ^:private at-sign
+  (sub/sub
+   :at-sign
+   "The player has pressed A at a sign, or something else to face, and `probe` has just looked at
+  it: :rt/px is its x, and Y the row of its block. If it's for sale (one of the screen's :wares) they
+  buy it, and if not the game says what's on the screen's :sign."
+   (let [more (asm/genlabel "ware")
+         no-ware (asm/genlabel "noware")
+         done (asm/genlabel "signed")]
+     [[:tya] (repeat 4 [:asl :a]) [:sta :rt/temp]
+      [:lda :rt/px] (repeat 4 [:lsr :a]) [:ora :rt/temp] [:sta :rt/temp]
+      [:ldx [:imm 0]]
+      [:label more]
+      [:lda (room/at :ware-at) :x]
+      [:cmp [:imm room/none]]
+      [:beq no-ware]
+      [:cmp :rt/temp]
+      (gen/when-flag :equal (call buy) [:jmp done])
+      [:inx]
+      [:cpx [:imm room/most-wares]]
+      [:bne more]
+      [:label no-ware]
+      [:lda (room/at :sign)]
+      [:cmp [:imm room/none]]
+      (gen/when-flag :not-equal
+                     [:sta :message]
+                     (rt/transition :talk))
+      [:label done]])))
+
 (def read-sign
   (sub/sub
    :read-sign
    "A reads a sign: if the player faces one, close enough, the game says
-  what it says (the :sign of the screen, in poco.world)."
+  what it says (the :sign of the screen, in poco.world), or sells it to them (its :wares)."
    (let [done (asm/genlabel "read")
          {:keys [left right top bottom]} feet
          middle (quot (+ left right) 2)
@@ -727,11 +793,7 @@
                          (rt/probe (gen/whole :player/x) dx (gen/whole :player/y) dy)
                          (rt/on-kinds
                           [:sign]
-                          [[:lda (room/at :sign)]
-                           [:cmp [:imm room/none]]
-                           (gen/when-flag :not-equal
-                                          [:sta :message]
-                                          (rt/transition :talk))])
+                          (call at-sign))
                          [:jmp done])])
        [:label done]]))))
 
@@ -870,6 +932,13 @@
          [:lda [:imm p]] [:sta (oam i 2) :x]
          [:lda [:imm (+ 8 (* 10 i))]] [:sta (oam i 3) :x]])
       [:txa] [:clc] [:adc [:imm (* 4 max-hearts)]] [:sta :rt/oam-next]])))
+
+(def draw-coin-counter
+  (sub/sub
+   :draw-coin-counter
+   "The coin counter, in the black bar at the top right: a coin and two digits."
+   (let [digit (fn [i] [[:lda [:+ :coin-digits i]] [:clc] [:adc [:imm (tileset/tile art/sprite-tiles :digits)]]])]
+     (rt/sprite-text 208 7 [(tileset/tile art/sprite-tiles :coin-icon) (digit 0) (digit 1)] art/coin-slot))))
 
 (def swing-stick
   (sub/sub
@@ -1137,8 +1206,8 @@
 
 (def ^:private most-sprites
   "The most enemies and people a screen can have: the NES draws 64 sprites, a character is up to 8,
-  and the player and the hearts take theirs first."
-  (quot (- 64 max-hearts 8) 8))
+  and the player, the hearts and the coin counter (3) take theirs first."
+  (quot (- 64 max-hearts 3 8) 8))
 
 (defn- enemy-tables
   "What the code for enemies (see `each-enemy`) reads: how each starts out, how it behaves, its pictures; and the player's `boxes`."
@@ -1450,6 +1519,7 @@
             (call draw-player-unless-flickering)
             (call draw-characters)
             (call draw-hearts)
+            (call draw-coin-counter)
             (rt/when-pressed :start (rt/transition :items))
             (rt/when-pressed :select (rt/transition :title))]})
 
@@ -1581,13 +1651,6 @@
                                   (gen/if-flag :zero
                                                (rt/animated :rt/sx (field :y) (beetle false) (assoc with-y :every 8))
                                                (rt/animated :rt/sx (field :y) (beetle true) (assoc with-y :every 8)))]})))]))))
-
-(def draw-coin-counter
-  (sub/sub
-   :draw-coin-counter
-   "The coin counter, in the black bar at the top right: a coin and two digits."
-   (let [digit (fn [i] [[:lda [:+ :coin-digits i]] [:clc] [:adc [:imm (tileset/tile art/sprite-tiles :digits)]]])]
-     (rt/sprite-text 208 7 [(tileset/tile art/sprite-tiles :coin-icon) (digit 0) (digit 1)] art/coin-slot))))
 
 (defn- cave-sprite-colors
   "Inside draw-screen: the beetle's colors, in the guests' sprite palette (the coins use the player's)."

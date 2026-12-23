@@ -375,16 +375,22 @@
   "The background's graphics that any screen of the world can need: tile 0 is blank, then the blocks'
   tiles (:blocks, each different tile once: see `block`), and the text box's font."
   [[:blank  [chr/blank]]
-   [:blocks (->> (remove :picture (:metatiles background))
+   [:blocks (->> (remove #(or (:picture %) (:apart %)) (:metatiles background))
                  (mapcat (comp chr/tiles :pixels))
                  distinct
                  (remove #{chr/blank})
                  vec)]
    [:box-font box-font]])
 
-(def ^:private menu-only
-  "The background's graphics that only the title and the items screen use."
-  (into [[:font font/tiles]
+(def ^:private not-by-houses
+  "The background's graphics that a screen with a picture in it doesn't need: the tiles of the blocks that
+  are `:apart true` in tiles.edn, and what only the title and the items screen use."
+  (into [[:apart (->> (filter :apart (:metatiles background))
+                      (mapcat (comp chr/tiles :pixels))
+                      distinct
+                      (remove (set (mapcat second everywhere)))
+                      vec)]
+         [:font font/tiles]
          [:slot items/slot]]
         ;; each item's picture: 2x2 tiles
         (for [{:keys [id drawing]} items/items]
@@ -392,14 +398,14 @@
 
 (def tiles
   "The background's graphics, with names (see cartridj.tileset): the
-  first pattern table. First what's needed `everywhere`, then what's `menu-only`.
+  first pattern table. First what's needed `everywhere`, then what's `not-by-houses`.
   The pictures' own tiles aren't here: see `tile-banks`."
-  (tileset/tileset (into everywhere menu-only)))
+  (tileset/tileset (into everywhere not-by-houses)))
 
 (def tile-banks
   "For each picture, the background's graphics in a screen that has it:
   {picture tiles}. They're those that `tiles` starts with (`everywhere`), with the same numbers,
-  and then the picture's own, over the ones that are `menu-only` (so the title and the items
+  and then the picture's own, over the ones that are `not-by-houses` (so the title and the items
   screen have to switch back to `tiles`). The cartridge switches between them, so each picture has
   all the room that leaves."
   (into (sorted-map)
