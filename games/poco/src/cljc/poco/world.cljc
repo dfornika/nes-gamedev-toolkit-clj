@@ -488,6 +488,11 @@
      ;; there's always another slice at home: it's here whenever the player isn't carrying one
      :pickup {:item :pizza, :at [11 4]}
      :door {:to :prairie-centre, :x 112, :y 108, :facing :down}
+     ;; Dan's mom and dad
+     :npcs [{:kind :bruno, :name "DAD", :x 72, :y 80
+             :says ["BE HOME BEFORE THE STREET LIGHTS COME ON."]}
+            {:kind :denise, :name "MOM", :x 104, :y 80
+             :says ["THERE'S ALWAYS PIZZA IF YOU'RE HUNGRY."]}]
      :rows ["BBBBBBBBBBBBBBBB"
             "################"
             "#______________#"

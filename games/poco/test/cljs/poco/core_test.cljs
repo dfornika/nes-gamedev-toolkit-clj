@@ -71,7 +71,7 @@
         base (tileset/tile art/tiles :box-font)
         letter (fn [col row]
                  (let [i (- (aget (:vram m) (+ 0x2000 (* 32 row) col)) base)]
-                   (if (< -1 i (count font/characters)) (nth font/characters i) "~")))]
+                   (nth (concat font/characters (keys art/more-letters)) i "~")))]
     (vec (for [row [0 2 4 6]]
            (str/trim (apply str (map #(letter % (+ top row)) (range 4 28))))))))
 
@@ -321,9 +321,10 @@
   (testing "Ron's moustache is in front of his face"
     (is (= (art/pieces :ron-moustache-01 false) (take 2 (art/character-pieces :ron))))
     (is (= (art/pieces :ron-body-01 false) (drop 2 (art/character-pieces :ron)))))
+  (is (= [#{} #{:denise-body}] (map art/guests-of [:bruno :denise])) "so they can be in a room together")
   (is (= 3 art/guest-slot) "the player takes three palettes, leaving the fourth to a screen's guest")
   (testing "everything a character is drawn in is a palette the cartridge has"
-    (doseq [kind [:teenager :ron :shopkeeper]
+    (doseq [kind [:teenager :ron :shopkeeper :bruno :denise]
             step (range 3)
             direction art/directions
             :let [palettes-used (set (for [[_ _ _ p] (art/character-pieces kind step direction)] (bit-and p 3)))]]
@@ -901,6 +902,15 @@
       (is (= :talk (state m)))
       (finish-talking! m)
       (is (not (there? m)) "and it's off the floor"))))
+
+(deftest mom-and-dad-are-home
+  (doseq [{:keys [x y kind name says]} (:npcs (the :dans-house))
+          :let [m (go-to! (game) :dans-house x (+ y 8))]]
+    (harness/poke-at! m :facing (.indexOf art/directions :up))
+    (tap! m :a) (harness/frames! m 120)
+    (is (= (talk/number [:npc :dans-house kind]) (harness/peek-at m :message)))
+    (is (str/starts-with? (first (window-rows m)) (str name " ")) "under the name on the window")
+    (is (= (talk/wrap (first says)) (remove empty? (rest (window-rows m)))))))
 
 (deftest honey-and-milk
   (let [{:keys [wares npcs]} (the :honey-and-milk)
