@@ -1239,9 +1239,9 @@
     (call draw-enemies)]))
 
 (def ^:private most-sprites
-  "The most enemies and people a screen can have: the NES draws 64 sprites, a character is up to 8,
-  and the player, the hearts and the coin counter (3) take theirs first."
-  (quot (- 64 max-hearts 3 8) 8))
+  "The most sprites a screen's enemies and people can take: the NES draws 64, and the player (8), the
+  hearts and the coin counter (3) take theirs first."
+  (- 64 max-hearts 3 8))
 
 (defn- enemy-tables
   "What the code for enemies (see `each-enemy`) reads: how each starts out, how it behaves, its pictures; and the player's `boxes`."
@@ -1255,8 +1255,8 @@
       (throw (ex-info "`enemies` has to be in the order of the screens: a screen's are next to each other" {})))
     (when (> (count kinds) 16)
       (throw (ex-info (str "There are " (count kinds) " kinds of enemy, and room for 16") {})))
-    (doseq [name world/screen-names :let [n (count (standing-in name))] :when (> n most-sprites)]
-      (throw (ex-info (str "The screen " (pr-str name) " has " n " people and enemies: there are only sprites for " most-sprites) {})))
+    (doseq [name world/screen-names :let [n (reduce + (map #(count (art/character-pieces (:kind %))) (standing-in name)))] :when (> n most-sprites)]
+      (throw (ex-info (str "The screen " (pr-str name) "'s people and enemies take " n " sprites: there are only " most-sprites) {})))
     {:enemy-count [(count enemies)]
      :enemy-start-hp (per-enemy :hp)
      :enemy-start-x (per-enemy :x)

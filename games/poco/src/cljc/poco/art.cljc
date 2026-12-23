@@ -141,13 +141,15 @@
           (or pose (throw (ex-info (str (pr-str kind) " has no pictures facing " (pr-str direction)) {}))))))))
 
 (defn character-pieces
-  "What to draw for an enemy or NPC of `kind` (:teenager, :dad) facing
+  "What to draw for an enemy or NPC of `kind` (:teenager, :ron) facing
   `direction`: standing, or (`step` 1, 2, ...) a picture of its :walk if
-  it has one."
+  it has one. A picture that goes :over it comes first, as the NES
+  draws earlier sprites in front."
   ([kind] (character-pieces kind 0 :down))
   ([kind step direction]
-   (let [{:keys [stand walk flip?]} (character-pose kind direction)]
-     (pieces (get (vec (cons stand walk)) step stand) (boolean flip?)))))
+   (let [{:keys [stand walk over flip?]} (character-pose kind direction)]
+     (vec (concat (when over (pieces over (boolean flip?)))
+                  (pieces (get (vec (cons stand walk)) step stand) (boolean flip?)))))))
 
 (defn walks?
   "Does a character of this `kind` have pictures of walking?"
@@ -156,12 +158,12 @@
 
 (defn guests-of
   "The characters whose palettes a character of this `kind` (:teenager,
-  :dad) needs loaded: none if every picture of it fits the shared palettes."
+  :ron) needs loaded: none if every picture of it fits the shared palettes."
   [kind]
   (let [named (into {} (map (juxt :name :character)) (:frames art))]
     (set (for [direction directions
-               :let [{:keys [stand walk]} (character-pose kind direction)]
-               picture (mapcat #(if (vector? %) % [%]) (cons stand walk))
+               :let [{:keys [stand walk over]} (character-pose kind direction)]
+               picture (mapcat #(if (vector? %) % [%]) (concat [stand] walk (when over [over])))
                :let [who (named picture)]
                :when (contains? guest-palettes who)]
            who))))

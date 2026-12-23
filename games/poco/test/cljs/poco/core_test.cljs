@@ -296,10 +296,13 @@
 
 (deftest guests-bring-their-own-sprite-palettes
   (is (= #{:teenager} (art/guests-of :teenager)) "the teenager brings his black")
-  (is (= #{:bruno} (art/guests-of :dad)) "the dad is Bruno, who brings a palette of his own")
+  (is (= #{:ron-body} (art/guests-of :ron)) "Ron brings his white shirt and blue shorts")
+  (testing "Ron's moustache is in front of his face"
+    (is (= (art/pieces :ron-moustache-01 false) (take 2 (art/character-pieces :ron))))
+    (is (= (art/pieces :ron-body-01 false) (drop 2 (art/character-pieces :ron)))))
   (is (= 3 art/guest-slot) "the player takes three palettes, leaving the fourth to a screen's guest")
   (testing "everything a character is drawn in is a palette the cartridge has"
-    (doseq [kind [:teenager :dad]
+    (doseq [kind [:teenager :ron :shopkeeper]
             step (range 3)
             direction art/directions
             :let [palettes-used (set (for [[_ _ _ p] (art/character-pieces kind step direction)] (bit-and p 3)))]]
@@ -409,7 +412,7 @@
       (is (pos? (bit-and bit (harness/peek-at m :items))))
       (is (= :screen (state m)) "and doesn't say so again"))))
 
-(deftest the-dad-can-be-talked-to
+(deftest ron-can-be-talked-to
   (let [m (below-the-pickup! (game))
         {:keys [x y]} (first (:npcs (the house)))]
     (walk! m :up 70)                                ; picks up the sword (if that's what's there)
@@ -425,7 +428,7 @@
       (tap! m :a)
       (harness/frames! m 3)
       (is (= :talk (state m)))
-      (is (= (talk/number [:npc house :dad]) (harness/peek-at m :message)))
+      (is (= (talk/number [:npc house :ron]) (harness/peek-at m :message)))
       (tap! m :a)
       (harness/frames! m 3)
       (is (= :screen (state m))))
@@ -1039,7 +1042,7 @@
 
 (deftest too-big-a-crowd
   (with-redefs [poco/enemies (apply crowd-at (for [i (range 7)] [(+ 20 (* 28 i)) 112]))]
-    (is (thrown-with-msg? js/Error #"7 people and enemies" (poco/build)))))
+    (is (thrown-with-msg? js/Error #"people and enemies take 56 sprites" (poco/build)))))
 
 (deftest a-world-with-no-enemies
   (with-redefs [poco/enemies []]

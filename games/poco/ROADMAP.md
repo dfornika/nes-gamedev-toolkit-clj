@@ -27,17 +27,17 @@ see "Assets as data" and "The asset pipeline" in the toolkit's roadmap.
 Each of these uses what's there:
 
 1. **NPCs to talk to.** *Started*: a screen's `:npcs` stand there, can't be
-   walked through, and say two lines when faced and A is pressed (the dad in
-   the house, drawn as the player for now). Still to do: their own art, which
+   walked through, and say two lines when faced and A is pressed (Ron,
+   Jeff's dad, in Jeff's house). Still to do: more people's art, which
    needs the colors of the people in a screen to fit in its sprite palettes:
    the player takes three of the four, and a screen loads one more for its
    guest (**done**: see "Colors of the sprites" in the README); a longer talk than two lines; and
-   the dad giving the wooden sword.
+   Ron (Jeff's dad) giving the wooden sword.
 2. **Using an item.** B swings the stick (two pictures per direction:
    `poses.edn`), and it hits: a box just past the player's feet
    (`swing-reach`, 10 pixels: a wimpy weapon; the debugger's "Swing" overlay
    draws it), against enemies' feet. An enemy has `:hp` hits, flickers when
-   hit and is gone at zero. The wooden sword (from the dad) reaches 16 and takes two hits off; still to do: the swing pictures should show it, and the reach and damage belong to the
+   hit and is gone at zero. The wooden sword (from Ron) reaches 16 and takes two hits off; still to do: the swing pictures should show it, and the reach and damage belong to the
    equipped item (a marker on the items screen), so the items screen gets
    an "equipped" marker; the firecracker goes bang. The pizza restores a heart (**done**: A on the items screen).
 3. **Hearts.** A health variable, shown at the top of the screen, and a way to
