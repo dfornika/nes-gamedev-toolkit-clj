@@ -239,10 +239,10 @@
    [:coin-index :u8 {:doc "Counting the cave's coins as they're put out"}]
    (:variable things)
    ;; the screen the player is in, copied out of the bank it's kept in (see `load-screen`)
-   [:room [:array room/size :u8] {:doc "The screen's exits, doors, sign, item, people and colors: see poco.room/layout"}]
-   [:screen-blocks [:array blocks/blocks-size :u8] {:doc "The screen's blocks: which block is where (and the words in the text box, while it's drawn)"}]
-   [:screen-attrs [:array blocks/attributes-size :u8] {:doc "The screen's attribute bytes"}]
-   [:screen-solid [:array blocks/solid-size :u8] {:doc "What's solid in the screen (see cartridj.screen/kind-columns)"}]])
+   [:room [:array room/size :u8] {:doc "The screen's exits, doors, sign, item, people and colors: see poco.room/layout" :hide true}]
+   [:screen-blocks [:array blocks/blocks-size :u8] {:doc "The screen's blocks: which block is where (and the words in the text box, while it's drawn)" :hide true}]
+   [:screen-attrs [:array blocks/attributes-size :u8] {:doc "The screen's attribute bytes" :hide true}]
+   [:screen-solid [:array blocks/solid-size :u8] {:doc "What's solid in the screen (see cartridj.screen/kind-columns)" :hide true}]])
 
 ;; ---------------------------------------------------------------------------
 ;; Code generators
