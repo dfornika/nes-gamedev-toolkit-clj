@@ -81,7 +81,22 @@ no exporting. Then:
 3. Say where it stands in a screen in `world.cljc`: `:pictures [{:picture :brents-house :at [7 2]}]`. It covers
    whatever the rows say there.
 
-After changing the drawing, it's just step 2 again. What to know while drawing:
+After changing the drawing, it's just step 2 again.
+
+**A template and a checker, for LibreSprite.** `sprites/free-form/template.ase` is one screen of grass, with PoCo for
+scale and the palettes a house can use along the bottom, to pick colors from. Open it, *save it under another name*,
+and draw on the layer called `house`, not touching PoCo or the swatches (they're left out when the house is cut up,
+as long as they stand apart from it). Its color 0, the pink one, is see-through; black is the next one.
+
+`libresprite/nes-check.js` tells you, without leaving the editor, what step 2 would say. To install it, copy it into the
+folder that Scripts > Open Folder opens, then Scripts > Rescan scripts. Run it from that menu with a drawing open:
+it shows the house cut into blocks, with a red box round any that can't work and a yellow one round any that need a second
+palette of the house's own, and says what to put in `tiles.edn` and `palettes.edn`. "Next problem" selects each
+in the drawing, and the grid moves to where the blocks are cut. It never changes a pixel, but it does change the selection. After
+changing a palette, `clojure -T:build palettes` puts the new colors in the script: copy it over again. (It's
+JavaScript, for LibreSprite 1.3. Aseprite's scripts are Lua, so it won't run there, but the template will open.)
+
+What to know while drawing:
 
 - Give it an outline with no gaps: the canvas is taken away up to the outline, so white walls on a white canvas are fine.
 - Only the biggest thing on the canvas is taken. Anything standing apart from it is left out. With two houses on
@@ -89,8 +104,10 @@ After changing the drawing, it's just step 2 again. What to know while drawing:
 - Each 16x16 block can have three colors and the grass's green. The drawing is never repainted.
 - Big plain areas and straight lines are cheap; slopes and details cost tiles. A house can have
   about 90 different 8x8 tiles (Brent's takes 81, Jeff's 66); the import says how many yours has.
-- A screen has four palettes, and three are taken (grass, trees, wood), so a house shares the fourth with the
-  road: `:asphalt` (gray, white and black) at Brent's, `:cedar` (gray and two browns) at Jeff's.
+- A screen has four palettes. Three are the same on every street (grass, trees, wood), so a house has the fourth, which it
+  shares with the road: `:asphalt` (gray, white and black) at Brent's, `:cedar` (gray and two browns) at Jeff's.
+  But a house can use the other three as well, a block at a time: `:palettes [:asphalt :wood]` is
+  a gray house that can have a wooden door, if the door fills whole blocks.
 - A screen can have one kind of picture. Each has a set of 256 tiles of its own, with the 165 that every screen
   has first (scenery, letters, items), and the cartridge switches to it when the screen's drawn (`art/tile-banks`).
 
