@@ -407,6 +407,53 @@
       (harness/frames! m 16)
       (is (zero? (teenager-hp m)) "and doesn't count below zero"))))
 
+(defn- armed! [m] (harness/poke-at! m :items (bit-or 2r1111 sword-bit)) m)
+
+(deftest the-sword-slashes
+  (let [oam (fn [m] (for [i (range 64)
+                          :let [[y tile a x] (map #(harness/peek-at m (+ (addr m :oam) (* 4 i) %)) (range 4))]
+                          :when (not= 0xFF y)]
+                      [x y tile a]))
+        slash-tiles (set (for [d art/directions s (range 1 4) [tile] (art/slash-pieces d s)] tile))
+        slash (fn [m] (filter (fn [[_ _ tile]] (slash-tiles tile)) (oam m)))
+        swing! (fn [m x y direction]
+                 (go-to! m home x y)
+                 (harness/poke-at! m :facing (.indexOf art/directions direction))
+                 (harness/hold! m :b) (harness/frames! m 2)
+                 (is (empty? (slash m)) "not while it's held up")
+                 (harness/hold! m) (harness/frame! m))]
+    (testing "three pictures, sweeping past, each way"
+      (doseq [direction art/directions
+              :let [m (armed! (game))
+                    [ox oy] (art/slash-places direction)
+                    expected (fn [stage] (set (for [[tile dx dy a] (art/slash-pieces direction stage)]
+                                                [(+ 80 ox dx) (+ 128 oy dy) tile a])))]]
+        (swing! m 80 128 direction)
+        (let [seen (loop [n 0 seen []]
+                     (if (= n poco/sword-frames) seen (let [now (set (slash m))] (harness/frame! m) (recur (inc n) (conj seen now)))))]
+          (is (= (map expected [1 2 3]) (remove empty? (dedupe seen))) (str direction)))
+        (harness/frames! m 3)
+        (is (empty? (slash m)) "and it's gone")
+        (is (zero? (pose m)))))
+    (testing "at the side of the screen, what's past the edge isn't drawn on the other side"
+      (let [m (armed! (game))]
+        (swing! m 6 128 :left)
+        (harness/frames! m 3)
+        (is (every? (fn [[x]] (< x 32)) (slash m)))))
+    (testing "the stick has none"
+      (let [m (doto (game) (harness/poke-at! :items 2r1111))]
+        (swing! m 80 128 :right)
+        (is (empty? (slash m)))))))
+
+(deftest the-sword-reaches-as-far-as-its-slash
+  (doseq [[gap hit?] [[(- poco/sword-reach 2) true] [(+ poco/sword-reach 3) false]]]
+    (let [m (armed! (in-the-park! gap :right))]
+      (tap! m :b) (harness/frames! m 16)
+      (is (= (if hit? 1 3) (teenager-hp m)) (str gap " pixels away"))))
+  (testing "and the picture agrees, to a couple of pixels"
+    (let [[ox] (art/slash-places :right)]
+      (is (<= (abs (- (+ ox 24) (+ 12 poco/sword-reach))) 2)))))
+
 (defn- below-the-pickup!
   "In the house, three blocks below where the item lies, facing up, in line with it."
   [m]
@@ -1110,22 +1157,22 @@
     (+ (addr m k) before n)))
 
 (deftest a-crowd-of-teenagers
-  (let [places (for [i (range 6)] [(+ 48 (* 28 i)) 112])]
+  (let [places (for [i (range 5)] [(+ 48 (* 28 i)) 112])]
     (with-redefs [poco/enemies (apply crowd-at places)]
       (let [m (doto (game) (harness/poke-at! :items 2r1111) (harness/poke-at! :hearts 99))
             at (fn [n] [(harness/peek-at m (crowd m :enemy-x n)) (harness/peek-at m (crowd m :enemy-y n))])
             hp (fn [n] (harness/peek-at m (crowd m :enemy-hp n)))]
         (go-to! m park 8 100)
         (testing "each one starts in his own place, and they go their own ways"
-          (dotimes [n 6]
+          (dotimes [n 5]
             (harness/poke-at! m (crowd m :enemy-dir n) 4)
             (harness/poke-at! m (crowd m :enemy-timer n) 200)
             (harness/poke-at! m (crowd m :enemy-x n) (first (nth places n)))
             (harness/poke-at! m (crowd m :enemy-y n) 112))
-          (harness/poke-at! m (crowd m :enemy-dir 5) 0)
+          (harness/poke-at! m (crowd m :enemy-dir 4) 0)
           (harness/frames! m 10)
-          (is (= (take 5 places) (map at (range 5))) "the ones standing still")
-          (is (= [193 112] (at 5)) "and the one walking right, 5 pixels in 10 frames"))
+          (is (= (take 4 places) (map at (range 4))) "the ones standing still")
+          (is (= [165 112] (at 4)) "and the one walking right, 5 pixels in 10 frames"))
         (testing "a swing hits the one in front of the player, and nobody else"
           (harness/poke-at! m (inc (addr m :player/x)) (- (first (at 2)) 12))
           (harness/poke-at! m (inc (addr m :player/y)) 112)
@@ -1133,13 +1180,13 @@
           (harness/poke-at! m :items 1)
           (tap! m :b)
           (harness/frames! m 14)
-          (is (= [3 3 2 3 3 3] (map hp (range 6)))))
+          (is (= [3 3 2 3 3] (map hp (range 5)))))
         (testing "out of hits, he's gone, and the others aren't"
           (harness/poke-at! m (crowd m :enemy-hp 2) 1)
           (harness/poke-at! m (crowd m :enemy-hurt 2) 0)
           (tap! m :b)
           (harness/frames! m 40)
-          (is (= [3 3 0 3 3 3] (map hp (range 6)))))))))
+          (is (= [3 3 0 3 3] (map hp (range 5)))))))))
 
 (deftest everybody-starts-on-open-ground
   (is (empty? (:enemies (the home))) "nobody bothers you where the game starts")
@@ -1152,8 +1199,8 @@
           (str "the teenager at " [x y] " in " screen-name " is standing in " (pr-str ch))))))
 
 (deftest too-big-a-crowd
-  (with-redefs [poco/enemies (apply crowd-at (for [i (range 7)] [(+ 20 (* 28 i)) 112]))]
-    (is (thrown-with-msg? js/Error #"people and enemies take 56 sprites" (poco/build)))))
+  (with-redefs [poco/enemies (apply crowd-at (for [i (range 6)] [(+ 20 (* 28 i)) 112]))]
+    (is (thrown-with-msg? js/Error #"people and enemies take 48 sprites" (poco/build)))))
 
 (deftest a-world-with-no-enemies
   (with-redefs [poco/enemies []]

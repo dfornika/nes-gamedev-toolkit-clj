@@ -191,7 +191,7 @@ time). The numbers (`enemy-walk-frames`, `enemy-pause-odds`,
 flickers after a hit, can't walk through walls or the player, and only moves
 in the screen you're in.
 
-**More enemies** are more entries in a screen's `:enemies`: up to six characters a screen,
+**More enemies** are more entries in a screen's `:enemies`: up to five characters a screen,
 people included (the NES draws 64 sprites, and each takes 8). The code for them is there once and
 runs for each in turn (`each-enemy` in `core.cljc`), with an enemy's number in X; what's
 different about each is in tables (`enemy-tables`), 5 bytes an enemy, and what changes is in
@@ -237,6 +237,13 @@ Each string starts a new line, and `:page` between two of them waits for A and s
 
 **The bar:** the first row of every screen's map (`BBBBBBBBBBBBBBBB`, 16 pixels) is a black bar across the top of the screen, where the hearts are. It's the last color of `:wood` (the dark brown it was is black now; the bricks' outlines and the text box are black too), so it's the same in every screen. A screen's top, and its gap for an exit up, is the second row; leaving by the top is walking up into the bar. The map check says if a first row isn't the bar.
 
+**The sword's slash** is three pictures for each way the player faces, in `sprites/effects`:
+`slash-right-01.png` to `-03` (24x32; the left's are these, mirrored), and `slash-down-` and `slash-up-` (32x24).
+They have to use the colors of one of the player's palettes. The first and last are the two halves of the second,
+which saves tiles, but they don't have to be. `art/slash-places` says where they go. The pictures of
+the player holding the sword are `player-sword-08.png` and so on: the swing's pictures, with a sword for the stick
+(`:sword` in `sprites/player/poses.edn`).
+
 ## Looking inside
 
 The emulator's tabs show the game's variables (`screen`, `facing`, `pose`,
@@ -271,7 +278,7 @@ Arriving in a screen copies all of it to RAM (`load-screen` in `core.cljc`: `:ro
 `:screen-attrs`, `:screen-solid`), and the rules read it there: `(room/at :sign)` is the sign of the
 screen the player's in, whichever that is. So the rules are written once, not once a screen, and a
 new screen takes 3 bytes of the 32 KB (where to find it). There's room for 254 screens. A screen can
-have 4 doors and 6 characters (people and enemies).
+have 4 doors and 6 characters (but there are only sprites for five of them: see "More enemies").
 
 The routine that switches banks (`:copy-from-bank`) is in the last bank, so it's there while the first
 isn't, and it's why drawing a screen has to happen with the NMI off (inside `draw-screen`).
@@ -337,6 +344,7 @@ D-pad left and right walk, **B runs**, **A jumps**.
 |---|---|---|
 | Walking speed, and how quickly they get to it and stop | 1.2 pixels a frame, reached in 6 frames and coasted down from in 6 | `pace-speeds` (a speed per frame of getting going: `[1.2]` is no inertia) |
 | How long the player stands still after a swing | 3 frames | `swing-frames` (6: half of it) |
+| The sword's slash: how far it hits, how far to each side, and how long it takes | 24 pixels, 6 pixels, 9 frames | `sword-reach`, `sword-sweep`, `slash-frames-each` (3 pictures of 3) |
 | Running speed (B held) | 2.5 | `:run-speed` |
 | Speeding up | 0.037 walking, 0.056 running (a frame, every frame) | `:walk-accel`, `:run-accel` |
 | Slowing down, nothing held | 0.051, on the ground only | `:friction` |
