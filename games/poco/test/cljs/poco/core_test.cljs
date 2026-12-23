@@ -6,6 +6,7 @@
             [cartridj.chr :as chr]
             [poco.art :as art]
             [poco.menu :as menu]
+            [poco.room :as room]
             [cartridj.screen :as screen]
             [cartridj.tileset :as tileset]
             [poco.check :as check]
@@ -962,7 +963,7 @@
         (is (= (:main labels) (harness/pc m)) "...and on to the game's, up to the top of its main loop")
         (testing "copying a screen's blocks out of its bank, on the chip"
           (let [{:keys [symbols banks]} (poco/build)
-                label (first (filter #(= "blocks" (namespace %)) (keys (:labels (first banks)))))
+                label (first (filter #(= "room" (namespace %)) (keys (:labels (first banks)))))
                 from (get (:labels (first banks)) label)
                 back 0x0300                              ; where the routine returns to: nothing is there
                 cpu (:cpu m)
@@ -974,7 +975,37 @@
             (harness/run-until! m back 10000)
             (is (= (vec (take 240 (drop (+ 16 (* 0x4000 (:number (first banks))) (- from 0x8000)) rom)))
                    (vec (for [i (range 240)] (aget ram (+ 0x400 i)))))
-                "the bytes of the screen are in RAM")))))))
+                "the first bytes of the screen are in RAM")))))))
+
+(deftest a-screen-has-a-record
+  (doseq [name world/screen-names]
+    (is (= room/size (count (room/record name poco/enemies))) (str name)))
+  (testing "arriving in a screen copies its record to :room"
+    (let [m (game)]
+      (doseq [name world/screen-names]
+        (go-to! m name 100 100)
+        (let [there (vec (for [i (range room/size)] (harness/peek-at m (+ (addr m :room) i))))]
+          ;; (the first byte, which tiles, is a label's until the cartridge is built)
+          (is (= (subvec (room/record name poco/enemies) 1) (subvec there 1)) (str name))
+          (is (= (zero? (first there)) (nil? (world/picture-in name))) (str name))))))
+  (testing "there's a limit to what fits in one"
+    (with-redefs [world/screens [[:crowded {:doors (repeat 5 {:to :cave})}]]
+                  world/screen-names [:crowded]]
+      (is (thrown-with-msg? js/Error #"5 doors" (room/record :crowded []))))))
+
+(deftest leaving-a-screen-is-the-last-thing-that-happens-in-it
+  (let [m (go-to! (game) park 100 100)
+        hearts (harness/peek-at m :hearts)]
+    ;; where the player will arrive on the next screen is where the teenager is on this one
+    (harness/poke-at! m (addr m :enemy-x) 222)
+    (harness/poke-at! m (addr m :enemy-y) 130)
+    (harness/poke-at! m (addr m :enemy-dir) 4)
+    (harness/poke-at! m (addr m :enemy-timer) 250)
+    (harness/poke-at! m (inc (addr m :player/x)) 1)
+    (harness/poke-at! m (inc (addr m :player/y)) 130)
+    (walk-out! m :left 60)
+    (is (not= park (screen m)))
+    (is (= hearts (harness/peek-at m :hearts)) "he can't hurt them on the way out")))
 
 (deftest the-screens-are-kept-in-banks
   (let [{:keys [labels symbols banks prg]} (poco/build)
@@ -982,13 +1013,14 @@
     (is (seq banks) "the screens' data is in banks of its own")
     (is (= screens (set (for [{:keys [labels]} banks
                               label (keys labels)
-                              :when (= "blocks" (namespace label))]
+                              :when (= "room" (namespace label))]
                           (keyword (name label)))))
-        "every screen's blocks are in a bank")
+        "every screen is in a bank")
+    (is (some #(= :messages (:name %)) banks) "and so are the words")
     (is (every? #(< (get labels %) 0xC000) [:main :nmi]) "the main loop and NMI are in the first bank")
     (is (>= (get labels :copy-from-bank) 0xC000) "the routine that switches banks is in the last")
-    (is (= #{:screen-blocks :screen-attrs :screen-solid}
-           (set (filter #{:screen-blocks :screen-attrs :screen-solid} (keys symbols)))))))
+    (is (= #{:room :screen-blocks :screen-attrs :screen-solid}
+           (set (filter #{:room :screen-blocks :screen-attrs :screen-solid} (keys symbols)))))))
 
 ;; ---------------------------------------------------------------------------
 ;; The cave

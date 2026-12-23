@@ -87,6 +87,11 @@
   "The bit that says the player has slot `i`'s item."
   (vec (for [i (range items/slots)] (bit-shift-left 1 i))))
 
+(defn item-bit
+  "The mask for the bit that says the player has `item` (an :id of poco.items)."
+  [item]
+  (bit-of (first (keep-indexed (fn [i {:keys [id]}] (when (= id item) i)) items/items))))
+
 (def starting-bits
   (reduce bit-or 0 (for [[i {:keys [id]}] (map-indexed vector items/items)
                          :when (items/starting id)]

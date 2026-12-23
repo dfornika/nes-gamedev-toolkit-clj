@@ -6,7 +6,7 @@
   is), for each screen with a :sign in poco.world (read it by facing it and
   pressing A), and for each of a screen's :npcs (talk by facing them, and A). The messages are numbered in the order they're listed
   here, and the game keeps that number in `message`; the words themselves
-  are a table in the ROM, 64 bytes each: two rows of the box, of 32 tiles
+  are a table in a bank of the ROM, 64 bytes each: two rows of the box, of 32 tiles
   (a blank at each side of the 28 letters)."
   (:require [cartridj.font :as font]
             [cartridj.tileset :as tileset]
@@ -41,7 +41,10 @@
   (font/encode (str "  " words (apply str (repeat (- width (count words)) \space)) "  ")
                (tileset/tile art/tiles :box-font)))
 
+(when (> (count messages) 255)
+  (throw (ex-info (str "There are " (count messages) " messages, and room for 255: a bank of the cartridge") {})))
+
 (def table
-  "Every message's 64 bytes."
+  "Every message's 64 bytes. They're in a bank of their own (see poco.core/build)."
   (vec (mapcat (fn [{[a b] :lines}] (concat (row a) (row (or b ""))))
                messages)))

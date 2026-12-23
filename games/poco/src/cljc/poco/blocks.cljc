@@ -31,17 +31,15 @@
 (def attributes-size "Bytes of a screen's attributes." 64)
 (def solid-size "Bytes of what's solid in a screen." 256)
 
-(defn screen-tables
-  "The tables for screen `name`, with its :rows (as in poco.world), its
-  `legend` and its `screen` (what cartridj.screen/screen made of it): its
-  blocks (240 bytes), attributes (64) and what's solid (as the runtime
-  looks it up), under :blocks/name, :attrs/name and :solid/name."
-  [name legend rows screen]
-  (let [number (zipmap numbering (range))
-        n (clojure.core/name name)]
-    {(keyword "blocks" n) (vec (for [row rows, ch row] (number (legend ch))))
-     (keyword "attrs" n) (:attributes screen)
-     (keyword "solid" n) (screen/kind-columns (:solid screen))}))
+(defn screen-bytes
+  "What the cartridge keeps of a screen's picture, with its :rows (as in poco.world), its
+  `legend` and its `screen` (what cartridj.screen/screen made of it): its blocks (240
+  bytes), then its attributes (64), then what's solid (256, as the runtime looks it up)."
+  [legend rows screen]
+  (let [number (zipmap numbering (range))]
+    (vec (concat (for [row rows, ch row] (number (legend ch)))
+                 (:attributes screen)
+                 (screen/kind-columns (:solid screen))))))
 
 (def draw-blocks
   (sub/sub

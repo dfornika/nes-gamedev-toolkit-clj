@@ -234,13 +234,28 @@ walks the player round and checks the walls, the walk and the doors.
 
 PoCo is an MMC1 cartridge (mapper 1): `:mapper :mmc1` in `core.cljc`. Its program
 is in the first bank (showing from reset) and runs on into the last, as on a
-plain NROM cartridge. The screens' data (each screen's blocks, attributes and what's
-solid, `poco.blocks/screen-tables`) is in banks of its own, `:bank-tables`: when a
-screen is drawn, `rt/copy-from-bank` switches its bank in, copies the data into
-RAM (`:screen-blocks`, `:screen-attrs`, `:screen-solid`), and switches the first bank
-back. That routine is in the last bank, so it's there while the first isn't, and
-it's why drawing a screen has to happen with the NMI off (inside `draw-screen`).
-A bank holds 29 screens; more screens go in the next bank, `:screens-2`, on their own.
+plain NROM cartridge. That's 32 KB for everything that always has to be there: the rules, the
+cave, the letters. What the game only needs a piece of at a time is in banks of its own (`:bank-tables`):
+
+- **The screens** (`poco/room.cljc`): for each, a 64-byte record of its exits, doors, sign, item,
+  people and colors (`room/layout` says what's where), then its blocks, attributes and what's solid.
+  26 screens fit in a bank, and more go in the next one on their own.
+- **The words** (`poco/talk.cljc`): 64 bytes a message, 255 at most.
+
+Arriving in a screen copies all of it to RAM (`load-screen` in `core.cljc`: `:room`, `:screen-blocks`,
+`:screen-attrs`, `:screen-solid`), and the rules read it there: `(room/at :sign)` is the sign of the
+screen the player's in, whichever that is. So the rules are written once, not once a screen, and a
+new screen takes 3 bytes of the 32 KB (where to find it). There's room for 254 screens. A screen can
+have 4 doors and 6 characters (people and enemies).
+
+The routine that switches banks (`:copy-from-bank`) is in the last bank, so it's there while the first
+isn't, and it's why drawing a screen has to happen with the NMI off (inside `draw-screen`).
+
+**To give screens something new** (music, say), add a field to `room/layout`, its value to
+`room/details`, and code that reads it with `room/at`.
+
+What runs out next is RAM: every enemy in the world has 8 bytes of it, wherever the player is, and
+there's room for about 38 more of them.
 
 ## The cave
 
