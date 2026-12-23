@@ -88,6 +88,26 @@
       (is (= (screen/nametable (get world/screen-data screen-name)) drawn)
           (str "video memory has the screen " screen-name " (tiles, then attributes)")))))
 
+(deftest a-picture-stands-in-its-screen
+  (let [[screen-name {:keys [pictures rows]}] (first (filter (comp seq :pictures second) world/screens))
+        {:keys [picture] [c0 r0] :at} (first pictures)
+        {:keys [blocks doors] [w h] :size} (art/pictures picture)
+        kind-at (fn [[c r]] (get-in art/metatiles [(world/legend (get-in rows [(+ r0 r) (+ c0 c)])) :kind]))]
+    (testing "its blocks are in the map: walls, but for its doors"
+      (is (seq doors))
+      (doseq [at (keys blocks)]
+        (is (= (if (some #{at} doors) :door :solid) (kind-at at)) (str at))))
+    (testing "walking up into it, away from its door, stops you"
+      (let [c (first (remove (set (map first doors)) (range w)))
+            m (go-to! (game) screen-name (* 16 (+ c0 c)) (- (* 16 (+ r0 h 1)) 20))]
+        (walk! m :up 40)
+        (is (= screen-name (screen m)))
+        (is (<= (* 16 (+ r0 h)) (+ 26 (second (where m)))) "the feet are still below it")))
+    (testing "it has to fit on the screen, under the bar"
+      (doseq [at [[(- 17 w) 1] [0 0] [0 (- 16 h)]]]
+        (is (thrown-with-msg? js/Error #"off the screen"
+                              (#'world/with-pictures :test {:rows rows :pictures [{:picture picture :at at}]})))))))
+
 (deftest the-game-starts-at-the-start
   (let [m (game)]
     (is (= (:screen world/start) (screen m)))
@@ -917,7 +937,7 @@
     (is (= :cave (state m)))
     (is (on-ground? m) "standing")
     (is (= [(:x cave/start) (:y cave/start)] [(cave-x m) (cave-y m)]) "at the start, not sinking into the floor")
-    (is (= (first (tileset/block art/tiles :rock))
+    (is (= (first (art/block :rock))
            (aget (:vram m) (+ 0x2000 (* 2 32)))) "the ceiling is drawn: rock in the top left of the level, under the bar")))
 
 (deftest running-scrolls-the-cave

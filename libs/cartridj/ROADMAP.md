@@ -60,7 +60,10 @@ and after (compare the bytes).
   tiles`): a PNG with a grid of cells, each drawing's `:source` naming its cell.
   Draw tiles in a pixel editor instead of ASCII. Still to do: items, from
   sheets too.
-- **`.aseprite` files read directly** (LibreSprite writes them too): frames
+- **Pictures drawn whole** (**done**: `cartridj.pictures`; poco's `clojure -T:build pictures`): a house on a
+  canvas, cut into blocks and tiles.
+- **`.aseprite` files read directly** (**started**: `cartridj.ase`, used for the pictures; not yet for
+  tilesheets and sprites) (LibreSprite writes them too): frames
   are poses, tags are animations, so there's no export step to forget. The
   file format is documented; parsing it takes a chunk reader and zlib for the
   cels.

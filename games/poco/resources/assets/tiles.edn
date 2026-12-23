@@ -26,6 +26,14 @@
   :cave {:backdrop :black
          :palettes [:cave-rock :iron :screen :wood]}}
 
+ ;; Things drawn whole, freehand, not a block at a time (see cartridj.pictures): each is cut into
+ ;; blocks by `clojure -T:build pictures` (into pictures.edn), and stands in a screen where its
+ ;; :pictures says (poco.world). :palettes are the ones its blocks may use: the first that has
+ ;; all of a block's colors is that block's. Its blocks are solid, but for :doors, [column row]
+ ;; in the picture: target/pictures/<id>.png shows them numbered.
+ :pictures
+ [{:id :brents-house, :file "sprites/free-form/brents-house.ase", :palettes [:asphalt], :doors [[7 6]]}]
+
  :sheets {:outdoors {:png "tiles/outdoors.png" :cell [16 16]}}
 
  :metatiles

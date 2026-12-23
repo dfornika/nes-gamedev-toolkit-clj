@@ -69,6 +69,28 @@ To draw with only the game's colors, `clojure -T:build palettes` writes
 backdrop and three colors, four swatches) and `poco-all.gpl`. In Aseprite:
 Palette Options > Preset > Open Palette.
 
+## Drawing a whole house
+
+Big things don't have to be drawn a cell at a time. Draw the whole house in Aseprite, anywhere on a canvas
+(with the player next to it, for scale, if you like), and save the `.ase` in `resources/assets/sprites/free-form`:
+no exporting. Then:
+
+1. List it in `:pictures` in `tiles.edn`: its file, the palettes it may use, and which of its blocks are `:doors`.
+2. `clojure -T:build pictures` cuts it into blocks (`pictures.edn`), and draws `target/pictures/<id>.png`: the house
+   with its blocks numbered, and a red box round any block it can't use.
+3. Say where it stands in a screen in `world.cljc`: `:pictures [{:picture :brents-house :at [6 1]}]`. It covers
+   whatever the rows say there.
+
+After changing the drawing, it's just step 2 again. What to know while drawing:
+
+- Give it an outline with no gaps: the canvas is taken away up to the outline, so white walls on a white canvas are fine.
+- Only the biggest thing on the canvas is taken. Anything standing apart from it is left out.
+- Each 16x16 block can have three colors and the grass's green. The drawing is never repainted.
+- Big plain areas and straight lines are cheap; slopes and details cost tiles. The background has room for 256
+  different 8x8 tiles, and 253 are used: Brent's house takes 89.
+- A screen has four palettes, and three are taken (grass, trees, wood), so a house shares the fourth with the
+  road: `:asphalt`, gray, white and black.
+
 **Where the art lives** (the Windows folder has the same layout, so copying
 is one-to-one):
 
@@ -79,7 +101,8 @@ resources/assets/
   sprites/enemies/teenager-NN.png  the enemies' (poses.edn: how each is drawn)
   sprites/npcs/*.ase            the other characters (not in the game yet)
   sprites/items/items-01.ase    the items' art (not in the game yet)
-  *.edn                         data: items, palettes, tiles; generated: sheets.edn, sprites/sprites.edn
+  sprites/free-form/*.ase       houses, drawn whole (see "Drawing a whole house")
+  *.edn                         data: items, palettes, tiles; generated: sheets.edn, pictures.edn, sprites/sprites.edn
 ```
 
 **Windows to WSL:** if the editor is on Windows, `bin/fetch-art` copies the

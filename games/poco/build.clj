@@ -2,7 +2,6 @@
   (:require [clojure.tools.build.api :as b]
             [clojure.java.io :as io]
             [clojure.pprint :as pprint]
-            [poco.check :as check]
             [poco.import :as import]
             [cartridj.rom-edn :refer [container]]))
 
@@ -21,6 +20,11 @@
   []
   ((requiring-resolve 'poco.core/build)))
 
+(defn- check-map
+  "poco.check/report, loaded only now, for the same reason."
+  []
+  ((requiring-resolve 'poco.check/report)))
+
 (defn clean [_]
   (b/delete {:path roms-dir}))
 
@@ -38,11 +42,11 @@
 (defn check
   "Look over the map for mistakes (poco.check)."
   [_]
-  (check/report))
+  (check-map))
 
 (defn rom
   [_]
-  (check/report)
+  (check-map)
   (let [cartridge (build-game)
         ines-bytes (byte-array (map unchecked-byte (:rom cartridge)))]
     (.mkdirs (io/file roms-dir))
@@ -62,6 +66,12 @@
   that aren't exactly one."
   [opts]
   (import/import-tiles (select-keys opts [:nearest?])))
+
+(defn pictures
+  "Cut the pictures drawn whole (:pictures in tiles.edn) into blocks, in
+  resources/assets/pictures.edn (see poco.import/import-pictures)."
+  [_]
+  (import/import-pictures))
 
 (defn palettes
   "Write the game's palettes as Aseprite palette files (poco.import/export-palettes)."
