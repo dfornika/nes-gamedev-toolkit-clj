@@ -78,7 +78,7 @@ no exporting. Then:
 1. List it in `:pictures` in `tiles.edn`: its file, the palettes it may use, and which of its blocks are `:doors`.
 2. `clojure -T:build pictures` cuts it into blocks (`pictures.edn`), and draws `target/pictures/<id>.png`: the house
    with its blocks numbered, and a red box round any block it can't use.
-3. Say where it stands in a screen in `world.cljc`: `:pictures [{:picture :brents-house :at [6 1]}]`. It covers
+3. Say where it stands in a screen in `world.cljc`: `:pictures [{:picture :brents-house :at [7 2]}]`. It covers
    whatever the rows say there.
 
 After changing the drawing, it's just step 2 again. What to know while drawing:
@@ -88,7 +88,7 @@ After changing the drawing, it's just step 2 again. What to know while drawing:
   one canvas, say which with `:at [x y]`, a pixel that's in it.
 - Each 16x16 block can have three colors and the grass's green. The drawing is never repainted.
 - Big plain areas and straight lines are cheap; slopes and details cost tiles. A house can have
-  about 90 different 8x8 tiles (Brent's takes 89, Jeff's 66); the import says how many yours has.
+  about 90 different 8x8 tiles (Brent's takes 81, Jeff's 66); the import says how many yours has.
 - A screen has four palettes, and three are taken (grass, trees, wood), so a house shares the fourth with the
   road: `:asphalt` (gray, white and black) at Brent's, `:cedar` (gray and two browns) at Jeff's.
 - A screen can have one kind of picture. Each has a set of 256 tiles of its own, with the 165 that every screen
