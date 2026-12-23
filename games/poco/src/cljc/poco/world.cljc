@@ -6,6 +6,7 @@
 
     .  grass         f  flowers       =  path
     T  tree (solid)  ~  water (solid) #  brick wall (solid)
+    (the path's edges and corners are put in for you: see `with-edges`)
     d  door          _  black floor (indoors)   s  the wooden sword, to pick up
     S  sign (solid): face it and press A to read it
     F  flame, C  cauldron (solid; a burning cauldron is a flame over a cauldron)
@@ -52,16 +53,18 @@
    \d :door, \_ :void, \s :sword, \S :sign
    \F :flame, \C :cauldron, \R :road, \r :cedar-road, \B :bar, \o :hole})
 
-(def ^:private picture-letters
-  "A character for each block of each picture (art/pictures), {block-id character}:
-  ones nobody types (Unicode keeps them free for private use), so that a screen
-  with a picture in it is still rows of characters. See `with-pictures`."
+(def ^:private made-letters
+  "A character for each block that isn't typed in a map but put there by the build, {block-id
+  character}: each block of each picture (art/pictures), and the edged ones (the path's corners: :edged in
+  tiles.edn). They're ones nobody types (Unicode keeps them free for private use), so that a screen
+  is still rows of characters. See `with-pictures` and `with-edges`."
   (into {} (map-indexed (fn [i id] [id (char (+ 0xE000 i))]))
-        (sort (mapcat (comp vals :blocks val) art/pictures))))
+        (sort (concat (mapcat (comp vals :blocks val) art/pictures)
+                      (for [{:keys [id edged]} (:metatiles art/background) :when (and edged (not= id edged))] id)))))
 
 (def legend
-  "What each character of a map is: `map-legend`, and the pictures' blocks."
-  (into map-legend (map (fn [[id ch]] [ch id])) picture-letters))
+  "What each character of a map is: `map-legend`, and the blocks the build puts in."
+  (into map-legend (map (fn [[id ch]] [ch id])) made-letters))
 
 (defn- with-pictures
   "A screen with its `:pictures`, [{:picture name :at [column row]}], put in its
@@ -81,9 +84,30 @@
                                             ", but it's " w " by " h " blocks: that's off the screen, or over the bar") {})))
                      (vec (for [[r row] (map-indexed vector rows)]
                             (apply str (for [[c ch] (map-indexed vector row)]
-                                         (get picture-letters (blocks [(- c c0) (- r r0)]) ch)))))))
+                                         (get made-letters (blocks [(- c c0) (- r r0)]) ch)))))))
                  (vec rows)
                  pictures)))
+
+(defn- with-edges
+  "Rows of a map with the blocks that have edges (:edged in tiles.edn: the path) changed for the ones
+  that fit their neighbors: an edge towards anything that isn't the same, or one of its :joins.
+  Past the side of the screen it goes on."
+  [rows]
+  (let [rows (vec rows)
+        at (fn [c r] (map-legend (get-in rows [r c])))
+        edged (into {} (map (juxt :id identity)) (:edged art/background))]
+    (vec (for [[r row] (map-indexed vector rows)]
+           (apply str (for [[c ch] (map-indexed vector row)
+                            :let [{:keys [id joins]} (edged (at c r))
+                                  same? (conj (set joins) id)]]
+                        (if-not id
+                          ch
+                          (let [number (art/edges-number
+                                        (vec (for [[dc dr] art/around
+                                                   :let [c (+ c dc) r (+ r dr)]]
+                                               (or (not (and (< -1 c (count (first rows))) (< -1 r (count rows))))
+                                                   (contains? same? (at c r))))))]
+                            (get made-letters (art/edged-id id number) ch)))))))))
 
 (def bar-row
   "The first row of every screen's map: the black bar at the top of the screen,
@@ -321,8 +345,8 @@
 
 (def screens
   "[[name {:rows (15 of 16 characters) :exits {:up :down :left :right screen-name}}] ...],
-  with the pictures in the rows."
-  (vec (for [[name screen] drawn-screens] [name (with-pictures name screen)])))
+  with the pictures in the rows, and the path's edges."
+  (vec (for [[name screen] drawn-screens] [name (update (with-pictures name screen) :rows with-edges)])))
 
 (defn picture-in
   "The picture (a name from art/pictures) that's in screen `name`, or nil."

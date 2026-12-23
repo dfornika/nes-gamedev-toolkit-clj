@@ -113,9 +113,10 @@
   (let [{:keys [chr symbols]} (poco/build)
         tile (fn [bank n] (vec (take 16 (drop (+ (* 4096 bank) (* 16 n)) chr))))
         m (game)]
-    (testing "every set has the shared tiles, with the same numbers"
-      (doseq [[_ tiles] art/tile-banks]
-        (is (= (:tiles art/tiles) (subvec tiles 0 (count (:tiles art/tiles)))))
+    (testing "every set has the tiles that any screen can need, with the same numbers"
+      (doseq [[_ tiles] art/tile-banks
+              :let [shared (tileset/tile art/tiles :font)]]   ; (the menus' tiles are the last)
+        (is (= (subvec (vec (:tiles art/tiles)) 0 shared) (subvec tiles 0 shared)))
         (is (<= (count tiles) 256))))
     (testing "in each screen, the tiles that are showing make up what's drawn"
       (doseq [[screen-name {:keys [rows]}] world/screens]
@@ -525,6 +526,47 @@
   (is (= (dissoc (art/poses :right) :flip?) (dissoc (art/poses :left) :flip?)))
   (is (:flip? (art/poses :left)))
   (is (not (:flip? (art/poses :right)))))
+
+(deftest the-path-has-edges
+  (let [ids (fn [& rows] (mapv #(mapv world/legend %) (#'world/with-edges rows)))
+        pixels (into {} (map (juxt :id :pixels)) (:metatiles art/background))
+        green (fn [id [x y]] (= \. (get-in (pixels id) [y x])))
+        corners [[0 0] [15 0] [0 15] [15 15]]]
+    (testing "path on every side is plain path, and past the side of the screen it goes on"
+      (is (every? (partial = :path) (flatten (ids "===" "===" "===")))))
+    (testing "on its own it's round: grass in the corners, dirt in the middle"
+      (let [id (get-in (ids "...." "..=." "....") [1 2])]
+        (is (every? #(green id %) corners))
+        (is (not (green id [8 8])))))
+    (testing "a trail has grass on both sides, and none across it"
+      (let [id (get-in (ids "..=." "..=." "..=.") [1 2])]
+        (is (green id [0 8])) (is (green id [15 8]))
+        (is (not (green id [8 0]))) (is (not (green id [8 15])))))
+    (testing "round the inside of a bend, only the corner is grass"
+      (let [id (get-in (ids "==." "===" "===") [1 1])]
+        (is (= [false true false false] (mapv #(green id %) corners)))
+        (is (not (green id [8 0])))))
+    (testing "it runs into what it joins (a road), and not into a tree"
+      (let [id (get-in (ids "TTT" "T=T" "RRR") [1 1])]
+        (is (green id [8 0]))
+        (is (not (green id [8 15])))))
+    (testing "every number of neighbors has a block"
+      (is (= 47 (count (filter #(= :path (:edged %)) (:metatiles art/background)))))
+      (is (<= (count art/metatiles) 256) "a block's number is a byte"))))
+
+(deftest the-menus-have-their-letters
+  ;; a screen with a house in it puts the house's tiles over the menus'
+  (let [with-house (first (for [[n s] world/screens :when (:pictures s)] n))
+        m (go-to! (game) with-house 100 100)]
+    (is (pos? (:tile-bank @(:mmc1 m))))
+    (tap! m :start) (harness/frames! m 3)
+    (is (= :items (state m)))
+    (is (zero? (:tile-bank @(:mmc1 m))) "the items screen")
+    (tap! m :start) (harness/frames! m 3)
+    (is (pos? (:tile-bank @(:mmc1 m))) "and back")
+    (tap! m :select) (harness/frames! m 3)
+    (is (= :title (state m)))
+    (is (zero? (:tile-bank @(:mmc1 m))) "the title")))
 
 (deftest every-message-fits
   (is (= (* 64 (count talk/messages)) (count talk/table))))

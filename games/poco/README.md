@@ -43,9 +43,9 @@ tile can have three colors plus see-through.)
 
 ## Drawing the background
 
-The background's tiles are cells of a tilesheet, `resources/assets/tiles/outdoors.png`:
-16x16 pixels each, eight to a row, in the order of `tiles.edn` (each tile's
-`:source` says which cell). Draw them in a pixel editor, then:
+The background's tiles are cells of tilesheets, `outdoors.png` and `scenery.png` (the grass, flowers, trees,
+path and road) in `resources/assets/tiles`: 16x16 pixels each, eight to a row (each tile's
+`:source` in `tiles.edn` says which cell). Draw them in a pixel editor, then:
 
 ```bash
 clojure -T:build tiles
@@ -63,6 +63,13 @@ which reads the cells into `sheets.edn` (that's what the game builds from). Rule
   cell to the sheet, and its colors to a palette if need be).
 
 Mistakes are listed with the tile, the cell and the pixel.
+
+**The path has edges.** In a map it's just `=`: the build looks at what's next to each block of path, and gives it
+a ragged edge towards the grass, a round corner, or none where it goes on (or meets one of its `:joins`, like
+a road). It's drawn in `scenery.png` as one round patch, two blocks by two (rows 2 and 3, on the left), and a block with the
+four corners on the inside of a bend (next to it). Change those five and every path changes. The edge has to be about 3
+pixels deep where two blocks meet, or it won't line up. Something else can have edges in the same way (water, say):
+draw its five blocks, and list it in `:edged` in `tiles.edn`.
 
 To draw with only the game's colors, `clojure -T:build palettes` writes
 `resources/assets/palettes/*.gpl`: one file per palette in `palettes.edn` (its
@@ -103,20 +110,21 @@ What to know while drawing:
   one canvas, say which with `:at [x y]`, a pixel that's in it.
 - Each 16x16 block can have three colors and the grass's green. The drawing is never repainted.
 - Big plain areas and straight lines are cheap; slopes and details cost tiles. A house can have
-  about 90 different 8x8 tiles (Brent's takes 81, Jeff's 66); the import says how many yours has.
+  about 135 different 8x8 tiles (Brent's takes 81, Jeff's 66); the import says how many yours has.
 - A screen has four palettes. Three are the same on every street (grass, trees, wood), so a house has the fourth, which it
   shares with the road: `:asphalt` (gray, white and black) at Brent's, `:cedar` (gray and two browns) at Jeff's.
   But a house can use the other three as well, a block at a time: `:palettes [:asphalt :wood]` is
   a gray house that can have a wooden door, if the door fills whole blocks.
-- A screen can have one kind of picture. Each has a set of 256 tiles of its own, with the 165 that every screen
-  has first (scenery, letters, items), and the cartridge switches to it when the screen's drawn (`art/tile-banks`).
+- A screen can have one kind of picture. Each has a set of 256 tiles of its own, with the 117 that every screen
+  needs first (scenery, and the text box's letters), and the cartridge switches to it when the screen's drawn (`art/tile-banks`).
 
 **Where the art lives** (the Windows folder has the same layout, so copying
 is one-to-one):
 
 ```
 resources/assets/
-  tiles/outdoors.png            the background's tilesheet (tiles.edn says which cell is which)
+  tiles/outdoors.png            the background's tilesheets (tiles.edn says which cell is which)
+  tiles/scenery.png
   sprites/player/player-NN.png  the player's pictures, and player.ase they come from
   sprites/enemies/teenager-NN.png  the enemies' (poses.edn: how each is drawn)
   sprites/npcs/*.ase            the other characters (not in the game yet)

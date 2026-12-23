@@ -1390,7 +1390,7 @@
 ;; States
 
 (def title
-  {:enter  [(rt/draw-screen (palette-set [:imm (room/palettes-at nil)]) (rt/background :title))]
+  {:enter  [(rt/draw-screen (rt/show-tiles nil) (palette-set [:imm (room/palettes-at nil)]) (rt/background :title))]
    :update [(rt/when-pressed :start
                              [(rt/stir-random)
                               start-game
@@ -1700,7 +1700,7 @@
 
 (def items-screen
   "The items screen. Start or B goes back to the screen."
-  {:enter  [(rt/draw-screen (item-palettes) (rt/background :items) draw-icons)
+  {:enter  [(rt/draw-screen (rt/show-tiles nil) (item-palettes) (rt/background :items) draw-icons)
             (gen/move :redraw [:imm 1])]
    :update [(call move-cursor)
             [:lda :redraw]

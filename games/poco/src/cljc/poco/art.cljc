@@ -263,6 +263,69 @@
           :kind (if (some #{[c r]} doors) :door :solid)
           :pixels (mapv #(subs % (* 16 c) (* 16 (inc c))) (subvec rows (* 16 r) (* 16 (inc r))))})))
 
+;; Tiles with edges (:edged in tiles.edn): a path that's round at the corners.
+
+(def around
+  "The blocks next to one, [column row] from it, in the order of the bits of an edged
+  block's number: which of them are more of the same."
+  [[0 -1] [1 0] [0 1] [-1 0]      ; up, right, down, left
+   [1 -1] [1 1] [-1 1] [-1 -1]])  ; and the corners, from the top right, clockwise
+
+(def ^:private quarters
+  "The quarters of a block, as [column row]: [the bits of `around` for the block beside it, the one
+  above or below it, and the one between those]."
+  {[0 0] [3 0 7], [1 0] [1 0 4], [0 1] [3 2 6], [1 1] [1 2 5]})
+
+(defn edges-number
+  "The number of the edged block with neighbors `same?` ([true or false ...], in the order of
+  `around`). A corner only shows if the blocks on both sides of it are there, so
+  the others don't count: 47 different numbers, of the 256."
+  [same?]
+  (let [counts? (fn [i] (every? (fn [[beside above between]]
+                                  (or (not= i between) (and (same? beside) (same? above))))
+                                (vals quarters)))]
+    (reduce + (for [i (range 8) :when (and (same? i) (counts? i))] (bit-shift-left 1 i)))))
+
+(def ^:private edges-numbers
+  (vec (distinct (for [n (range 256)] (edges-number (mapv #(bit-test n %) (range 8)))))))
+
+(defn edged-id
+  "The name of the block that's edged tile `id` with that number (see `edges-number`): all
+  the same round it (255) is just `id`."
+  [id number]
+  (if (= number 255) id (keyword (name id) (str "edges-" number))))
+
+(defn- edged-pixels
+  "The drawing of the edged block `number`: each of its quarters is cut from the round patch
+  `round` (32x32) or the block of inside corners `inside` (16x16), rows of text."
+  [round inside number]
+  (let [cut (fn [rows c r] (mapv #(subs % (* 8 c) (* 8 (inc c))) (subvec rows (* 8 r) (* 8 (inc r)))))
+        quarter (fn [[qx qy :as q]]
+                  (let [[beside above between] (map #(bit-test number %) (quarters q))
+                        ;; the patch is four quarters across: the outer ones have the edge, and the
+                        ;; inner ones don't. A left quarter comes from column 0 or 2, a right one from 3 or 1
+                        ;; (so that what's side by side in the patch is side by side in the block)
+                        across (if beside ([2 1] qx) ([0 3] qx))
+                        down (if above ([2 1] qy) ([0 3] qy))]
+                    (if (and beside above (not between))
+                      (cut inside qx qy)
+                      (cut round across down))))]
+    (vec (mapcat (fn [qy] (map str (quarter [0 qy]) (quarter [1 qy]))) [0 1]))))
+
+(defn- with-edged
+  "The drawings with a block for every number of each of the `edged` tiles, in place of the parts
+  they're made from."
+  [drawings edged]
+  (let [pixels (into {} (map (juxt :id :pixels)) drawings)]
+    (into (vec (remove :part drawings))
+          (for [{:keys [id palette kind inside] [[nw ne] [sw se]] :round} edged
+                :let [beside (fn [a b] (mapv str (pixels a) (pixels b)))
+                      round (into (beside nw ne) (beside sw se))]
+                number edges-numbers]
+            (cond-> {:id (edged-id id number) :palette palette :edged id
+                     :pixels (edged-pixels round (pixels inside) number)}
+              kind (assoc :kind kind))))))
+
 (def background
   "The background's drawings, checked (see cartridj.assets):
   {:backdrop :palettes :metatiles}. In resources/assets/tiles.edn."
@@ -273,6 +336,7 @@
            :colors colors
            :metatiles (-> (:metatiles data)
                           (assets/with-sources sheets "tiles.edn")
+                          (with-edged (:edged data))
                           (into picture-metatiles)
                           (assets/drawings colors "tiles.edn")))))
 
@@ -307,32 +371,40 @@
                (str d ".......")
                "........" "........" "........"])))
 
+(def ^:private everywhere
+  "The background's graphics that any screen of the world can need: tile 0 is blank, then the blocks'
+  tiles (:blocks, each different tile once: see `block`), and the text box's font."
+  [[:blank  [chr/blank]]
+   [:blocks (->> (remove :picture (:metatiles background))
+                 (mapcat (comp chr/tiles :pixels))
+                 distinct
+                 (remove #{chr/blank})
+                 vec)]
+   [:box-font box-font]])
+
+(def ^:private menu-only
+  "The background's graphics that only the title and the items screen use."
+  (into [[:font font/tiles]
+         [:slot items/slot]]
+        ;; each item's picture: 2x2 tiles
+        (for [{:keys [id drawing]} items/items]
+          [(keyword "item" (name id)) drawing])))
+
 (def tiles
   "The background's graphics, with names (see cartridj.tileset): the
-  first pattern table. Tile 0 is blank, then the background's blocks' tiles
-  (:blocks, each different tile once: see `block`), the font and the items.
+  first pattern table. First what's needed `everywhere`, then what's `menu-only`.
   The pictures' own tiles aren't here: see `tile-banks`."
-  (tileset/tileset (into [[:blank  [chr/blank]]
-                          [:blocks (->> (remove :picture (:metatiles background))
-                                        (mapcat (comp chr/tiles :pixels))
-                                        distinct
-                                        (remove #{chr/blank})
-                                        vec)]]
-                         (into [[:slot    items/slot]
-                                [:font    font/tiles]
-                                [:box-font box-font]]
-                               ;; each item's picture: 2x2 tiles
-                               (for [{:keys [id drawing]} items/items]
-                                 [(keyword "item" (name id)) drawing])))))
+  (tileset/tileset (into everywhere menu-only)))
 
 (def tile-banks
   "For each picture, the background's graphics in a screen that has it:
-  {picture tiles}. They're `tiles`, with the same numbers, and then the
-  picture's own. The cartridge switches between them, so each picture has
-  all the room that `tiles` leaves."
+  {picture tiles}. They're those that `tiles` starts with (`everywhere`), with the same numbers,
+  and then the picture's own, over the ones that are `menu-only` (so the title and the items
+  screen have to switch back to `tiles`). The cartridge switches between them, so each picture has
+  all the room that leaves."
   (into (sorted-map)
         (for [picture (keys pictures)
-              :let [shared (:tiles tiles)
+              :let [shared (vec (mapcat second everywhere))
                     own (->> (filter #(= picture (:picture %)) (:metatiles background))
                              (mapcat (comp chr/tiles :pixels))
                              distinct
@@ -341,7 +413,7 @@
           (if (> (count own) room)
             (throw (ex-info (str "The picture " (pr-str picture) " needs " (count own) " tiles of its own, and there's room for " room
                                  ": one with more straight, plain areas takes fewer") {}))
-            [picture (into (vec shared) own)]))))
+            [picture (into shared own)]))))
 
 (def ^:private block-tiles
   "{id [top-left top-right bottom-left bottom-right]}, the tiles of each of the
