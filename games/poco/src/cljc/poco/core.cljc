@@ -188,7 +188,9 @@
                           enemy enemies]
                       (assoc enemy :screen screen)))))
 
-(def variables
+(defn variables
+  "The game's variables (a function, so that there's room for however many `enemies` there are)."
+  []
   [[:screen   [:enum (zipmap (range) world/screen-names)] {:doc "Which screen the player is in"}]
    [:player {:x :u8.8, :y :u8.8}]                      ; fixed point: it can move by parts of a pixel
    [:facing [:enum (zipmap (range) art/directions)] {:doc "The way the player faces"}]
@@ -319,15 +321,6 @@
   [name]
   (concat (:npcs (get (into {} world/screens) name)) (enemies-in name)))
 
-(defn- alive
-  "`code` for a character, run only while it's there: people always are,
-  an enemy until it's out of hits."
-  [{:keys [index]} code]
-  (if index
-    [[:lda [:+ :enemy-hp index]]
-     (gen/when-flag :not-zero code)]
-    code))
-
 (defn- guest-palettes
   "Inside draw-screen: load the sprite palettes of the guest character
   that's in this screen (see cartridj.sprites): the people and enemies of the
@@ -402,6 +395,26 @@
    (by-screen (fn [name]
                 (rt/queue 0x3F00 [:imm (first (art/palettes-in (:palettes (get (into {} world/screens) name))))])))))
 
+(def place-enemies
+  (sub/sub
+   :place-enemies
+   "Every enemy of every screen, unhurt and standing where the world says it starts."
+   (let [more (asm/genlabel "place")
+         done (asm/genlabel "placed")]
+     [[:ldx [:imm 0]]
+      [:label more]
+      [:cpx :enemy-count]
+      [:beq done]
+      [:lda :enemy-start-hp :x] [:sta :enemy-hp :x]
+      [:lda :enemy-start-x :x] [:sta :enemy-x :x]
+      [:lda :enemy-start-y :x] [:sta :enemy-y :x]
+      [:lda [:imm 0]]
+      [:sta :enemy-hurt :x] [:sta :enemy-timer :x] [:sta :enemy-boom :x] [:sta :enemy-face :x]
+      [:lda [:imm 4]] [:sta :enemy-dir :x]
+      [:inx]
+      [:jmp more]
+      [:label done]])))
+
 (def start-game
   [(gen/move :screen [:imm (world/screen-number (:screen world/start))])
    (gen/move16 :player/x [:imm (gen/fixed (:x world/start))])
@@ -416,15 +429,7 @@
    (gen/fill :coin-digits 2 [:imm 0])
    (gen/fill :coins-taken 2 [:imm 0])
    (gen/move :invincible [:imm 0])
-   (for [{:keys [index hp x y]} enemies]
-     [[:lda [:imm hp]] [:sta [:+ :enemy-hp index]]
-      [:lda [:imm x]] [:sta [:+ :enemy-x index]]
-      [:lda [:imm y]] [:sta [:+ :enemy-y index]]
-      [:lda [:imm 0]] [:sta [:+ :enemy-hurt index]]
-      [:sta [:+ :enemy-timer index]]
-      [:sta [:+ :enemy-boom index]]
-      [:sta [:+ :enemy-face index]]
-      [:lda [:imm 4]] [:sta [:+ :enemy-dir index]]])
+   (call place-enemies)
    (gen/move :items [:imm menu/starting-bits])
    (gen/move :selected [:imm 0])])
 
@@ -458,17 +463,78 @@
    [:clc] [:adc [:imm (bit-and (- lo) 0xFF)]]
    [:cmp [:imm (inc (- hi lo))]] [:bcs no]])
 
-(defn- when-overlapping-enemy
-  "Run `then` if the player's box [left top right bottom] (as for
-  `when-overlapping`) overlaps the feet of enemy number `index`, wherever
-  it is now."
-  [index [x1 y1 x2 y2] then]
-  (let [apart (asm/genlabel "clear")
-        {:keys [left top right bottom]} feet]
-    [(offset-within [:+ :enemy-x index] (gen/whole :player/x) (- x1 right) (- x2 left) apart)
-     (offset-within [:+ :enemy-y index] (gen/whole :player/y) (- y1 bottom) (- y2 top) apart)
-     then
-     [:label apart]]))
+;; The enemies. There can be many, so nothing here is written out for each one: the code is
+;; there once, and runs with an enemy's number in X. What's different about each is in tables
+;; in the ROM (`enemy-tables`), and what changes is in the variables, an entry each.
+
+(defn- each-enemy
+  "Run `body` for every enemy of the screen the player is in, with its number in X
+  (and in :rt/slot: after something that changes X, `objects/slot` puts it back). They're
+  numbered a screen at a time, so a screen's are the ones from :enemy-first up to :enemy-end.
+  An enemy that's out of hits is still one of them: see `when-alive`."
+  [& body]
+  (let [more (asm/genlabel "enemy")
+        done (asm/genlabel "enemies-done")]
+    [[:ldy :screen]
+     [:ldx :enemy-first :y]
+     [:label more]
+     [:ldy :screen]
+     [:txa]
+     [:cmp :enemy-end :y]
+     (gen/when-flag :equal [:jmp done])
+     [:stx :rt/slot]
+     body
+     [:ldx :rt/slot]
+     [:inx]
+     [:jmp more]
+     [:label done]]))
+
+(defn- when-alive
+  "Inside `each-enemy`: run `code` if this one has hits left."
+  [& code]
+  [[:lda :enemy-hp :x]
+   (gen/when-flag :not-zero code)])
+
+(defn- swing-box
+  "Where the stick hits when the player faces `direction`: a box just past
+  their feet, `r` pixels deep (see `feet-of` for the box of an enemy it
+  has to overlap)."
+  [direction r]
+  (let [{:keys [left top right bottom]} feet]
+    (case direction
+      :right [(inc right) top (+ right r) bottom]
+      :left  [(- left r) top (dec left) bottom]
+      :down  [left (inc bottom) right (+ bottom r)]
+      :up    [left (- top r) right (dec top)])))
+
+(def ^:private boxes
+  "The boxes round the player that an enemy can be in, [left top right bottom] in pixels from the
+  top left of their picture: where the stick hits, facing each way, then where the sword does
+  (so a weapon's box is number :facing, or :facing + 4), then two more. `in-box` takes a number."
+  (let [{:keys [left top right bottom]} feet]
+    (vec (concat (for [direction art/directions] (swing-box direction swing-reach))
+                 (for [direction art/directions] (swing-box direction sword-reach))
+                 [[left top right bottom]
+                  [(- left touch-reach) (- top touch-reach) (+ right touch-reach) (+ bottom touch-reach)]]))))
+
+(def ^:private feet-box "The number of the box that's the player's feet." 8)
+(def ^:private near-box "The number of the box that's `touch-reach` round their feet." 9)
+
+(def ^:private in-box
+  (sub/sub
+   :in-box
+   "Are the feet of the enemy in X in box Y (see `boxes`) of the player's? The carry flag is
+  clear if they are. Changes A.
+
+  How far the enemy is from the player, along each way, has to be from one number to
+  another: taking the first away leaves one comparison (what's below it wraps round to a big number)."
+   (let [done (asm/genlabel "boxed")]
+     [[:lda :enemy-x :x] [:sec] (gen/with-operand :sbc (gen/whole :player/x))
+      [:clc] [:adc :box-x-add :y] [:cmp :box-x-size :y]
+      [:bcs done]
+      [:lda :enemy-y :x] [:sec] (gen/with-operand :sbc (gen/whole :player/y))
+      [:clc] [:adc :box-y-add :y] [:cmp :box-y-size :y]
+      [:label done]])))
 
 (defn- feet-of
   "The box of a character's feet: where it bumps into things."
@@ -488,10 +554,13 @@
         [(rt/probe (gen/whole :player/x) dx (gen/whole :player/y) dy)
          (rt/on-kinds [:solid :sign] [[:jmp hit]])])
       (by-screen (fn [name]
-                   (for [who (standing-in name)]
-                     (alive who (if-let [index (:index who)]
-                                  (when-overlapping-enemy index [left top right bottom] [[:jmp hit]])
-                                  (when-overlapping [left top right bottom] (feet-of who) [[:jmp hit]]))))))
+                   (for [who (:npcs (get (into {} world/screens) name))]
+                     (when-overlapping [left top right bottom] (feet-of who) [[:jmp hit]]))))
+      (each-enemy
+       (when-alive
+        [:ldy [:imm feet-box]]
+        (call in-box)
+        (gen/when-flag :no-carry [:jmp hit])))
       [:lda [:imm 0]]
       [:jmp done]
       [:label hit]
@@ -577,23 +646,23 @@
         revert (gen/move16 axis :rt/old)
         leave [(leave-screen edge revert) [:jmp done]]]
     (drive-in button
-                  [(gen/move :facing [:imm (.indexOf art/directions facing)])
-                   (gen/move :moving [:imm 1])
-                   (gen/move16 :rt/old axis)                       ; where we were
-                   ((if (= sign :+) gen/add16 gen/sub16) axis :speed)
-                   [:lda (gen/whole axis)]
-                   [:cmp [:imm edge-at]]
-                   (gen/when-flag :carry
-                                  (if edge-until
-                                    [[:cmp [:imm edge-until]]
+              [(gen/move :facing [:imm (.indexOf art/directions facing)])
+               (gen/move :moving [:imm 1])
+               (gen/move16 :rt/old axis)                       ; where we were
+               ((if (= sign :+) gen/add16 gen/sub16) axis :speed)
+               [:lda (gen/whole axis)]
+               [:cmp [:imm edge-at]]
+               (gen/when-flag :carry
+                              (if edge-until
+                                [[:cmp [:imm edge-until]]
                                      ;; (only if the feet are clear of the wall there)
-                                     (gen/when-flag :no-carry
-                                                    (call feet-in-way)
-                                                    (gen/when-flag :zero leave))]
-                                    leave))
-                   (call feet-in-way)
-                   (gen/when-flag :not-zero (slide-round axis sign revert))
-                   [:label done]])))
+                                 (gen/when-flag :no-carry
+                                                (call feet-in-way)
+                                                (gen/when-flag :zero leave))]
+                                leave))
+               (call feet-in-way)
+               (gen/when-flag :not-zero (slide-round axis sign revert))
+               [:label done]])))
 
 (def enter-door
   (sub/sub
@@ -737,58 +806,34 @@
                   [(gen/move :walk [:imm 0])
                    (gen/move :pose [:imm 0])]))]))
 
-(defn- swing-box
-  "Where the stick hits when the player faces `direction`: a box just past
-  their feet, `swing-reach` deep (see `feet-of` for the box of an enemy it
-  has to overlap)."
-  ([direction] (swing-box direction swing-reach))
-  ([direction r]
-   (let [{:keys [left top right bottom]} feet]
-     (case direction
-       :right [(inc right) top (+ right r) bottom]
-       :left  [(- left r) top (dec left) bottom]
-       :down  [left (inc bottom) right (+ bottom r)]
-       :up    [left (- top r) right (dec top)]))))
-
-(defn- hits
-  "Inside `strike`: every enemy in the screen whose feet are in the box in
-  front of the player (`reach` deep) loses `damage` hits, and flickers for
-  a moment, or explodes if it has none left."
-  [reach damage]
-  (by-screen
-   (fn [name]
-     (for [{:keys [index] :as who} (enemies-in name)
-           :let [hp [:+ :enemy-hp index]]]
-       (alive who
-              (for [[i direction] (map-indexed vector art/directions)]
-                [[:lda :facing]
-                 [:cmp [:imm i]]
-                 (gen/when-flag :equal
-                                (when-overlapping-enemy index (swing-box direction reach)
-                                                        [[:lda hp] [:sec] [:sbc [:imm damage]]
-                                                         ;; (not below zero)
-                                                         (gen/if-flag :carry [:sta hp] [[:lda [:imm 0]] [:sta hp]])
-                                                         [:lda [:imm hurt-frames]]
-                                                         [:sta [:+ :enemy-hurt index]]
-                                                         ;; out of hits: it explodes
-                                                         [:lda hp]
-                                                         (gen/when-flag :zero
-                                                                        [:lda [:imm (* 4 boom-frames-each)]]
-                                                                        [:sta [:+ :enemy-boom index]]
-                                                                        [:lda [:imm 0]]
-                                                                        [:sta [:+ :enemy-hurt index]])]))]))))))
-
 (def strike
   (sub/sub
    :strike
    "The weapon comes down: the wooden sword (if the player has it) reaches
   `sword-reach` and takes `sword-damage` hits off; otherwise the stick
-  reaches `swing-reach` and takes one."
-   [[:lda :items]
+  reaches `swing-reach` and takes one. Every enemy in the screen whose feet are in
+  the box in front of the player loses that many hits, and flickers for
+  a moment, or explodes if it has none left."
+   [(gen/move :rt/temp :facing)              ; the box: see `boxes`
+    [:lda :items]
     [:and [:imm (item-bit :sword)]]
-    (gen/if-flag :zero
-                 (hits swing-reach 1)
-                 (hits sword-reach sword-damage))]))
+    (gen/when-flag :not-zero (gen/add :rt/temp [:imm 4]))
+    (each-enemy
+     (when-alive
+      [:ldy :rt/temp]
+      (call in-box)
+      (gen/when-flag
+       :no-carry
+       [:lda :enemy-hp :x] [:sec] [:sbc :box-damage :y]
+       ;; (not below zero)
+       (gen/when-flag :no-carry [:lda [:imm 0]])
+       [:sta :enemy-hp :x]
+       [:lda [:imm hurt-frames]] [:sta :enemy-hurt :x]
+       ;; out of hits: it explodes
+       [:lda :enemy-hp :x]
+       (gen/when-flag :zero
+                      [:sta :enemy-hurt :x]
+                      [:lda [:imm (* 4 boom-frames-each)]] [:sta :enemy-boom :x]))))]))
 
 (def hurt-player
   (sub/sub
@@ -797,26 +842,24 @@
   takes a heart off them, and then they flicker for `invincible-frames`,
   when nothing can hurt them. Out of hearts, the game's over: back to the
   title."
-   (let [{:keys [left top right bottom]} feet
-         near [(- left touch-reach) (- top touch-reach) (+ right touch-reach) (+ bottom touch-reach)]
-         done (asm/genlabel "unhurt")]
+   (let [done (asm/genlabel "unhurt")]
      [[:lda :invincible]
       (gen/when-flag :not-zero
                      [:dec :invincible]
                      [:jmp done])
-      (by-screen
-       (fn [name]
-         (for [{:keys [index] :as who} (enemies-in name)]
-           (alive who
-                  [[:lda [:+ :enemy-hurt index]]
-                   (gen/when-flag
-                    :zero
-                    (when-overlapping-enemy index near
-                                            [[:dec :hearts]
-                                             (gen/move :invincible [:imm invincible-frames])
-                                             [:lda :hearts]
-                                             (gen/when-flag :zero (rt/transition :title))
-                                             [:jmp done]]))]))))
+      (each-enemy
+       (when-alive
+        [:lda :enemy-hurt :x]
+        (gen/when-flag
+         :zero
+         [:ldy [:imm near-box]]
+         (call in-box)
+         (gen/when-flag :no-carry
+                        [:dec :hearts]
+                        (gen/move :invincible [:imm invincible-frames])
+                        [:lda :hearts]
+                        (gen/when-flag :zero (rt/transition :title))
+                        [:jmp done]))))
       [:label done]])))
 
 (def draw-hearts
@@ -881,135 +924,137 @@
                           (gen/move :pose [:imm 6])
                           (call strike))]))])])))
 
-(defn- enemy-step
-  "Inside `move-enemy`: enemy number `index` takes a pixel's step along
-  `axis` (:enemy-x or :enemy-y), `more?` (right or down) or not. It goes
-  back if that's off the screen, in something solid, or into the player."
-  [index axis more?]
-  (let [cell [:+ axis index]
-        {:keys [left top right bottom]} feet
-        blocked (asm/genlabel "blocked")
-        ok (asm/genlabel "moved")]
-    [[(if more? :inc :dec) cell]
-     [:lda cell]
-     [:cmp [:imm (if (= axis :enemy-x) 224 208)]] ; (walking off 0 wraps round to 255)
-     (gen/when-flag :carry [:jmp blocked])
-     (for [[dx dy] [[left top] [right top] [left bottom] [right bottom]]]
-       [(rt/probe [:+ :enemy-x index] dx [:+ :enemy-y index] dy)
-        (rt/on-kinds [:solid :sign] [[:jmp blocked]])])
-     (when-overlapping-enemy index [left top right bottom] [[:jmp blocked]])
-     [:jmp ok]
-     [:label blocked]
-     [(if more? :dec :inc) cell]
-     [:label ok]]))
+(def ^:private enemy-blocked
+  (sub/sub
+   :enemy-blocked
+   "A is 1 (and the zero flag clear) if the feet of the enemy in X are in something solid
+  or in the player's, and 0 if not. Changes Y."
+   (let [{:keys [left top right bottom]} feet
+         blocked (asm/genlabel "blocked")
+         done (asm/genlabel "looked")]
+     [(for [[dx dy] [[left top] [right top] [left bottom] [right bottom]]]
+        [(rt/probe (gen/indexed :enemy-x :x) dx (gen/indexed :enemy-y :x) dy)
+         (rt/on-kinds [:solid :sign] [[:jmp blocked]])])
+      [:ldy [:imm feet-box]]
+      (call in-box)
+      (gen/when-flag :no-carry [:jmp blocked])
+      [:lda [:imm 0]]
+      [:jmp done]
+      [:label blocked]
+      [:lda [:imm 1]]
+      [:label done]])))
 
-(defn- face
-  "Inside `move-enemy`: enemy number `index` now faces `direction`."
-  [index direction]
-  [[:lda [:imm (.indexOf art/directions direction)]]
-   [:sta [:+ :enemy-face index]]])
+(defn- enemy-walk
+  "A subroutine: the enemy in X turns to face `direction` and takes a pixel's step
+  that way, along `axis` (:enemy-x or :enemy-y), `more?` (right or down) or not. It goes
+  back if that's off the screen, in something solid, or into the player."
+  [direction axis more?]
+  (sub/sub
+   (keyword (str "enemy-walk-" (name direction)))
+   (str "The enemy in X turns " (name direction) " and takes a step, if nothing's in the way.")
+   (let [back (asm/genlabel "back")
+         done (asm/genlabel "moved")]
+     [[:lda [:imm (.indexOf art/directions direction)]]
+      [:sta :enemy-face :x]
+      [(if more? :inc :dec) axis :x]
+      [:lda axis :x]
+      [:cmp [:imm (if (= axis :enemy-x) 224 208)]]   ; (walking off 0 wraps round to 255)
+      [:bcs back]
+      (call enemy-blocked)
+      [:beq done]
+      [:label back]
+      [(if more? :dec :inc) axis :x]
+      [:label done]])))
+
+(def ^:private enemy-walks
+  "The four ways to walk, in the order that :enemy-dir numbers them."
+  [(enemy-walk :right :enemy-x true)
+   (enemy-walk :left :enemy-x false)
+   (enemy-walk :down :enemy-y true)
+   (enemy-walk :up :enemy-y false)])
 
 (defn- toward-player
-  "Inside `move-enemy`: a step along `axis` (:enemy-x or :enemy-y) towards
+  "Inside `move-enemies`: a step along `axis` (:enemy-x or :enemy-y) towards
   the player, or (`away?`) away from them: nothing if it's level with them."
-  [index axis away?]
-  (let [mine [:+ axis index]
-        theirs (gen/whole (if (= axis :enemy-x) :player/x :player/y))
-        [inc-dir dec-dir] (if (= axis :enemy-x) [:right :left] [:down :up])
-        done (asm/genlabel "level")
-        go (fn [more? direction] [(face index direction) (enemy-step index axis more?)])]
-    [(gen/with-operand :lda mine)
-     (gen/with-operand :cmp theirs)
+  [axis away?]
+  (let [[right left down up] enemy-walks
+        [more less] (if (= axis :enemy-x) [right left] [down up])
+        done (asm/genlabel "level")]
+    [[:lda axis :x]
+     (gen/with-operand :cmp (gen/whole (if (= axis :enemy-x) :player/x :player/y)))
      (gen/when-flag :equal [:jmp done])
      ;; carry: it's past the player (bigger)
      (gen/if-flag :carry
-                  (go away? (if away? inc-dir dec-dir))
-                  (go (not away?) (if away? dec-dir inc-dir)))
+                  (call (if away? more less))
+                  (call (if away? less more)))
      [:label done]]))
 
-(defn- move-enemy
-  "Inside `move-enemies`: what enemy number `index` does this frame. If
-  it's not stunned, it's doing something (`enemy-dir`): walking a way,
-  standing, chasing the player or fleeing from them, a pixel at a time,
-  until its timer runs out. Then it thinks again: if the player is close
+(def ^:private enemy-think
+  (sub/sub
+   :enemy-think
+   "The enemy in X decides what to do next (:enemy-dir), and for how long: if the player is close
   (`enemy-notice-range`) it chases or flees (its :when-close), and if not
   it picks a way to walk, or to stand, at random."
-  [{:keys [index when-close]}]
-  (let [done (asm/genlabel "enemy-done")
-        far (asm/genlabel "far")
-        thought (asm/genlabel "thought")
-        timer [:+ :enemy-timer index]
-        dir [:+ :enemy-dir index]
-        r enemy-notice-range
-        pause-mask (* (dec enemy-pause-odds) 0x40)]
-    [[:lda [:+ :enemy-hurt index]]
-     (gen/when-flag :not-zero [:jmp done])
-     [:lda timer]
-     (gen/if-flag
-      :zero
-      [(offset-within [:+ :enemy-x index] (gen/whole :player/x) (- r) r far)
-       (offset-within [:+ :enemy-y index] (gen/whole :player/y) (- r) r far)
-       ;; close: chase (5) or flee (6)
-       (case (or when-close :either)
-         :chase [:lda [:imm 5]]
-         :flee  [:lda [:imm 6]]
-         :either [(call rt/random) [:and [:imm 1]] [:clc] [:adc [:imm 5]]])
-       [:sta dir]
-       (call rt/random)
-       [:and [:imm enemy-alert-spread]]
-       [:clc] [:adc [:imm enemy-alert-frames]]
-       [:sta timer]
-       [:jmp thought]
-       [:label far]
-       ;; far: a pause, or a way to walk
-       (call rt/random)
-       [:and [:imm pause-mask]]
-       [:cmp [:imm pause-mask]]
-       (gen/if-flag :equal
-                    [:lda [:imm 4]]
-                    [[(call rt/random)] [:and [:imm 3]]])
-       [:sta dir]
-       (call rt/random)
-       [:and [:imm enemy-walk-spread]]
-       [:clc] [:adc [:imm enemy-walk-frames]]
-       [:sta timer]
-       [:label thought]]
-      [:dec timer])
-     [:lda dir]
-     [:cmp [:imm 4]]
-     (gen/when-flag :equal [:jmp done])
-     (when (> enemy-walk-every 1)
-       [[:lda :rt/frame] [:and [:imm (dec enemy-walk-every)]]
-        (gen/when-flag :not-zero [:jmp done])])
-     [:lda dir]
-     [:cmp [:imm 5]]
-     (gen/if-flag
-      :carry
-      ;; chasing (5) or fleeing (6)
-      [[:lda dir] [:cmp [:imm 6]]
-       (gen/if-flag :equal
-                    [(toward-player index :enemy-x true) (toward-player index :enemy-y true)]
-                    [(toward-player index :enemy-x false) (toward-player index :enemy-y false)])]
-      (for [[i [axis more? direction]] (map-indexed vector [[:enemy-x true :right] [:enemy-x false :left]
-                                                            [:enemy-y true :down] [:enemy-y false :up]])
-            :let [next (asm/genlabel "not-this-way")]]
-        [[:lda dir]
-         [:cmp [:imm i]]
-         (gen/when-flag :not-zero [:jmp next])
-         (face index direction)
-         (enemy-step index axis more?)
-         [:jmp done]
-         [:label next]]))
-     [:label done]]))
+   (let [far (asm/genlabel "far")
+         done (asm/genlabel "thought")
+         r enemy-notice-range
+         pause-mask (* (dec enemy-pause-odds) 0x40)]
+     [(offset-within (gen/indexed :enemy-x :x) (gen/whole :player/x) (- r) r far)
+      (offset-within (gen/indexed :enemy-y :x) (gen/whole :player/y) (- r) r far)
+      ;; close: chase (5) or flee (6), or (0 in the table) either
+      [:lda :enemy-when-close :x]
+      (gen/when-flag :zero
+                     (call rt/random) [:and [:imm 1]] [:clc] [:adc [:imm 5]])
+      [:sta :enemy-dir :x]
+      (call rt/random)
+      [:and [:imm enemy-alert-spread]]
+      [:clc] [:adc [:imm enemy-alert-frames]]
+      [:sta :enemy-timer :x]
+      [:jmp done]
+      [:label far]
+      ;; far: a pause, or a way to walk
+      (call rt/random)
+      [:and [:imm pause-mask]]
+      [:cmp [:imm pause-mask]]
+      (gen/if-flag :equal
+                   [:lda [:imm 4]]
+                   [(call rt/random) [:and [:imm 3]]])
+      [:sta :enemy-dir :x]
+      (call rt/random)
+      [:and [:imm enemy-walk-spread]]
+      [:clc] [:adc [:imm enemy-walk-frames]]
+      [:sta :enemy-timer :x]
+      [:label done]])))
 
 (def move-enemies
   (sub/sub
    :move-enemies
-   "Enemies that are in the screen and not stunned walk about: see `move-enemy`."
-   (by-screen
-    (fn [name]
-      (for [who (enemies-in name)]
-        (alive who (move-enemy who)))))))
+   "What each enemy of the screen does this frame. If it's not stunned, it's doing
+  something (`enemy-dir`): walking a way, standing, chasing the player or fleeing from
+  them, a pixel at a time, until its timer runs out. Then it thinks again: see `enemy-think`."
+   (let [next-one (asm/genlabel "enemy-moved")]
+     (each-enemy
+      (when-alive
+       [:lda :enemy-hurt :x]
+       (gen/when-flag :not-zero [:jmp next-one])
+       [:lda :enemy-timer :x]
+       (gen/if-flag :zero (call enemy-think) [:dec :enemy-timer :x])
+       (when (> enemy-walk-every 1)
+         [[:lda :rt/frame] [:and [:imm (dec enemy-walk-every)]]
+          (gen/when-flag :not-zero [:jmp next-one])])
+       ;; 0 to 3 are ways to walk, 4 is standing still
+       (for [[i walk] (map-indexed vector enemy-walks)]
+         [[:lda :enemy-dir :x]
+          [:cmp [:imm i]]
+          (gen/when-flag :equal (call walk) [:jmp next-one])])
+       (for [[i away?] [[5 false] [6 true]]]
+         [[:lda :enemy-dir :x]
+          [:cmp [:imm i]]
+          (gen/when-flag :equal
+                         (toward-player :enemy-x away?)
+                         (toward-player :enemy-y away?)
+                         [:jmp next-one])]))
+      [:label next-one]))))
 
 (def draw-picture
   (sub/sub
@@ -1045,78 +1090,104 @@
    [:lda [:imm (art/picture-number pieces)]]
    (call draw-picture)])
 
-(defn- explode
-  "Inside `draw-characters`: if enemy number `index` is exploding, draw
-  the next of the explosion's four pictures, over the middle of where it
-  was (a 16x16 picture on a 16x32 body)."
-  [index]
-  (let [boom [:+ :enemy-boom index]
-        done (asm/genlabel "boomed")
-        halvings (count (take-while #(< % boom-frames-each) (iterate #(* 2 %) 1)))]
-    [[:lda boom]
-     (gen/when-flag
-      :not-zero
-      [[:dec boom]
-       [:lda boom]
-       (repeat halvings [:lsr :a])
-       [:lda [:+ :enemy-y index]] [:clc] [:adc [:imm 8]] [:sta :pic-y]
-       [:lda boom]
-       (repeat halvings [:lsr :a])
-       (for [picture (range 4)
-             :let [next (asm/genlabel "later")]]
-         [[:cmp [:imm (- 3 picture)]]
-          (gen/when-flag :not-zero [:jmp next])
-          [:lda [:+ :enemy-x index]] [:sta :pic-x]
-          [:lda [:imm (art/picture-number (art/pieces (keyword (str "explosion-0" (inc picture))) false))]]
-          (call draw-picture)
-          [:jmp done]
-          [:label next]])])
-     [:label done]]))
+(def ^:private draw-enemies
+  (sub/sub
+   :draw-enemies
+   "Draw the enemies of the screen: not the ones that are out of hits (but they explode first), and
+  one that's just been hit flickers. One that's walking takes steps."
+   (let [unseen (asm/genlabel "unseen")
+         halvings (count (take-while #(< % boom-frames-each) (iterate #(* 2 %) 1)))]
+     (each-enemy
+      (gen/move :pic-x (gen/indexed :enemy-x :x))
+      (gen/move :pic-y (gen/indexed :enemy-y :x))
+      ;; exploding: the next of the four pictures, over the middle of where it
+      ;; was (a 16x16 picture on a 16x32 body)
+      [:lda :enemy-boom :x]
+      (gen/when-flag :not-zero
+                     [:dec :enemy-boom :x]
+                     (gen/add :pic-y [:imm 8])
+                     [:lda :enemy-boom :x]
+                     (repeat halvings [:lsr :a])
+                     [:tay]
+                     [:lda :boom-pictures :y]
+                     (call draw-picture)
+                     [:jmp unseen])
+      (when-alive
+       [:lda :enemy-hurt :x]
+       (gen/when-flag :not-zero
+                      [:dec :enemy-hurt :x]
+                      [:lda :enemy-hurt :x]
+                      [:and [:imm 2]]
+                      (gen/when-flag :not-zero [:jmp unseen]))
+       ;; its picture is number kind * 16 + face * 4 + step in :enemy-pictures: step 0
+       ;; is standing still, and 1 and 2 the walk's
+       [:lda :enemy-face :x] [:asl :a] [:asl :a]
+       [:ora :enemy-kind :x]
+       [:sta :rt/temp]
+       [:lda :enemy-dir :x]
+       [:cmp [:imm 4]]
+       (gen/when-flag :not-equal
+                      [:inc :rt/temp]
+                      [:lda :rt/frame] [:and [:imm 8]]
+                      (gen/when-flag :not-zero [:inc :rt/temp]))
+       [:ldy :rt/temp]
+       [:lda :enemy-pictures :y]
+       (call draw-picture))
+      [:label unseen]))))
 
 (def draw-characters
   (sub/sub
    :draw-characters
-   "Draw the people and enemies of the screen (:npcs and :enemies in
-  poco.world): not the enemies that are out of hits, and one that's just
-  been hit flickers. An enemy that's walking takes steps (facing the way it
-  last went, left or right); the people stand where the screen puts them."
-   (by-screen
-    (fn [name]
-      (for [{:keys [kind x y index] :as who} (standing-in name)
-            :let [skip (asm/genlabel "unseen")
-                  walking (asm/genlabel "walking")
-                  drawn (asm/genlabel "drawn")]]
-        [(when index (explode index))
-         (alive who
-                [(when index
-                   [[:lda [:+ :enemy-hurt index]]
-                    (gen/when-flag :not-zero
-                                   [:dec [:+ :enemy-hurt index]]
-                                   [:lda [:+ :enemy-hurt index]]
-                                   [:and [:imm 2]]
-                                   (gen/when-flag :not-zero [:jmp skip]))])
-                 (if index
-                   (let [at [[:+ :enemy-x index] [:+ :enemy-y index]]
-                         draw (fn [step direction]
-                                (apply draw (concat at [(art/character-pieces kind step direction)])))]
-                     (if (art/walks? kind)
-                       [(for [[i direction] (map-indexed vector art/directions)
-                              :let [next (asm/genlabel "other-way")]]
-                          [[:lda [:+ :enemy-face index]]
-                           [:cmp [:imm i]]
-                           (gen/when-flag :not-zero [:jmp next])
-                          ;; standing still (4), or which of the two steps
-                           [:lda [:+ :enemy-dir index]]
-                           [:cmp [:imm 4]]
-                           (gen/when-flag :equal (draw 0 direction) [:jmp drawn])
-                           [:lda :rt/frame] [:and [:imm 8]]
-                           (gen/if-flag :zero (draw 1 direction) (draw 2 direction))
-                           [:jmp drawn]
-                           [:label next]])
-                        [:label drawn]]
-                       (draw 0 :down)))
-                   (draw [:imm x] [:imm y] (art/character-pieces kind)))
-                 [:label skip]])])))))
+   "Draw the people of the screen (:npcs in poco.world), who stand where it puts them, and its enemies."
+   [(by-screen
+     (fn [name]
+       (for [{:keys [kind x y]} (:npcs (get (into {} world/screens) name))]
+         (draw [:imm x] [:imm y] (art/character-pieces kind)))))
+    (call draw-enemies)]))
+
+(def ^:private most-sprites
+  "The most enemies and people a screen can have: the NES draws 64 sprites, a character is up to 8,
+  and the player and the hearts take theirs first."
+  (quot (- 64 max-hearts 8) 8))
+
+(defn- enemy-tables
+  "What the code for enemies (see `each-enemy`) reads: which are in which screen,
+  how each starts out, how it behaves, its pictures; and the player's `boxes`."
+  []
+  (let [kinds (vec (distinct (map :kind enemies)))
+        a-byte #(bit-and % 0xFF)
+        ;; (a table can't be empty)
+        per-enemy (fn [f] (if (seq enemies) (mapv f enemies) [0]))
+        before (fn [name] (count (take-while #(not= name %) world/screen-names)))
+        place (zipmap world/screen-names (range))]
+    (when-not (apply <= 0 (map (comp place :screen) enemies))
+      (throw (ex-info "`enemies` has to be in the order of the screens: a screen's are next to each other" {})))
+    (when (> (count kinds) 16)
+      (throw (ex-info (str "There are " (count kinds) " kinds of enemy, and room for 16") {})))
+    (doseq [name world/screen-names :let [n (count (standing-in name))] :when (> n most-sprites)]
+      (throw (ex-info (str "The screen " (pr-str name) " has " n " people and enemies: there are only sprites for " most-sprites) {})))
+    {:enemy-count [(count enemies)]
+     :enemy-first (mapv (fn [name] (count (filter #(< (place (:screen %)) (before name)) enemies))) world/screen-names)
+     :enemy-end (mapv (fn [name] (count (filter #(<= (place (:screen %)) (before name)) enemies))) world/screen-names)
+     :enemy-start-hp (per-enemy :hp)
+     :enemy-start-x (per-enemy :x)
+     :enemy-start-y (per-enemy :y)
+     :enemy-when-close (per-enemy (fn [{:keys [when-close]}] ({:either 0, :chase 5, :flee 6} (or when-close :either))))
+     :enemy-kind (per-enemy (fn [{:keys [kind]}] (* 16 (.indexOf kinds kind))))
+     :enemy-pictures (if (seq kinds)
+                       (vec (for [kind kinds, direction art/directions, step (range 4)]
+                              (art/picture-number (if (art/walks? kind)
+                                                    (art/character-pieces kind step direction)
+                                                    (art/character-pieces kind)))))
+                       [0])
+     ;; counting down: the last of the explosion's pictures first
+     :boom-pictures (vec (for [n [4 3 2 1]] (art/picture-number (art/pieces (keyword (str "explosion-0" n)) false))))
+     ;; an enemy's feet overlap a box if it's from (box's left - feet's right) to (box's right - feet's left) away
+     :box-x-add (mapv (fn [[x1 _ _ _]] (a-byte (- (:right feet) x1))) boxes)
+     :box-x-size (mapv (fn [[x1 _ x2 _]] (inc (- (- x2 (:left feet)) (- x1 (:right feet))))) boxes)
+     :box-y-add (mapv (fn [[_ y1 _ _]] (a-byte (- (:bottom feet) y1))) boxes)
+     :box-y-size (mapv (fn [[_ y1 _ y2]] (inc (- (- y2 (:top feet)) (- y1 (:bottom feet))))) boxes)
+     :box-damage (into (vec (repeat 4 1)) (repeat 4 sword-damage))}))
 
 (def talk-to
   (sub/sub
@@ -1665,7 +1736,7 @@
     :draw (fn [{:keys [player facing swing] state :rt.state}]
             (when (and (= state :screen) (pos? (or swing 0)))
               (let [direction (if (number? facing) (nth art/directions facing) facing)
-                    [x1 y1 x2 y2] (swing-box direction)]
+                    [x1 y1 x2 y2] (swing-box direction swing-reach)]
                 [[:rect {:x (+ (:x player) x1) :y (+ (:y player) y1)
                          :w (inc (- x2 x1)) :h (inc (- y2 y1))
                          :color :red :label "stick"}]])))}])
@@ -1675,7 +1746,7 @@
   []
   (rt/program
    {:name "poco.nes"
-    :variables variables
+    :variables (variables)
     :tiles (:tiles art/tiles)
     :sprite-tiles (:tiles art/sprite-tiles)
     :tile-banks art/tile-banks
@@ -1694,6 +1765,7 @@
               :pace-diag-lo (mapv #(bit-and 0xFF (gen/fixed (* % 0.7071))) (cons 0 pace-speeds))
               :pace-diag-hi (mapv #(bit-shift-right (gen/fixed (* % 0.7071)) 8) (cons 0 pace-speeds))}
              art/picture-tables
+             (enemy-tables)
              blocks/corner-tables
              (into {} (for [set-name (cons nil (keys (:palette-sets art/background)))]
                         [(palette-table set-name) (vec (take 16 (art/palettes-in set-name)))]))

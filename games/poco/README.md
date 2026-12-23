@@ -183,6 +183,14 @@ time). The numbers (`enemy-walk-frames`, `enemy-pause-odds`,
 flickers after a hit, can't walk through walls or the player, and only moves
 in the screen you're in.
 
+**More enemies** are more entries in a screen's `:enemies`: up to six characters a screen,
+people included (the NES draws 64 sprites, and each takes 8). The code for them is there once and
+runs for each in turn (`each-enemy` in `core.cljc`), with an enemy's number in X; what's
+different about each is in tables (`enemy-tables`), 5 bytes an enemy, and what changes is in
+variables, 8 bytes an enemy. They remember where they were and how hurt they are when you leave
+the screen. They walk through each other. With more than 8 sprites side by side (four characters in a row) the
+NES leaves some out.
+
 The importer reuses a tile that's another one flipped (the sprite attributes
 flip it back), to save tiles. Sprites and the background have a pattern table
 each (256 tiles each: `poco.art/sprite-tiles` and `poco.art/tiles`; see

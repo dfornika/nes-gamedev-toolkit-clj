@@ -757,6 +757,65 @@
       (harness/frame! m)
       (is (< (harness/peek-at m (addr m :enemy-dir)) 5)))))
 
+(defn- crowd-at
+  "The park's teenager, and more like him in the park at `places`, numbered as poco.core/enemies are."
+  [& places]
+  (let [him (first (filter #(= park (:screen %)) poco/enemies))
+        others (remove #(= park (:screen %)) poco/enemies)
+        order (zipmap world/screen-names (range))]
+    (vec (map-indexed #(assoc %2 :index %1)
+                      (sort-by (comp order :screen)
+                               (concat others (for [[x y] places] (assoc him :x x :y y))))))))
+
+(defn- crowd
+  "Entry `n` (from 0, in the park) of the enemies' list `k`."
+  [m k n]
+  (let [before (count (take-while #(not= park (:screen %)) poco/enemies))]
+    (+ (addr m k) before n)))
+
+(deftest a-crowd-of-teenagers
+  (let [places (for [i (range 6)] [(+ 48 (* 28 i)) 112])]
+    (with-redefs [poco/enemies (apply crowd-at places)]
+      (let [m (doto (game) (harness/poke-at! :items 2r1111) (harness/poke-at! :hearts 99))
+            at (fn [n] [(harness/peek-at m (crowd m :enemy-x n)) (harness/peek-at m (crowd m :enemy-y n))])
+            hp (fn [n] (harness/peek-at m (crowd m :enemy-hp n)))]
+        (go-to! m park 8 100)
+        (testing "each one starts in his own place, and they go their own ways"
+          (dotimes [n 6]
+            (harness/poke-at! m (crowd m :enemy-dir n) 4)
+            (harness/poke-at! m (crowd m :enemy-timer n) 200)
+            (harness/poke-at! m (crowd m :enemy-x n) (first (nth places n)))
+            (harness/poke-at! m (crowd m :enemy-y n) 112))
+          (harness/poke-at! m (crowd m :enemy-dir 5) 0)
+          (harness/frames! m 10)
+          (is (= (take 5 places) (map at (range 5))) "the ones standing still")
+          (is (= [193 112] (at 5)) "and the one walking right, 5 pixels in 10 frames"))
+        (testing "a swing hits the one in front of the player, and nobody else"
+          (harness/poke-at! m (inc (addr m :player/x)) (- (first (at 2)) 12))
+          (harness/poke-at! m (inc (addr m :player/y)) 112)
+          (harness/poke-at! m :facing (.indexOf art/directions :right))
+          (harness/poke-at! m :items 1)
+          (tap! m :b)
+          (harness/frames! m 14)
+          (is (= [3 3 2 3 3 3] (map hp (range 6)))))
+        (testing "out of hits, he's gone, and the others aren't"
+          (harness/poke-at! m (crowd m :enemy-hp 2) 1)
+          (harness/poke-at! m (crowd m :enemy-hurt 2) 0)
+          (tap! m :b)
+          (harness/frames! m 40)
+          (is (= [3 3 0 3 3 3] (map hp (range 6)))))))))
+
+(deftest too-big-a-crowd
+  (with-redefs [poco/enemies (apply crowd-at (for [i (range 7)] [(+ 20 (* 28 i)) 112]))]
+    (is (thrown-with-msg? js/Error #"7 people and enemies" (poco/build)))))
+
+(deftest a-world-with-no-enemies
+  (with-redefs [poco/enemies []]
+    (let [m (game)]
+      (go-to! m park 8 100)
+      (harness/frames! m 60)
+      (is (= park (screen m)) "nothing to do, and nothing goes wrong"))))
+
 (deftest sprites-and-background-have-their-own-tiles
   (let [chr (:chr (poco/build))
         tile (fn [table n] (vec (take 16 (drop (+ (* 4096 table) (* 16 n)) chr))))
@@ -912,9 +971,9 @@
         screens (set (map first world/screens))]
     (is (seq banks) "the screens' data is in banks of its own")
     (is (= screens (set (for [{:keys [labels]} banks
-                            label (keys labels)
-                            :when (= "blocks" (namespace label))]
-                        (keyword (name label)))))
+                              label (keys labels)
+                              :when (= "blocks" (namespace label))]
+                          (keyword (name label)))))
         "every screen's blocks are in a bank")
     (is (every? #(< (get labels %) 0xC000) [:main :nmi]) "the main loop and NMI are in the first bank")
     (is (>= (get labels :copy-from-bank) 0xC000) "the routine that switches banks is in the last")
