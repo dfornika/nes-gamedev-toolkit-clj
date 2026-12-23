@@ -83,7 +83,7 @@
   m)
 
 (deftest every-screen-is-drawn-as-its-map-says
-  (let [m (game)]
+  (let [m (doto (game) (harness/poke-at! :items 0))]   ; (an item they have isn't lying about)
     (doseq [[screen-name _] world/screens
             :let [m (go-to! m screen-name 100 100)
                   drawn (vec (for [i (range 1024)] (aget (:vram m) (+ 0x2000 i))))]]
@@ -113,7 +113,7 @@
 (deftest a-picture-brings-its-own-tiles
   (let [{:keys [chr symbols]} (poco/build)
         tile (fn [bank n] (vec (take 16 (drop (+ (* 4096 bank) (* 16 n)) chr))))
-        m (game)]
+        m (doto (game) (harness/poke-at! :items 0))]   ; (an item they have isn't lying about)
     (testing "every set has the tiles that any screen can need, with the same numbers"
       (doseq [[_ tiles] art/tile-banks
               :let [shared (tileset/tile art/tiles :font)]]   ; (the menus' tiles are the last)
@@ -712,8 +712,9 @@
     (is (= (let [[x y] (menu/slot-pixels 0)] [y x]) [(first (corner 0)) (second (corner 0))])
         "its top left corner is at the slot's top left")
     (tap! m :right)
-    (harness/frames! m 2)
-    (is (= (first (menu/slot-pixels 1)) (second (corner 0))))))
+    ;; (when it blinks off, the first sprites are the hearts)
+    (is (some (fn [_] (harness/frame! m) (= (reverse (menu/slot-pixels 1)) (corner 0))) (range 40))
+        "and it moves to the next")))
 
 (defn- queued-line
   "The tiles of the line of words the game last queued, from `from` in the
@@ -744,6 +745,50 @@
       (tap! m :down)
       (is (= (spelled "?????") (:tiles (queued-line m 0))))
       (is (= (spelled "") (:tiles (queued-line m 31)))))))
+
+(defn- item-number [id] (first (keep-indexed (fn [i item] (when (= id (:id item)) i)) items/items)))
+
+(deftest eating-the-pizza-restores-a-heart
+  (let [pizza (item-number :pizza)
+        bit (bit-shift-left 1 pizza)
+        has? (fn [m] (pos? (bit-and bit (harness/peek-at m :items))))
+        hungry (fn [hearts selected]
+                 (let [m (open-items (doto (game) (harness/poke-at! :hearts hearts)))]
+                   (harness/poke-at! m :selected selected)
+                   (tap! m :a) (harness/frames! m 3)
+                   m))]
+    (testing "with a heart lost, A on the pizza gives it back, and the slice is gone"
+      (let [m (hungry 1 pizza)]
+        (is (= 2 (harness/peek-at m :hearts)))
+        (is (not (has? m)))
+        (is (= 2r1010 (harness/peek-at m :items)) "and nothing else is")
+        (is (= :items (state m)) "still on the items screen")
+        (testing "so there's no eating it twice"
+          (tap! m :a) (harness/frames! m 3)
+          (is (= 2 (harness/peek-at m :hearts))))))
+    (testing "in good health, it's kept"
+      (let [m (hungry poco/max-hearts pizza)]
+        (is (= poco/max-hearts (harness/peek-at m :hearts)))
+        (is (has? m))))
+    (testing "a firecracker isn't food"
+      (let [m (hungry 1 (item-number :firecracker))]
+        (is (= 1 (harness/peek-at m :hearts)))
+        (is (= 2r1110 (harness/peek-at m :items)))))))
+
+(deftest theres-always-another-slice-at-home
+  (let [bit (bit-shift-left 1 (item-number :pizza))
+        {[c r] :at} (:pickup (the :dans-house))
+        there? (fn [m] (not (zero? (aget (:vram m) (+ 0x2000 (* 64 r) (* 2 c))))))
+        visit (fn [items]
+                (go-to! (doto (game) (harness/poke-at! :items items)) :dans-house (* 16 c) (- (* 16 (+ r 3)) 28)))]
+    (is (not (there? (visit bit))) "not while the player has one")
+    (let [m (visit 0)]
+      (is (there? m))
+      (walk! m :up 40)
+      (is (= bit (harness/peek-at m :items)) "walking onto it picks it up")
+      (is (= :talk (state m)))
+      (tap! m :a) (harness/frames! m 3)
+      (is (not (there? m)) "and it's off the floor"))))
 
 (deftest only-items-the-player-has-have-words
   (let [m (open-items (game))]

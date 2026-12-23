@@ -70,10 +70,10 @@
 
 (defn- entry
   "A slot's 64 bytes in the table: its name, 4 spare bytes (a line is 32
-  tiles wide), then what it says; both padded."
-  [{:keys [name doc]}]
+  tiles wide), then what it says (how to use it, if that's something to say); both padded."
+  [{:keys [name doc use]}]
   (vec (concat (line name) (repeat (- 32 text-columns) 0)
-               (line doc) (repeat (- 32 text-columns) 0))))
+               (line (or use doc)) (repeat (- 32 text-columns) 0))))
 
 (def unknown
   "What a slot says when the player doesn't have its item."

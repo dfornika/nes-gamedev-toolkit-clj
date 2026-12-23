@@ -46,12 +46,13 @@
                      (map colors (map key (sort-by val palette-slots))))})
 
 (def items
-  "[{:id :name :doc :palette (a number: see `palettes`) :drawing (rows of text)} ...]"
+  "[{:id :name :doc :use :hearts :palette (a number: see `palettes`) :drawing (rows of text)} ...]:
+  :use and :hearts are nil for what can't be eaten."
   (do
     (when (> (count checked) slots)
       (throw (ex-info (str "The items screen has room for " slots " items, not " (count checked)) {})))
-    (vec (for [{:keys [id name doc palette pixels]} checked]
-           {:id id :name name :doc doc :palette (palette-slots palette) :drawing pixels}))))
+    (vec (for [{:keys [id name doc use hearts palette pixels]} checked]
+           {:id id :name name :doc doc :use use :hearts hearts :palette (palette-slots palette) :drawing pixels}))))
 
 (defn drawing
   "The rows of text of item `id`'s drawing."

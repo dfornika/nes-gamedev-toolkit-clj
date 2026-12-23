@@ -2,7 +2,8 @@
 ;; (cartridj.assets: 16x16 here, a letter of the pixels a pixel, . see-through,
 ;; 1 2 3 the colors of its :palette in palettes.edn), what it's called and says
 ;; (capitals, digits and ! . : - ? only, 28 letters at most), and whether the
-;; player starts with it. Their order is their place on the items screen.
+;; player starts with it. Something to eat has :hearts, how many it gives back (it's gone then), and
+;; :use, what the items screen says about it instead of :doc. Their order is their place on the items screen.
 {:backdrop :black   ; the items screen's background color
 
  ;; the frame drawn in each slot (in the :ui palette)
@@ -71,7 +72,9 @@
 
   {:id :pizza
    :name "PIZZA SLICE"
-   :doc "RESTORES HEARTS. YUM."
+   :doc "RESTORES A HEART. YUM."
+   :use "PRESS A TO EAT IT: ONE HEART"
+   :hearts 1
    :palette :pizza
    :starting true
    :pixels ["................"

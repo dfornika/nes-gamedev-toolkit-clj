@@ -39,8 +39,7 @@ Each of these uses what's there:
    draws it), against enemies' feet. An enemy has `:hp` hits, flickers when
    hit and is gone at zero. The wooden sword (from the dad) reaches 16 and takes two hits off; still to do: the swing pictures should show it, and the reach and damage belong to the
    equipped item (a marker on the items screen), so the items screen gets
-   an "equipped" marker; the pizza restores a heart; the firecracker goes bang. The pizza restores a heart; the firecracker
-   goes bang.
+   an "equipped" marker; the firecracker goes bang. The pizza restores a heart (**done**: A on the items screen).
 3. **Hearts.** A health variable, shown at the top of the screen, and a way to
    take damage. This needs a status bar: sprites for the hearts to start with.
 4. **Teenagers.** *Started*: he wanders (walks, pauses, thinks again at
