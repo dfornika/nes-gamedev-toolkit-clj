@@ -346,7 +346,7 @@
   (testing "three hits and he's gone: not drawn, and not in the way"
     (let [m (in-the-park! 4 :right)
           {:keys [x]} (first (:enemies (the park)))
-          oam-y (fn [m] (harness/peek-at m (+ (addr m :oam) (* 4 (+ bar-sprites (count (art/pose-pieces :down 0)))))))]
+          oam-y (fn [m] (harness/peek-at m (+ (addr m :oam) (* 4 (+ 2 bar-sprites (count (art/pose-pieces :down 0)))))))]   ; (his coin takes 2)
       (is (not= 0xFF (oam-y m)) "he's drawn")
       (dotimes [_ 3]
         (tap! m :b)
@@ -862,6 +862,36 @@
   "The character in the park's map under the pixel [x y]."
   [[x y]]
   (get-in (vec (:rows (the park))) [(quot y 16) (quot x 16)]))
+
+(deftest a-beaten-teenager-leaves-a-coin
+  (let [m (in-the-park! 4 :right)
+        coins (fn [] (+ (* 10 (harness/peek-at m (addr m :coin-digits))) (harness/peek-at m (inc (addr m :coin-digits)))))
+        coin-sprites (fn []
+                       (let [first-tile (tileset/tile art/sprite-tiles :coin)]
+                         (for [i (range 64)
+                               :let [[y tile _ x] (map #(harness/peek-at m (+ (addr m :oam) (* 4 i) %)) (range 4))]
+                               :when (and (not= 0xFF y) (<= first-tile tile (inc first-tile)))]
+                           [x y])))
+        away (fn [] (harness/poke-at! m (inc (addr m :player/x)) 8) (harness/frames! m 2))]
+    (is (empty? (coin-sprites)) "nothing while he's standing")
+    (dotimes [_ 3] (tap! m :b) (harness/frames! m 24))
+    (away)
+    (harness/frames! m 20)
+    (is (zero? (teenager-hp m)))
+    (is (= 2 (count (coin-sprites))) "a coin, two sprites high")
+    (is (zero? (coins)) "which isn't the player's yet")
+    (testing "it waits, if they leave and come back"
+      (let [[x y] (teenager-at m)]
+        (go-to! m home 24 128)
+        (is (empty? (coin-sprites)))
+        (go-to! m park 8 100)
+        (is (= 2 (count (coin-sprites))))
+        (testing "walking onto it picks it up, once"
+          (harness/poke-at! m (inc (addr m :player/x)) x)
+          (harness/poke-at! m (inc (addr m :player/y)) y)
+          (harness/frames! m 30)
+          (is (= 1 (coins)))
+          (is (empty? (coin-sprites))))))))
 
 (deftest the-teenager-wanders
   (let [m (doto (game) (harness/poke-at! :items 2r1111) (harness/poke-at! :hearts 99))
