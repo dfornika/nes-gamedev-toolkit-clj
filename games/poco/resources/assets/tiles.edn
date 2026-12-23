@@ -53,7 +53,10 @@
  :edged
  [{:id :path, :palette :wood
    :round [[:path-nw :path-ne] [:path-sw :path-se]], :inside :path-inside
-   :joins [:hole :road :cedar-road :door :bar]}]
+   :joins [:hole :road :cedar-road :door :bar]}
+  {:id :water, :palette :water, :kind :solid
+   :round [[:water-nw :water-ne] [:water-sw :water-se]], :inside :water-inside
+   :joins [:bar]}]
 
  :metatiles
  [
@@ -66,8 +69,23 @@
   {:id :tree, :palette :trees, :kind :solid
    :source {:sheet :scenery, :cell [2 0]}}
 
-  {:id :water, :palette :water, :kind :solid
-   :source {:sheet :outdoors, :cell [3 0]}}
+  ;; a tall fir, two blocks high
+  {:id :fir-top, :palette :trees, :kind :solid
+   :source {:sheet :scenery, :cell [6 1]}}
+  {:id :fir-trunk, :palette :trees, :kind :solid
+   :source {:sheet :scenery, :cell [6 2]}}
+
+  ;; the water: see :edged
+  {:id :water-nw, :palette :water, :part true
+   :source {:sheet :scenery, :cell [3 1]}}
+  {:id :water-ne, :palette :water, :part true
+   :source {:sheet :scenery, :cell [4 1]}}
+  {:id :water-sw, :palette :water, :part true
+   :source {:sheet :scenery, :cell [3 2]}}
+  {:id :water-se, :palette :water, :part true
+   :source {:sheet :scenery, :cell [4 2]}}
+  {:id :water-inside, :palette :water, :part true
+   :source {:sheet :scenery, :cell [5 1]}}
 
   ;; the path: see :edged
   {:id :path-nw, :palette :wood, :part true

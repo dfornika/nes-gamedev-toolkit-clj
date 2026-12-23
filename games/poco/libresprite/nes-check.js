@@ -26,7 +26,7 @@ const GAME = {
 };
 // END GENERATED
 
-const TILES = 135;    // about how many 8x8 tiles there's room for (256, less the ones every screen has)
+const TILES = 110;    // about how many 8x8 tiles there's room for (256, less the ones every screen has)
 const BLOCK = 16;
 
 // The NES's colors, as the editor's NES palette has them: what to call each in palettes.edn

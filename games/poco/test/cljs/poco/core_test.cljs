@@ -554,6 +554,22 @@
       (is (= 47 (count (filter #(= :path (:edged %)) (:metatiles art/background)))))
       (is (<= (count art/metatiles) 256) "a block's number is a byte"))))
 
+(deftest the-water-has-banks
+  (let [ids (mapv #(mapv world/legend %) (#'world/with-edges ["....." ".~~~." ".~~~." ".~~~." "....."]))
+        blocks (into {} (map (juxt :id identity)) (:metatiles art/background))]
+    (is (= :water (get-in ids [2 2])) "open water in the middle")
+    (is (= \. (get-in (blocks (get-in ids [1 1])) [:pixels 0 0])) "a round corner")
+    (doseq [row (subvec ids 1 4), id (subvec row 1 4)]
+      (is (= :solid (:kind (art/metatiles id))) (str id " can't be walked on")))))
+
+(deftest a-tall-fir-is-all-there
+  (doseq [[screen-name {:keys [rows]}] world/screens
+          [r row] (map-indexed vector rows), [c ch] (map-indexed vector row)]
+    (case (world/legend ch)
+      :fir-top (is (= :fir-trunk (world/legend (get-in rows [(inc r) c]))) (str "no trunk under the fir at " [c r] " in " screen-name))
+      :fir-trunk (is (= :fir-top (world/legend (get-in rows [(dec r) c]))) (str "no top on the fir at " [c r] " in " screen-name))
+      nil)))
+
 (deftest the-menus-have-their-letters
   ;; a screen with a house in it puts the house's tiles over the menus'
   (let [with-house (first (for [[n s] world/screens :when (:pictures s)] n))

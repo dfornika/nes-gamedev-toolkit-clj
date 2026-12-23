@@ -23,7 +23,7 @@ Change something, save, run that line again: a new game, in under a second.
 
 | File | What's in it |
 |------|--------------|
-| `src/cljc/poco/world.cljc` | **The screens**, drawn with letters (`T` tree, `~` water, `=` path, `#` brick, `d` door, `_` wooden floor, `s` a stick to pick up, `S` a sign, `F` and `C` a burning cauldron, `R` a gray road, `s` the sword, `B` the black bar at the top: the first row, always). Add a screen, add a door to it. |
+| `src/cljc/poco/world.cljc` | **The screens**, drawn with letters (`T` tree, `A` over `I` a tall fir, `~` water, `=` path, `#` brick, `d` door, `_` wooden floor, `s` a stick to pick up, `S` a sign, `F` and `C` a burning cauldron, `R` a gray road, `s` the sword, `B` the black bar at the top: the first row, always). Add a screen, add a door to it. |
 | `resources/assets/tiles.edn` | **The background's tiles**: each a cell of a tilesheet (`tiles/outdoors.png`) or a drawing in text (`. 1 2 3`), its palette by name, and what it's like to walk into (`:kind`). `:over` draws one on another (the stick on the floor). The colors are in `palettes.edn`. See "Drawing the background". |
 | `src/cljc/poco/art.cljc` | **How things look**: reads those files, and puts the pictures and colors together; which picture is which step of the walk (`poses`, from `poses.edn`). |
 | `resources/assets/items.edn`, `palettes.edn` | **The items**, as data: each one's drawing (text, a letter a pixel), palette (by name), words, and whether you start with it. `src/cljc/poco/items.cljc` reads and checks them (`cartridj.assets`). |
@@ -44,7 +44,7 @@ tile can have three colors plus see-through.)
 ## Drawing the background
 
 The background's tiles are cells of tilesheets, `outdoors.png` and `scenery.png` (the grass, flowers, trees,
-path and road) in `resources/assets/tiles`: 16x16 pixels each, eight to a row (each tile's
+path, road and water) in `resources/assets/tiles`: 16x16 pixels each, eight to a row (each tile's
 `:source` in `tiles.edn` says which cell). Draw them in a pixel editor, then:
 
 ```bash
@@ -64,12 +64,12 @@ which reads the cells into `sheets.edn` (that's what the game builds from). Rule
 
 Mistakes are listed with the tile, the cell and the pixel.
 
-**The path has edges.** In a map it's just `=`: the build looks at what's next to each block of path, and gives it
+**The path and the water have edges.** In a map the path is just `=`: the build looks at what's next to each block of path, and gives it
 a ragged edge towards the grass, a round corner, or none where it goes on (or meets one of its `:joins`, like
 a road). It's drawn in `scenery.png` as one round patch, two blocks by two (rows 2 and 3, on the left), and a block with the
 four corners on the inside of a bend (next to it). Change those five and every path changes. The edge has to be about 3
-pixels deep where two blocks meet, or it won't line up. Something else can have edges in the same way (water, say):
-draw its five blocks, and list it in `:edged` in `tiles.edn`.
+pixels deep where two blocks meet, or it won't line up. The water works the same way (its five
+blocks are to the right of the path's). For something else with edges, draw its five blocks, and list it in `:edged` in `tiles.edn`.
 
 To draw with only the game's colors, `clojure -T:build palettes` writes
 `resources/assets/palettes/*.gpl`: one file per palette in `palettes.edn` (its
@@ -110,12 +110,12 @@ What to know while drawing:
   one canvas, say which with `:at [x y]`, a pixel that's in it.
 - Each 16x16 block can have three colors and the grass's green. The drawing is never repainted.
 - Big plain areas and straight lines are cheap; slopes and details cost tiles. A house can have
-  about 135 different 8x8 tiles (Brent's takes 81, Jeff's 66); the import says how many yours has.
+  about 110 different 8x8 tiles (Brent's takes 81, Jeff's 66); the import says how many yours has.
 - A screen has four palettes. Three are the same on every street (grass, trees, wood), so a house has the fourth, which it
   shares with the road: `:asphalt` (gray, white and black) at Brent's, `:cedar` (gray and two browns) at Jeff's.
   But a house can use the other three as well, a block at a time: `:palettes [:asphalt :wood]` is
   a gray house that can have a wooden door, if the door fills whole blocks.
-- A screen can have one kind of picture. Each has a set of 256 tiles of its own, with the 117 that every screen
+- A screen can have one kind of picture. Each has a set of 256 tiles of its own, with the 141 that every screen
   needs first (scenery, and the text box's letters), and the cartridge switches to it when the screen's drawn (`art/tile-banks`).
 
 **Where the art lives** (the Windows folder has the same layout, so copying

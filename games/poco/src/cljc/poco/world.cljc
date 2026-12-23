@@ -6,7 +6,8 @@
 
     .  grass         f  flowers       =  path
     T  tree (solid)  ~  water (solid) #  brick wall (solid)
-    (the path's edges and corners are put in for you: see `with-edges`)
+    A  a tall fir's top, and under it  I  its trunk (both solid)
+    (the path's and the water's edges and corners are put in for you: see `with-edges`)
     d  door          _  black floor (indoors)   s  the wooden sword, to pick up
     S  sign (solid): face it and press A to read it
     F  flame, C  cauldron (solid; a burning cauldron is a flame over a cauldron)
@@ -49,7 +50,7 @@
             [poco.art :as art]))
 
 (def ^:private map-legend
-  {\. :grass, \f :flowers, \T :tree, \~ :water, \= :path, \# :brick,
+  {\. :grass, \f :flowers, \T :tree, \A :fir-top, \I :fir-trunk, \~ :water, \= :path, \# :brick,
    \d :door, \_ :void, \s :sword, \S :sign
    \F :flame, \C :cauldron, \R :road, \r :cedar-road, \B :bar, \o :hole})
 
@@ -284,17 +285,17 @@
      :door {:to :cave}   ; the hole in the sand by the ditch: the way down into the cave (poco.cave)
      :rows ["BBBBBBBBBBBBBBBB"
             "T............TTT"
-            "...............T"
-            ".............T.T"
-            "...............T"
-            "............T..T"
+            "..............AT"
+            "............A.IT"
+            "............I.TT"
+            "...........T...T"
             "................" ; the gap on the left
-            "...~............"
-            "...~.......T...T"
-            "...~........T..T"
-            "...~...........T"
-            "..=~........T..T"
-            ".o=~.....T.....T"
+            "...~.........A.."
+            "...~.......A.I.T"
+            "...~.......IT..T"
+            "...~..........AT"
+            "..=~........A.IT"
+            ".o=~.....T..I..T"
             "TT==.T........TT"
             "TTTTTT===TTTTTTT"]}]
 
