@@ -86,7 +86,14 @@
                [])
        (filterv seq)))
 
-(defn- letters [words] (font/encode words (tileset/tile art/tiles :box-font)))
+(def ^:private extra
+  "{character tile} for the letters of the window that aren't cartridj.font's."
+  (zipmap (keys art/more-letters) (iterate inc (+ (tileset/tile art/tiles :box-font) (count font/characters)))))
+
+(defn letters
+  "The tile numbers that spell `words` in the window."
+  [words]
+  (vec (mapcat #(if-let [tile (extra %)] [tile] (font/encode (str %) (tileset/tile art/tiles :box-font))) words)))
 
 (defn- top-of-frame
   "The tiles of the top of the window's frame, with `who`'s name in it, if anyone's."

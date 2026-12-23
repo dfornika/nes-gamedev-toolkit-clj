@@ -342,6 +342,11 @@
                           (into picture-metatiles)
                           (assets/drawings colors "tiles.edn")))))
 
+(def more-letters
+  "What people need to say that cartridj.font hasn't got: {character tile}, after the font's own in `box-font`."
+  (array-map \, (chr/tile ["........" "........" "........" "........" "..11...." "...1...." "..1....." "........"])
+             \' (chr/tile ["...1...." "...1...." "..1....." "........" "........" "........" "........" "........"])))
+
 (def box-font
   "The font on a solid background, for the text box: the letters are color
   1 and the background color 3, so they stand out in the box whatever's
@@ -350,7 +355,7 @@
   (mapv (fn [glyph]
           (into (vec (repeat 8 0xFF))                                  ; plane 0: all on
                 (map #(bit-xor % 0xFF) (take 8 glyph))))              ; plane 1: off for the letters
-        font/tiles))
+        (into font/tiles (vals more-letters))))
 
 (def window-pieces
   "The tiles of the text box's frame, after the first of them (:window in `tiles`)."

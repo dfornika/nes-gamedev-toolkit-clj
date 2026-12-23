@@ -651,6 +651,11 @@
   (is (= (count talk/table) (reduce + (map (comp count talk/encode) talk/messages))))
   (is (every? #(= talk/the-end (nth talk/table (dec %))) (rest talk/starts)) "each ends where the next starts"))
 
+(deftest the-window-has-a-comma-and-an-apostrophe
+  (let [[i comma t apostrophe] (talk/letters "I,T'")]
+    (is (= (font/encode "IT" (tileset/tile art/tiles :box-font)) [i t]))
+    (is (= [comma apostrophe] (range (+ (tileset/tile art/tiles :box-font) (count font/characters)) (tileset/tile art/tiles :window))))))
+
 (deftest words-are-wrapped
   (is (= ["IT IS DANGEROUS TO GO" "ALONE!"] (talk/wrap "IT IS DANGEROUS TO GO ALONE!")))
   (is (= [["A" "B" "C"] ["D"]] (talk/pages ["A" "B" "C" "D"])) "three lines to a page")
@@ -688,7 +693,7 @@
       (is (= :talk (state m)))))
   (testing "more than a page: it's wiped, and goes on"
     (let [m (talking-to-ron!)
-          boxed #(font/encode % (tileset/tile art/tiles :box-font))
+          boxed talk/letters
           words (concat (repeat talk/frame-width 0)
                         (boxed "ONE") [talk/new-line] (boxed "TWO") [talk/new-line] (boxed "THREE")
                         [talk/new-page] (boxed "FOUR") [talk/the-end])]
