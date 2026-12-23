@@ -1,6 +1,13 @@
 ;; How each person is drawn (see enemies/poses.edn): a PNG's name, from any
 ;; of the sprites folders. Only the people named here are imported (the rest
-;; of sprites/npcs aren't in the game yet).
-{:dad {:stand :bruno-01}
+;; of sprites/npcs, Bruno and Denise, aren't in the game yet).
+;;
+;; An 8x8 tile can only have three colors. `:over` is a picture drawn on top of
+;; the others, for a detail that would be a fourth.
+{;; Jeff's dad. ron-01 is the drawing. It's in two here, because his moustache
+ ;; is in the same tiles as his white shirt; and his boots are the darkest
+ ;; blue, not black, which would be one palette too many (and wouldn't show
+ ;; on the black floor).
+ :ron {:stand :ron-body-01, :over :ron-moustache-01}
  ;; behind the counter at Honey and Milk
  :shopkeeper {:stand :shopkeeper-01}}
