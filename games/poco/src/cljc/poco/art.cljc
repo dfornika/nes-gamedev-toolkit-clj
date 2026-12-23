@@ -69,9 +69,13 @@
   4), the swing's (5 and 6), then the walk's four again with the weapon
   held up (7 to 10): the swing's first picture down to the knees (see
   `raised-cut`),
-  over the walk's feet."
+  over the walk's feet. Then the swing's and those four once more, with the
+  sword (11 to 16: `sword-steps` after the stick's)."
   (let [{:keys [walk swing]} (:down poses)]
-    (+ 1 (count walk) (count swing) (count walk))))
+    (+ 1 (count walk) (* 2 (+ (count swing) (count walk))))))
+
+(def first-swing "The first step that has a weapon in it." 5)
+(def sword-steps "How many steps after the stick's the sword's are." 6)
 
 (def guest-palettes
   "{character [palette ...]}: the sprite palettes a character brings, in
@@ -88,7 +92,7 @@
   "The pictures `poses` names that haven't been imported."
   []
   (->> (vals poses)
-       (mapcat (fn [{:keys [stand walk swing]}] (concat [stand] walk swing)))
+       (mapcat (fn [{:keys [stand walk swing sword]}] (concat [stand] walk swing sword)))
        (mapcat #(if (vector? %) % [%]))
        distinct
        (remove frames)
@@ -171,10 +175,14 @@
 (defn pose-pieces
   "The pieces for a direction and a step: 0 is standing, 1 to 4 the walk
   cycle, 5 and 6 the swing of the stick, and 7 on the walk with the weapon
-  held up (the swing's first picture on top of the walk's feet: see `raised-cut`). A picture
+  held up (the swing's first picture on top of the walk's feet: see `raised-cut`); from 11,
+  the same as 5 to 10 with the sword. A picture
   that hasn't been imported yet is drawn as the direction's standing one."
   [direction step]
-  (let [{:keys [stand walk swing flip?]} (poses direction)
+  (let [{:keys [stand walk swing sword flip?]} (poses direction)
+        sword? (>= step (+ first-swing sword-steps))
+        swing (if sword? sword swing)
+        step (if sword? (- step sword-steps) step)
         plain (+ 1 (count walk) (count swing))
         picture (if (< step plain)
                   (nth (concat [stand] walk swing) step)
@@ -183,6 +191,25 @@
                     [(first swing) (if (vector? legs) (second legs) legs)]))
         have? (every? frames (if (vector? picture) picture [picture]))]
     (pieces (if have? picture stand) flip? (if (< step plain) 16 raised-cut))))
+
+;; ---------------------------------------------------------------------------
+;; The sword's slash
+
+(def slash-stages "How many pictures the slash has, one after another." 3)
+
+(def slash-places
+  "Where the slash's picture goes, for each way the player faces: how far its left and
+  top are from the player's. (Up and down are 32x24, left and right 24x32.)"
+  {:down [-8 20] :up [-8 -14] :left [-20 0] :right [12 0]})
+
+(defn slash-pieces
+  "The pieces for `stage` (1, 2...) of the slash: sprites/effects/slash-right-01.png and
+  so on. The left's are the right's, mirrored."
+  [direction stage]
+  (let [picture (fn [d] (keyword (str "slash-" (name d) "-0" stage)))]
+    (if (= direction :left)
+      (flip-pieces (pieces (picture :right) false) 24)
+      (pieces (picture direction) false))))
 
 ;; ---------------------------------------------------------------------------
 ;; The pictures, as a table in the ROM
@@ -205,7 +232,9 @@
                step (range (inc (count (:walk (character-pose kind direction)))))]
            (character-pieces kind step direction))
          (for [n (range 1 5)]
-           (pieces (keyword (str "explosion-0" n)) false))))))
+           (pieces (keyword (str "explosion-0" n)) false))
+         (for [direction directions, stage (range 1 (inc slash-stages))]
+           (slash-pieces direction stage))))))
 
 (def ^:private picture-numbers (zipmap all-pictures (range)))
 
@@ -218,7 +247,7 @@
 (def player-picture-stride
   "The player's picture for a direction and a step is at
   direction * stride + step in `:player-pictures`."
-  16)
+  32)
 
 (def picture-tables
   "The data poco.core/draw-picture reads, as {label bytes} for the ROM's

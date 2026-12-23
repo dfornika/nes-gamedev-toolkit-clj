@@ -37,7 +37,7 @@ Each of these uses what's there:
    `poses.edn`), and it hits: a box just past the player's feet
    (`swing-reach`, 10 pixels: a wimpy weapon; the debugger's "Swing" overlay
    draws it), against enemies' feet. An enemy has `:hp` hits, flickers when
-   hit and is gone at zero. The wooden sword (from Ron) reaches 16 and takes two hits off; still to do: the swing pictures should show it, and the reach and damage belong to the
+   hit and is gone at zero. The wooden sword (from Ron) reaches 24, with a slash that sweeps past, and takes two hits off; still to do: the reach and damage belong to the
    equipped item (a marker on the items screen), so the items screen gets
    an "equipped" marker; the firecracker goes bang. The pizza restores a heart (**done**: A on the items screen).
 3. **Hearts.** A health variable, shown at the top of the screen, and a way to

@@ -67,8 +67,19 @@
   10)
 
 (def sword-reach
-  "How far the wooden sword reaches past the player's feet, in pixels."
-  16)
+  "How far the wooden sword reaches past the player's feet, in pixels: to the edge of its slash
+  (see poco.art/slash-pieces)."
+  24)
+
+(def sword-sweep
+  "How far to each side of the player's feet the slash hits, in pixels."
+  6)
+
+(def slash-frames-each
+  "How long each picture of the sword's slash lasts, in frames. The player stands still for all of them."
+  3)
+
+(def sword-frames (* art/slash-stages slash-frames-each))
 
 (def sword-damage
   "How many hits the wooden sword takes off an enemy (the stick takes one)."
@@ -481,11 +492,14 @@
    (gen/when-flag :not-zero code)])
 
 (defn- swing-box
-  "Where the stick hits when the player faces `direction`: a box just past
-  their feet, `r` pixels deep (see `feet-of` for the box of an enemy it
+  "Where a weapon hits when the player faces `direction`: a box just past
+  their feet, `r` pixels deep, and as wide as the feet and `sweep` more each side (see `feet-of` for the box of an enemy it
   has to overlap)."
-  [direction r]
-  (let [{:keys [left top right bottom]} feet]
+  [direction r sweep]
+  (let [{:keys [left top right bottom]} feet
+        [left right top bottom] (if (#{:left :right} direction)
+                                  [left right (- top sweep) (+ bottom sweep)]
+                                  [(- left sweep) (+ right sweep) top bottom])]
     (case direction
       :right [(inc right) top (+ right r) bottom]
       :left  [(- left r) top (dec left) bottom]
@@ -509,8 +523,8 @@
   (so a weapon's box is number :facing, or :facing + 4), then two more, and
   then the boxes for talking, facing each way. `in-box` and `npc-in-box` take a number."
   (let [{:keys [left top right bottom]} feet]
-    (vec (concat (for [direction art/directions] (swing-box direction swing-reach))
-                 (for [direction art/directions] (swing-box direction sword-reach))
+    (vec (concat (for [direction art/directions] (swing-box direction swing-reach 0))
+                 (for [direction art/directions] (swing-box direction sword-reach sword-sweep))
                  [[left top right bottom]
                   [(- left touch-reach) (- top touch-reach) (+ right touch-reach) (+ bottom touch-reach)]]
                  (for [direction art/directions] (talk-box direction))))))
@@ -975,6 +989,11 @@
    (let [digit (fn [i] [[:lda [:+ :coin-digits i]] [:clc] [:adc [:imm (tileset/tile art/sprite-tiles :digits)]]])]
      (rt/sprite-text 208 7 [(tileset/tile art/sprite-tiles :coin-icon) (digit 0) (digit 1)] art/coin-slot))))
 
+(defn- has-sword
+  "Sets the zero flag if the player hasn't got the sword. Changes A."
+  []
+  [[:lda :items] [:and [:imm (menu/item-bit :sword)]]])
+
 (def swing-stick
   (sub/sub
    :swing-stick
@@ -982,7 +1001,7 @@
   weapon up (the swing's first picture, over the walk's legs if they walk:
   poses 5 and 7 to 10); letting go swings it: they stand still for
   `swing-frames` in the swing's second picture (pose 6), and it hits as it
-  comes down. Run after `move-player`, which sets the walking pose."
+  comes down. The sword's swing lasts `sword-frames`, for its slash (see `draw-slash`). Run after `move-player`, which sets the walking pose."
    (let [follow (quot swing-frames 2)
          released (asm/genlabel "released")
          done (asm/genlabel "swung")]
@@ -1011,7 +1030,10 @@
           [[:lda :winding]
            (gen/when-flag :not-zero
                           (gen/move :winding [:imm 0])
-                          (gen/move :swing [:imm follow])
+                          [:ldx [:imm follow]]
+                          (has-sword)
+                          (gen/when-flag :not-zero [:ldx [:imm sword-frames]])
+                          [:stx :swing]
                           (gen/move :walk [:imm 0])
                           (gen/move :pace [:imm 0])
                           (gen/move :pose [:imm 6])
@@ -1269,8 +1291,9 @@
 
 (def ^:private most-sprites
   "The most sprites a screen's enemies and people can take: the NES draws 64, and the player (8), the
-  hearts and the coin counter (3) take theirs first."
-  (- 64 max-hearts 3 8))
+  sword's slash, the hearts and the coin counter (3) need theirs."
+  (- 64 max-hearts 3 8 (apply max (for [direction art/directions, stage (range 1 (inc art/slash-stages))]
+                                    (count (art/slash-pieces direction stage))))))
 
 (defn- enemy-tables
   "What the code for enemies (see `each-enemy`) reads: how each starts out, how it behaves, its pictures; and the player's `boxes`."
@@ -1334,15 +1357,57 @@
    :draw-player
    "Draw the picture for the way the player faces and the step they're on:
   the table :player-pictures has the picture's number (see poco.art), by
-  facing * 16 + pose."
+  facing * 32 + pose. If the pose has a weapon in it, and they have the sword, it's that one."
    [(gen/with-operand :lda (gen/whole :player/x)) [:sta :pic-x]
     (gen/with-operand :lda (gen/whole :player/y)) [:sta :pic-y]
     [:lda :facing]
-    (repeat 4 [:asl :a])
+    (repeat 5 [:asl :a])
     [:ora :pose]
     [:tax]
+    [:lda :pose]
+    [:cmp [:imm art/first-swing]]
+    (gen/when-flag :carry
+                   (has-sword)
+                   (gen/when-flag :not-zero
+                                  [:txa] [:clc] [:adc [:imm art/sword-steps]] [:tax]))
     [:lda :player-pictures :x]
     (call draw-picture)]))
+
+(def draw-slash
+  (sub/sub
+   :draw-slash
+   "While the sword's swinging: its slash, sweeping past in front of the player, over anyone who's
+  there. Like `draw-picture`, but it can go off the side of the screen: x is worked out in two bytes, and a
+  piece that isn't on the screen is left out (or it would come in at the other side)."
+   (let [more (asm/genlabel "slash")
+         done (asm/genlabel "slashed")
+         oam (fn [field] [:+ :oam field])]
+     [[:lda :swing]
+      [:beq done]
+      (has-sword)
+      [:beq done]
+      [:ldx :facing]
+      (gen/with-operand :lda (gen/whole :player/y)) [:clc] [:adc :slash-y :x] [:sta :pic-y]
+      (gen/with-operand :lda (gen/whole :player/x)) [:clc] [:adc :slash-x :x] [:sta :pic-x]
+      [:lda :slash-x-hi :x] [:adc [:imm 0]] [:sta :rt/temp]
+      [:txa] (repeat 4 [:asl :a]) [:ora :swing] [:tax]
+      [:ldy :slash-pictures :x]
+      [:lda :picture-lo :y] [:sta :rt/pointer]
+      [:lda :picture-hi :y] [:sta [:+ :rt/pointer 1]]
+      [:lda :picture-size :y] [:sta :pic-count]
+      [:ldx :rt/oam-next]
+      [:ldy [:imm 0]]
+      [:label more]
+      [:lda :pic-y] [:clc] [:adc [:ind :rt/pointer] :y] [:sta (oam 0) :x] [:iny]
+      [:lda [:ind :rt/pointer] :y] [:sta (oam 1) :x] [:iny]
+      [:lda [:ind :rt/pointer] :y] [:sta (oam 2) :x] [:iny]
+      [:lda :pic-x] [:clc] [:adc [:ind :rt/pointer] :y] [:sta (oam 3) :x] [:iny]
+      [:lda :rt/temp] [:adc [:imm 0]]
+      (gen/when-flag :zero [:inx] [:inx] [:inx] [:inx])
+      [:cpy :pic-count]
+      [:bne more]
+      [:stx :rt/oam-next]
+      [:label done]])))
 
 (def draw-player-unless-flickering
   (sub/sub
@@ -1697,6 +1762,7 @@
              (call move-enemies)
              (call hurt-player)
              (call take-coins))
+            (call draw-slash)
             (call draw-player-unless-flickering)
             (call draw-characters)
             (call draw-hearts)
@@ -2001,11 +2067,13 @@
                          :w (- (inc right) left) :h (- (inc bottom) top)
                          :color :lime :label "feet"}]])))}
    {:name "Swing"
-    :doc "Where the stick hits, while it's swinging."
-    :draw (fn [{:keys [player facing swing] state :rt.state}]
+    :doc "Where the stick or the sword hits, while it's swinging."
+    :draw (fn [{:keys [player facing swing items] state :rt.state}]
             (when (and (= state :screen) (pos? (or swing 0)))
               (let [direction (if (number? facing) (nth art/directions facing) facing)
-                    [x1 y1 x2 y2] (swing-box direction swing-reach)]
+                    [x1 y1 x2 y2] (if (contains? (set (if (map? items) (keys (filter val items)) items)) :sword)
+                                    (swing-box direction sword-reach sword-sweep)
+                                    (swing-box direction swing-reach 0))]
                 [[:rect {:x (+ (:x player) x1) :y (+ (:y player) y1)
                          :w (inc (- x2 x1)) :h (inc (- y2 y1))
                          :color :red :label "stick"}]])))}])
@@ -2032,6 +2100,14 @@
               :pace-diag-hi (mapv #(bit-shift-right (gen/fixed (* % 0.7071)) 8) (cons 0 pace-speeds))}
              art/picture-tables
              (enemy-tables)
+             ;; the sword's slash: where it goes, by :facing (x in two bytes), and its picture by facing * 16 + :swing
+             (let [places (map art/slash-places art/directions)]
+               {:slash-x (mapv #(bit-and 0xFF (first %)) places)
+                :slash-x-hi (mapv #(if (neg? (first %)) 0xFF 0) places)
+                :slash-y (mapv #(bit-and 0xFF (second %)) places)
+                :slash-pictures (vec (for [direction art/directions, left (range 16)
+                                           :let [stage (- art/slash-stages (quot (dec left) slash-frames-each))]]
+                                       (art/picture-number (art/slash-pieces direction (max 1 (min art/slash-stages stage))))))})
              blocks/corner-tables
              (room/tables)
              {:message-lo (mapv (fn [start] [:lo [:+ :messages start]]) talk/starts)
