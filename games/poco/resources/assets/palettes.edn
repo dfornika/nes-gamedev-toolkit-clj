@@ -5,7 +5,8 @@
  :pizza       [:light-yellow :red :light-orange]
  :firecracker [:white :red :dark-red]
  :grass       [:light-green :dark-green :light-yellow]
- :trees       [:dark-green :green :dark-brown]
+ ;; two greens darker than the grass, and the trunk ($0A, $0B, $07)
+ :trees       [0x0A 0x0B 0x07]
  :water       [:azure :light-azure :white]
  :flame       [:light-yellow :light-orange :red]
  ;; grays, by number: this emulator's :light-gray ($3D) is pinkish and its :gray ($10) beige,

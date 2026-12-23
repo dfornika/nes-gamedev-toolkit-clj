@@ -16,7 +16,7 @@ const GAME = {
   backdrop: "49aa10",
   always: {
     "grass": ["71f341", "386d00", "ebd320"],
-    "trees": ["386d00", "49aa10", "794100"],
+    "trees": ["386d00", "306141", "794100"],
     "wood": ["ffa200", "c37100", "000000"]
   },
   house: {
@@ -26,7 +26,7 @@ const GAME = {
 };
 // END GENERATED
 
-const TILES = 90;     // about how many 8x8 tiles there's room for (256, less the ones every screen has)
+const TILES = 135;    // about how many 8x8 tiles there's room for (256, less the ones every screen has)
 const BLOCK = 16;
 
 // The NES's colors, as the editor's NES palette has them: what to call each in palettes.edn

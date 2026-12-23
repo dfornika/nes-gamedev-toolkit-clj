@@ -41,24 +41,45 @@
   {:id :brents-house, :file "sprites/free-form/jeffs-house.ase", :at [190 100], :palettes [:asphalt], :doors [[6 5]]}
   {:id :jeffs-house, :file "sprites/free-form/jeffs-house.ase", :at [60 70], :palettes [:cedar], :doors [[5 5] [6 5]]}]
 
- :sheets {:outdoors {:png "tiles/outdoors.png" :cell [16 16]}}
+ :sheets {:outdoors {:png "tiles/outdoors.png" :cell [16 16]}
+          :scenery {:png "tiles/scenery.png" :cell [16 16]}}
+
+ ;; Tiles with edges: things like the path, that a map draws with one letter and that should
+ ;; run into each other and end softly. Each is drawn as one round patch, two blocks by two
+ ;; (:round, [[nw ne] [sw se]]), and a block with the four corners you get on the inside
+ ;; of a bend (:inside), all of them :metatiles below with `:part true`. poco.art makes a block for
+ ;; every way of having neighbors out of those, a quarter at a time, and poco.world puts in each place
+ ;; the one that fits: an edge wherever the block next door isn't the same thing or one of :joins.
+ :edged
+ [{:id :path, :palette :wood
+   :round [[:path-nw :path-ne] [:path-sw :path-se]], :inside :path-inside
+   :joins [:hole :road :cedar-road :door :bar]}]
 
  :metatiles
  [
   {:id :grass, :palette :grass
-   :source {:sheet :outdoors, :cell [0 0]}}
+   :source {:sheet :scenery, :cell [0 0]}}
 
   {:id :flowers, :palette :grass
-   :source {:sheet :outdoors, :cell [1 0]}}
+   :source {:sheet :scenery, :cell [1 0]}}
 
   {:id :tree, :palette :trees, :kind :solid
-   :source {:sheet :outdoors, :cell [2 0]}}
+   :source {:sheet :scenery, :cell [2 0]}}
 
   {:id :water, :palette :water, :kind :solid
    :source {:sheet :outdoors, :cell [3 0]}}
 
-  {:id :path, :palette :wood
-   :source {:sheet :outdoors, :cell [4 0]}}
+  ;; the path: see :edged
+  {:id :path-nw, :palette :wood, :part true
+   :source {:sheet :scenery, :cell [0 1]}}
+  {:id :path-ne, :palette :wood, :part true
+   :source {:sheet :scenery, :cell [1 1]}}
+  {:id :path-sw, :palette :wood, :part true
+   :source {:sheet :scenery, :cell [0 2]}}
+  {:id :path-se, :palette :wood, :part true
+   :source {:sheet :scenery, :cell [1 2]}}
+  {:id :path-inside, :palette :wood, :part true
+   :source {:sheet :scenery, :cell [2 1]}}
 
   {:id :brick, :palette :wood, :kind :solid
    :source {:sheet :outdoors, :cell [5 0]}}
@@ -66,13 +87,13 @@
   {:id :door, :palette :wood, :kind :door
    :source {:sheet :outdoors, :cell [6 0]}}
 
-  ;; the path, gray: the same drawing, in the gray palette (screens with the :streets set)
+  ;; the road, in the gray palette (screens with the :streets set)
   {:id :road, :palette :asphalt
-   :source {:sheet :outdoors, :cell [4 0]}}
+   :source {:sheet :scenery, :cell [3 0]}}
 
   ;; and the road where Jeff's house is, in its palette (screens with the :cedar-street set)
   {:id :cedar-road, :palette :cedar
-   :source {:sheet :outdoors, :cell [4 0]}}
+   :source {:sheet :scenery, :cell [3 0]}}
 
   {:id :floor, :palette :wood
    :source {:sheet :outdoors, :cell [7 0]}}
@@ -163,12 +184,25 @@
             "................" "................" "................" "................"
             "................" "................" "................" "................"]}
 
-  ;; a hole dug in the sand, the way into the cave (poco.cave): the path's colors
+  ;; a hole dug in the dirt, the way into the cave (poco.cave): the path's colors, and it's
+  ;; the end of one, coming in from the right
   {:id :hole, :palette :wood, :kind :door
-   :pixels ["1111111111111111" "1112111111121111" "1111111111111111" "1111122222211111"
-            "1112233333322111" "1122333333332211" "1123333333333211" "1123333333333211"
-            "1123333333333211" "1122333333332211" "1112233333322111" "1111122222211111"
-            "1121111111111211" "1111111211111111" "1111111111111111" "1111121111111111"]}
+   :pixels ["................"
+            "................"
+            "....22222222.2.."
+            "...2222222222222"
+            "..22221111122222"
+            ".222113333311222"
+            "..22133333333122"
+            ".221333333333312"
+            ".221333333333312"
+            "..21333333333312"
+            ".222133333333122"
+            "..22213333331222"
+            "..22222222222222"
+            "...2222222222222"
+            "....22.222222..."
+            "................"]}
 
   ;; a sign in the grass
   {:id :sign, :palette :grass, :over :grass, :kind :sign
