@@ -15,6 +15,7 @@
 
     clojure -T:build tiles"
   (:require [clojure.edn :as edn]
+            [clojure.string :as str]
             [cartridj.palette :as palette]
             [cartridj.pictures :as pictures]
             [clojure.java.io :as io]
@@ -121,12 +122,38 @@
                         :let [[r g b] (palette/rgb-palette-aseprite (palette/color c))]]
                     (format "%3d %3d %3d  %s ($%02X)\n" r g b n (palette/color c))))))
 
+(def check-script
+  "The LibreSprite script that checks a drawing of a house."
+  "libresprite/nes-check.js")
+
+(defn- write-check-colors!
+  "Put the game's palettes in `check-script`, between its marks: the ones every
+  street has, and the houses' (the ones that tiles.edn's :pictures use, besides)."
+  [palettes {:keys [backdrop palette-sets pictures]}]
+  (let [hex (fn [c] (let [[r g b] (palette/rgb-palette-aseprite (palette/color c))] (format "%02x%02x%02x" r g b)))
+        used (distinct (mapcat :palettes pictures))
+        streets (for [{names :palettes} (vals palette-sets) :when (some (set names) used)] names)
+        always (filter (fn [n] (every? #(some #{n} %) streets)) (first streets))
+        table (fn [names]
+                (str "{" (str/join "," (for [n names]
+                                         (str "\n    \"" (name n) "\": [" (str/join ", " (map #(str "\"" (hex %) "\"") (palettes n))) "]")))
+                     "\n  }"))
+        made (str "const GAME = {\n  backdrop: \"" (hex backdrop) "\",\n  always: " (table always)
+                  ",\n  house: " (table (remove (set always) used)) "\n};\n")
+        script (slurp check-script)
+        new (str/replace script #"(?s)const GAME = \{.*?\};\n(?=// END GENERATED)" (str/re-quote-replacement made))]
+    (when-not (str/includes? script "// END GENERATED")
+      (throw (ex-info (str check-script " has lost its GENERATED marks") {})))
+    (spit check-script new)
+    (println "wrote the colors in" check-script)))
+
 (defn export-palettes
   "Write the game's palettes as files Aseprite can open, into
   resources/assets/palettes: one for each palette of palettes.edn (the
   backdrop first, since tiles are drawn on it, then its three colors) and
   poco-all.gpl, with every color the game uses. Pare Aseprite's 64 colors down
-  to just these, and nothing you draw can be a color the importer refuses."
+  to just these, and nothing you draw can be a color the importer refuses.
+  The colors in `check-script` are written too."
   []
   (let [palettes (read-edn "palettes.edn")
         tiles (read-edn "tiles.edn")
@@ -140,4 +167,5 @@
               (cons ["backdrop" backdrop] (map-indexed (fn [i c] [(str (name n) " " (inc i)) c]) colors))))
     (let [all (distinct (cons backdrop (concat [:black :white] (mapcat val palettes))))]
       (write! "poco-all" "Poco: every color" (for [c all] [(if (keyword? c) (name c) "") c])))
-    (println "wrote" (inc (count palettes)) "palette files in" (str dir))))
+    (println "wrote" (inc (count palettes)) "palette files in" (str dir))
+    (write-check-colors! palettes tiles)))
