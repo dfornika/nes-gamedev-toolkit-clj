@@ -42,13 +42,13 @@
 
   Add a screen, or change one, then `(play! (poco.core/build))`.
 
-                               hyde-creek
-                                   |
-        field-left  - field-mid - field-right - dark-forest
-            |            |             |
-        oriole-west - oriole-centre - oriole-east
-            |                          |
-        prairie-west - prairie-centre - prairie-east
+                                                 hyde-creek
+                                                      |
+        field-left   ----------    field-mid   - field-right - dark-forest
+            |                          |              |
+        oriole-west - oriole-tylers - oriole-centre - oriole-east
+            |                                         |
+        prairie-west  -  prairie-centre  -  prairie-east
 
   (This is a tiny map to start with. Bigger is just more screens.)"
   (:require [cartridj.screen :as screen]
@@ -126,7 +126,7 @@
 (def ^:private drawn-screens
   "The screens as they're typed: see `screens`."
   [[:oriole-west
-    {:exits {:up :field-left, :right :oriole-centre, :down :prairie-west}
+    {:exits {:up :field-left, :right :oriole-tylers, :down :prairie-west}
      :palettes :cedar-street   ; no water here: the third palette is for the house, and the road
      :pictures [{:picture :jeffs-house :at [7 2]}]
      :door {:to :jeffs-house, :x 120, :y 176, :facing :up}
@@ -171,6 +171,28 @@
             "#______________#"
             "#______________#"
             "#######dd#######"]}]
+
+   ;; Tyler's house has a screen to itself: it's in Jeff's colors, and Brent's needs others
+   [:oriole-tylers
+    {:exits {:left :oriole-west, :right :oriole-centre}
+     :palettes :cedar-street
+     :pictures [{:picture :tylers-house :at [4 2]}]
+     :door {:to :tylers-house, :x 120, :y 176, :facing :up}   ; up the stairs
+     :rows ["BBBBBBBBBBBBBBBB"
+            "TTTTTTTTTTTTTTTT"
+            ".............f.."   ; Tyler's house is in the dots in the middle, from here
+            "................"
+            ".............T.."
+            "..f............."
+            "................"
+            "................"   ; to here
+            "rrrrrrrrrrrrrrrr"
+            "rrrrrrrrrrrrrrrr"
+            "rrrrrrrrrrrrrrrr"
+            "......T......f.."
+            "..####....####.."
+            "..####....####.."
+            "TTTTTTTTTTTTTTTT"]}]
 
    [:oriole-east
     {:exits {:left :oriole-centre, :up :field-right, :down :prairie-east}
@@ -219,7 +241,7 @@
 
    [:tylers-house
     {:palettes :indoors   ; its own backdrop and palettes: black (see :palette-sets in tiles.edn)
-     :door {:to :oriole-centre, :x 46, :y 108, :facing :down}
+     :door {:to :oriole-tylers, :x 114, :y 108, :facing :down}
      ;; the item lying on the screen, and which block it's in (column, row)
      ;; someone to talk to: `kind` says which picture (sprites/npcs/poses.edn), x and y
      ;; where (the top left of their 16x32), and `says` what they say (two lines).
@@ -241,10 +263,9 @@
             "#######dd#######"]}]
 
    [:oriole-centre
-    {:exits {:left :oriole-west, :right :oriole-east, :up :field-mid}
+    {:exits {:left :oriole-tylers, :right :oriole-east, :up :field-mid}
      :palettes :streets
-     :doors [{:at [3 6] :to :tylers-house, :x 120, :y 176, :facing :up}
-             {:at [13 7] :to :brents-house, :x 120, :y 176, :facing :up}]
+     :door {:to :brents-house, :x 120, :y 176, :facing :up}
      ;; `hp`: how many hits it takes; `when-close`: what it does when the
      ;; player is near: :chase, :flee, or :either (it picks, each time)
      :enemies [{:kind :teenager, :x 176, :y 112, :hp 3, :when-close :either}
@@ -255,8 +276,8 @@
             "..f..=.........."   ; Brent's house is in the dots on the right, from here
             ".....=.........."
             ".....=.........."
-            ".####=.........."
-            ".##d#=.........."
+            ".T...=.........."
+            "...f.=.........."
             ".....=.........."   ; to here
             "RRRRRRRRRRRRRRRR"
             "RRRRRRRRRRRRRRRR"

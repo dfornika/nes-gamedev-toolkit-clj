@@ -42,7 +42,8 @@
  :pictures
  [;; the two houses are on one canvas, at one scale (brents-house.ase is a bigger drawing of Brent's)
   {:id :brents-house, :file "sprites/free-form/jeffs-house.ase", :at [190 100], :palettes [:asphalt], :doors [[6 5]]}
-  {:id :jeffs-house, :file "sprites/free-form/jeffs-house.ase", :at [60 70], :palettes [:cedar], :doors [[5 5] [6 5]]}]
+  {:id :jeffs-house, :file "sprites/free-form/jeffs-house.ase", :at [60 70], :palettes [:cedar], :doors [[5 5] [6 5]]}
+  {:id :tylers-house, :file "sprites/free-form/tylers-house.ase", :palettes [:cedar], :doors [[3 5]]}]
 
  :sheets {:outdoors {:png "tiles/outdoors.png" :cell [16 16]}
           :scenery {:png "tiles/scenery.png" :cell [16 16]}}
