@@ -11,6 +11,7 @@
               (only in a screen with `:palettes :forest`)
     (the path's and the water's edges and corners are put in for you: see `with-edges`)
     d  door          _  black floor (indoors)   s  the wooden sword, to pick up
+    p  a slice of pizza, to pick up (only in a screen with `:palettes :indoors`)
     S  sign (solid): face it and press A to read it
     F  flame, C  cauldron (solid; a burning cauldron is a flame over a cauldron)
     R  road: the path in gray (only in a screen with `:palettes :streets`)
@@ -57,7 +58,7 @@
 (def ^:private map-legend
   {\. :grass, \f :flowers, \T :tree, \A :fir-top, \I :fir-trunk,
    \^ :dark-fir-top, \| :dark-fir-trunk, \t :dark-tree, \, :forest-floor, \: :forest-trail, \~ :water, \= :path, \# :brick,
-   \d :door, \_ :void, \s :sword, \S :sign
+   \d :door, \_ :void, \s :sword, \p :pizza, \S :sign
    \F :flame, \C :cauldron, \R :road, \r :cedar-road, \B :bar, \o :hole})
 
 (def ^:private made-letters
@@ -413,12 +414,14 @@
 
    [:dans-house
     {:palettes :indoors
+     ;; there's always another slice at home: it's here whenever the player isn't carrying one
+     :pickup {:item :pizza, :at [11 4]}
      :door {:to :prairie-centre, :x 112, :y 108, :facing :down}
      :rows ["BBBBBBBBBBBBBBBB"
             "################"
             "#______________#"
             "#______________#"
-            "#______________#"
+            "#__________p___#"
             "#______________#"
             "#______________#"
             "#______________#"

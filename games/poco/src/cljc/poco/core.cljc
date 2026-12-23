@@ -1322,6 +1322,35 @@
                                      [tile 0 8 (bit-or p 0x80)]
                                      [tile 8 8 (bit-or p 0xC0)]]))])))
 
+(def eat
+  (sub/sub
+   :eat
+   "A eats what the cursor is on, if it's something to eat (:hearts in items.edn), the player has
+  it, and they've lost a heart: they get hearts back and the item's gone. Then
+  the items screen is drawn afresh, without it."
+   (for [[i {:keys [id hearts]}] (map-indexed vector items/items)
+         :when hearts]
+     [[:lda :selected]
+      [:cmp [:imm i]]
+      (gen/when-flag
+       :equal
+       [:lda :items]
+       [:and [:imm (menu/item-bit id)]]
+       (gen/when-flag
+        :not-zero
+        [:lda :hearts]
+        [:cmp [:imm max-hearts]]
+        (gen/when-flag
+         :no-carry
+         [:clc] [:adc [:imm hearts]]
+         [:cmp [:imm max-hearts]]
+         (gen/when-flag :carry [:lda [:imm max-hearts]])    ; (no more than they can have)
+         [:sta :hearts]
+         [:lda :items]
+         [:and [:imm (bit-xor 0xFF (menu/item-bit id))]]
+         [:sta :items]
+         (rt/restart))))])))
+
 ;; ---------------------------------------------------------------------------
 ;; The text box
 
@@ -1699,7 +1728,7 @@
             (rt/when-pressed :b (rt/transition :screen))]})
 
 (def items-screen
-  "The items screen. Start or B goes back to the screen."
+  "The items screen. A eats the item the cursor's on, if it can be eaten. Start or B goes back to the screen."
   {:enter  [(rt/draw-screen (rt/show-tiles nil) (item-palettes) (rt/background :items) draw-icons)
             (gen/move :redraw [:imm 1])]
    :update [(call move-cursor)
@@ -1708,6 +1737,8 @@
                            (call show-item-text)
                            (gen/move :redraw [:imm 0]))
             (call draw-cursor)
+            (call draw-hearts)
+            (rt/when-pressed :a (call eat))
             (rt/when-pressed :start (rt/transition :screen))
             (rt/when-pressed :b (rt/transition :screen))]})
 

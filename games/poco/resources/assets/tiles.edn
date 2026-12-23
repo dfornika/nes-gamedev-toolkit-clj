@@ -166,6 +166,26 @@
             "..3............."
             "................"]}
 
+  ;; a slice of pizza lying about indoors: the item's drawing (items.edn), in the :flame palette,
+  ;; which has the same three colors in another order
+  {:id :pizza, :palette :flame, :kind :pickup
+   :pixels ["................"
+            ".22222222222222."
+            ".22222222222222."
+            "2111111111111111"
+            ".21113311111111."
+            "..211111133111.."
+            "..211111111111.."
+            "...2111111111..."
+            "....21133111...."
+            "....21111111...."
+            ".....111111....."
+            "......1311......"
+            "......1111......"
+            ".......11......."
+            ".......12......."
+            "................"]}
+
   ;; a burning cauldron, the flame above the bowl (two blocks, one on the other)
   {:id :flame, :palette :flame, :kind :solid
    :pixels ["................"
