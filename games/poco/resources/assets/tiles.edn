@@ -37,8 +37,8 @@
  ;; thing on the canvas, :at is a pixel [x y] of the one that's meant (else it's the biggest).
  ;; Each picture has a set of 256 tiles to itself, along with the tiles every screen has.
  :pictures
- [{:id :brents-house, :file "sprites/free-form/brents-house.ase", :palettes [:asphalt], :doors [[7 6]]}
-  ;; (the same drawing has a smaller Brent's house in it, at [190 100])
+ [;; the two houses are on one canvas, at one scale (brents-house.ase is a bigger drawing of Brent's)
+  {:id :brents-house, :file "sprites/free-form/jeffs-house.ase", :at [190 100], :palettes [:asphalt], :doors [[6 5]]}
   {:id :jeffs-house, :file "sprites/free-form/jeffs-house.ase", :at [60 70], :palettes [:cedar], :doors [[5 5] [6 5]]}]
 
  :sheets {:outdoors {:png "tiles/outdoors.png" :cell [16 16]}}

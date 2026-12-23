@@ -216,10 +216,10 @@
      ;; `hp`: how many hits it takes; `when-close`: what it does when the
      ;; player is near: :chase, :flee, or :either (it picks, each time)
      :enemies [{:kind :teenager, :x 176, :y 112, :hp 3, :when-close :either}]
-     :pictures [{:picture :brents-house :at [6 1]}]
+     :pictures [{:picture :brents-house :at [7 2]}]
      :rows ["BBBBBBBBBBBBBBBB"
-            "TTTTT=.........T"   ; Brent's house is in the dots on the right, from here
-            "..f..=.........."
+            "TTTTT=TTTTTTTTTT"
+            "..f..=.........."   ; Brent's house is in the dots on the right, from here
             ".....=.........."
             ".....=.........."
             ".####=.........."
