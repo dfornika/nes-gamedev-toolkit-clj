@@ -215,7 +215,8 @@
              {:at [13 7] :to :brents-house, :x 120, :y 176, :facing :up}]
      ;; `hp`: how many hits it takes; `when-close`: what it does when the
      ;; player is near: :chase, :flee, or :either (it picks, each time)
-     :enemies [{:kind :teenager, :x 176, :y 112, :hp 3, :when-close :either}]
+     :enemies [{:kind :teenager, :x 176, :y 112, :hp 3, :when-close :either}
+               {:kind :teenager, :x 112, :y 148, :hp 3, :when-close :either}]
      :pictures [{:picture :brents-house :at [7 2]}]
      :rows ["BBBBBBBBBBBBBBBB"
             "TTTTT=TTTTTTTTTT"
@@ -235,6 +236,8 @@
 
    [:hyde-creek
     {:exits {:down :field-right}
+     :enemies [{:kind :teenager, :x 88, :y 112, :hp 3, :when-close :either}
+               {:kind :teenager, :x 168, :y 144, :hp 3, :when-close :flee}]
      :rows ["BBBBBBBBBBBBBBBB"
             "TTTTTTTTTTTTTTTT"
             "T..~~~~~~~~~~~~~"
@@ -253,6 +256,7 @@
 
    [:field-right
     {:exits {:up :hyde-creek, :down :oriole-east, :left :field-mid}
+     :enemies [{:kind :teenager, :x 144, :y 64, :hp 3, :when-close :either}]   ; off to the side: the way to the cave is on the left
      :door {:to :cave}   ; the hole in the sand by the ditch: the way down into the cave (poco.cave)
      :rows ["BBBBBBBBBBBBBBBB"
             "T............TTT"
@@ -273,6 +277,11 @@
    [:field-mid
     {:exits {:down :oriole-centre, :left :field-left :right :field-right}
      :palettes :streets
+     ;; the gang: the pavement is theirs
+     :enemies [{:kind :teenager, :x 72, :y 64, :hp 3, :when-close :either}
+               {:kind :teenager, :x 152, :y 64, :hp 3, :when-close :chase}
+               {:kind :teenager, :x 88, :y 136, :hp 3, :when-close :either}
+               {:kind :teenager, :x 168, :y 136, :hp 3, :when-close :flee}]
      :rows ["BBBBBBBBBBBBBBBB"
             "...............T"
             "................"
@@ -292,6 +301,8 @@
    [:field-left
     {:exits {:down :oriole-west :right :field-mid}
      :palettes :streets
+     :enemies [{:kind :teenager, :x 72, :y 80, :hp 3, :when-close :flee}
+               {:kind :teenager, :x 168, :y 120, :hp 3, :when-close :either}]
      :rows ["BBBBBBBBBBBBBBBB"
             "TTTTT..........."
             "T..............."
