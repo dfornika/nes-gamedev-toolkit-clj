@@ -192,6 +192,10 @@ time). The numbers (`enemy-walk-frames`, `enemy-pause-odds`,
 flickers after a hit, can't walk through walls or the player, and only moves
 in the screen you're in.
 
+A beaten teenager leaves a coin, and is back where he started after about 45 seconds (`away-seconds` in
+`core.cljc`), but only once the player's in another screen. If his coin's still there, he takes it back.
+The coin counter stops at 99.
+
 **More enemies** are more entries in a screen's `:enemies`: up to five characters a screen,
 people included (the NES draws 64 sprites, and each takes 8). The code for them is there once and
 runs for each in turn (`each-enemy` in `core.cljc`), with an enemy's number in X; what's

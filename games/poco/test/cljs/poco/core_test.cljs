@@ -1212,6 +1212,57 @@
   (let [before (count (take-while #(not= park (:screen %)) poco/enemies))]
     (+ (addr m k) before n)))
 
+(deftest beaten-teenagers-come-back
+  (let [beaten (fn []
+                 (let [m (in-the-park! 4 :right)]
+                   (dotimes [_ 3] (tap! m :b) (harness/frames! m 24))
+                   (is (zero? (teenager-hp m)))
+                   (harness/poke-at! m (inc (addr m :player/x)) 8)
+                   m))
+        timer (fn [m] (harness/peek-at m (crowd m :enemy-timer 0)))
+        start ((juxt :x :y) (first (:enemies (the park))))]
+    (testing "after a while, when nobody's looking"
+      (let [m (beaten)
+            t (timer m)]
+        (is (<= (- poco/away-seconds 3) t poco/away-seconds))
+        (harness/frames! m 128)
+        (is (= (- t 2) (timer m)) "about a second a turn")
+        (go-to! m home 24 128)
+        (harness/poke-at! m (crowd m :enemy-timer 0) 2)
+        (harness/frames! m 64)
+        (is (zero? (teenager-hp m)) "not yet")
+        (harness/frames! m 192)
+        (is (= 3 (teenager-hp m)))
+        (is (= start (teenager-at m)) "back where he started")))
+    (testing "but never in front of the player"
+      (let [m (beaten)]
+        (harness/poke-at! m (crowd m :enemy-timer 0) 0)
+        (harness/frames! m 200)
+        (is (zero? (teenager-hp m)))
+        (is (= 7 (harness/peek-at m (crowd m :enemy-dir 0))) "and his coin's still there")
+        (go-to! m home 24 128)
+        (harness/frames! m 70)
+        (is (= 3 (teenager-hp m)) "once they've gone, he's back")))))
+
+(deftest ninety-nine-coins-is-plenty
+  (let [with-coins (fn [tens ones]
+                     (let [m (in-the-park! 4 :right)
+                           [x y] (teenager-at m)
+                           digits (addr m :coin-digits)]
+                       (harness/poke-at! m (crowd m :enemy-hp 0) 0)
+                       (harness/poke-at! m (crowd m :enemy-dir 0) 7)
+                       (harness/poke-at! m (crowd m :enemy-timer 0) 40)
+                       (harness/poke-at! m digits tens)
+                       (harness/poke-at! m (inc digits) ones)
+                       (harness/poke-at! m (inc (addr m :player/x)) x)
+                       (harness/poke-at! m (inc (addr m :player/y)) y)
+                       (harness/frames! m 4)
+                       (is (= 4 (harness/peek-at m (crowd m :enemy-dir 0))) "picked up")
+                       [(harness/peek-at m digits) (harness/peek-at m (inc digits))]))]
+    (is (= [9 9] (with-coins 9 8)))
+    (is (= [9 9] (with-coins 9 9)) "it doesn't go round to 00")
+    (is (= [3 0] (with-coins 2 9)))))
+
 (deftest a-crowd-of-teenagers
   (let [places (for [i (range 5)] [(+ 48 (* 28 i)) 112])]
     (with-redefs [poco/enemies (apply crowd-at places)]
