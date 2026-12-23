@@ -55,12 +55,14 @@
    \. "..... ..... ..... ..... ..... .##.. .##.."
    \: "..... .##.. .##.. ..... .##.. .##.. ....."
    \- "..... ..... ..... ##### ..... ..... ....."
-   \? ".###. #...# ....# ...#. ..#.. ..... ..#.."})
+   \? ".###. #...# ....# ...#. ..#.. ..... ..#.."
+   \, "..... ..... ..... ..... .##.. ..#.. .#..."
+   \' "..#.. ..#.. .#... ..... ..... ..... ....."})
 
 (def characters
   "The characters the font has, in tile order. The space comes first, so
   a background filled with tile 0 is blank."
-  " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!.:-?")
+  " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!.:-?,'")
 
 (defn- glyph-tile
   "A glyph's rows as an 8x8 tile, drawn in color 1."

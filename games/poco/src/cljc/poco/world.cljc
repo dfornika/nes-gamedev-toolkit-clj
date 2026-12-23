@@ -157,7 +157,7 @@
      ;; the item lying on the screen, and which block it's in (column, row)
      :pickup {:item :sword, :at [7 7]}
      ;; someone to talk to: `kind` says which picture (sprites/npcs/poses.edn), x and y
-     ;; where (the top left of their 16x32), and `says` what they say (two lines).
+     ;; where (the top left of their 16x32), and `says` what they say (see poco.talk).
      :npcs [{:kind :ron, :x 112, :y 72
              :says ["IT IS DANGEROUS TO GO ALONE!" "TAKE THE SWORD."]}]
      :rows ["BBBBBBBBBBBBBBBB"
@@ -225,7 +225,7 @@
      :door {:to :oriole-centre, :x 208, :y 108, :facing :down}
      ;; the item lying on the screen, and which block it's in (column, row)
      ;; someone to talk to: `kind` says which picture (sprites/npcs/poses.edn), x and y
-     ;; where (the top left of their 16x32), and `says` what they say (two lines).
+     ;; where (the top left of their 16x32), and `says` what they say (see poco.talk).
      :npcs []
      :rows ["BBBBBBBBBBBBBBBB"
             "################"
@@ -248,7 +248,7 @@
      :door {:to :oriole-tylers, :x 114, :y 108, :facing :down}
      ;; the item lying on the screen, and which block it's in (column, row)
      ;; someone to talk to: `kind` says which picture (sprites/npcs/poses.edn), x and y
-     ;; where (the top left of their 16x32), and `says` what they say (two lines).
+     ;; where (the top left of their 16x32), and `says` what they say (see poco.talk).
      :npcs []
      :rows ["BBBBBBBBBBBBBBBB"
             "################"
@@ -423,7 +423,7 @@
     {:palettes :indoors
      :door {:to :strip-mall, :x 64, :y 92, :facing :down}
      :npcs [{:kind :shopkeeper, :x 112, :y 80
-             :says ["PIZZA IS 3 COINS. MILK IS 6." "STEP UP TO ONE AND PRESS A."]}]
+             :says ["PIZZA IS 3 COINS." "MILK IS 6." "FACE ONE AND PRESS A."]}]
      ;; what's for sale: the item, the block it's in (column, row), and what it costs (1 to 9 coins)
      :wares [{:item :pizza, :at [4 6], :price 3}
              {:item :milk, :at [11 6], :price 6}]

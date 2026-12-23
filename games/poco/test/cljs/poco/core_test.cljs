@@ -3,6 +3,8 @@
   zeropage.harness): walking, the walk cycle, the walls, and the doors
   between screens."
   (:require [cljs.test :refer [deftest is testing]]
+            [clojure.string :as str]
+            [cartridj.font :as font]
             [cartridj.chr :as chr]
             [poco.art :as art]
             [poco.blocks :as blocks]
@@ -53,6 +55,25 @@
 (defn- tap! [m button]
   (harness/hold! m button) (harness/frame! m)
   (harness/hold! m) (harness/frame! m))
+
+(defn- finish-talking!
+  "Press A until the text box closes (or 40 times)."
+  [m]
+  (loop [n 0]
+    (when (and (= :talk (state m)) (< n 40))
+      (tap! m :a) (harness/frames! m 12)
+      (recur (inc n)))))
+
+(defn- window-rows
+  "What's in the text box's window on the screen now: its three lines, and the top of its frame first."
+  [m]
+  (let [top (quot (harness/peek-at m (addr m :window)) 8)
+        base (tileset/tile art/tiles :box-font)
+        letter (fn [col row]
+                 (let [i (- (aget (:vram m) (+ 0x2000 (* 32 row) col)) base)]
+                   (if (< -1 i (count font/characters)) (nth font/characters i) "~")))]
+    (vec (for [row [0 2 4 6]]
+           (str/trim (apply str (map #(letter % (+ top row)) (range 4 28))))))))
 
 (def bar-sprites "How many sprites the bar at the top takes: the hearts, and the coin counter's three." (+ poco/max-hearts 3))
 
@@ -403,8 +424,7 @@
     (is (pos? (bit-and bit (harness/peek-at m :items))) "the item is the player's")
     (is (= :talk (state m)) "and the game says so")
     (is (= (talk/number [:found item]) (harness/peek-at m :message)))
-    (tap! m :a)
-    (harness/frames! m 3)
+    (finish-talking! m)
     (is (= :screen (state m)) "A goes back to the game")
     (testing "it stays gone"
       (walk! m :down 20)
@@ -416,9 +436,7 @@
   (let [m (below-the-pickup! (game))
         {:keys [x y]} (first (:npcs (the house)))]
     (walk! m :up 70)                                ; picks up the sword (if that's what's there)
-    (when (= :talk (state m))
-      (tap! m :a)
-      (harness/frames! m 3))
+    (finish-talking! m)
     (walk! m :up 60)                                ; ...and walks into him
     (let [[_ y1] (where m)]
       (is (> y1 y) "he's in the way: the player's feet stop below his")
@@ -429,8 +447,7 @@
       (harness/frames! m 3)
       (is (= :talk (state m)))
       (is (= (talk/number [:npc house :ron]) (harness/peek-at m :message)))
-      (tap! m :a)
-      (harness/frames! m 3)
+      (finish-talking! m)
       (is (= :screen (state m))))
     (testing "from further away, A does nothing"
       (walk! m :down 20)
@@ -464,8 +481,11 @@
       (walk! m :up 10)
       (is (= at (where m)) "no walking while reading"))
     (tap! m :b)
+    (harness/frames! m 12)
+    (is (= :talk (state m)) "B finishes the words")
+    (tap! m :b)
     (harness/frames! m 3)
-    (is (= :screen (state m)))
+    (is (= :screen (state m)) "and then closes the box")
     (is (= home (screen m)))))
 
 (deftest swinging-the-stick
@@ -627,7 +647,83 @@
     (is (zero? (:tile-bank @(:mmc1 m))) "the title")))
 
 (deftest every-message-fits
-  (is (= (* 64 (count talk/messages)) (count talk/table))))
+  (is (= (count talk/messages) (count talk/starts)))
+  (is (= (count talk/table) (reduce + (map (comp count talk/encode) talk/messages))))
+  (is (every? #(= talk/the-end (nth talk/table (dec %))) (rest talk/starts)) "each ends where the next starts"))
+
+(deftest words-are-wrapped
+  (is (= ["IT IS DANGEROUS TO GO" "ALONE!"] (talk/wrap "IT IS DANGEROUS TO GO ALONE!")))
+  (is (= [["A" "B" "C"] ["D"]] (talk/pages ["A" "B" "C" "D"])) "three lines to a page")
+  (is (= [["A"] ["B"]] (talk/pages ["A" :page "B"])))
+  (is (= [["A" "B"] ["TWENTY-FOUR LETTERS LONG" "OR MORE"]] (talk/pages ["A" "B" "TWENTY-FOUR LETTERS LONG OR MORE"]))
+      "a sentence isn't split between pages if it can fit in one")
+  (is (thrown-with-msg? js/Error #"longer than a line" (talk/wrap "ABCDEFGHIJKLMNOPQRSTUVWXYZ")))
+  (is (thrown-with-msg? js/Error #"letters too long" (talk/encode {:id :x :says (repeat 12 "TWENTY-FOUR LETTERS LONG")}))))
+
+(defn- talking-to-ron! []
+  (let [{:keys [x y]} (first (:npcs (the house)))
+        m (go-to! (doto (game) (harness/poke-at! :items 2r111111)) house x (+ y 8))]
+    (harness/poke-at! m :facing (.indexOf art/directions :up))
+    (tap! m :a) (harness/frames! m 3)
+    m))
+
+(deftest the-window
+  (testing "the words are typed out, under the speaker's name"
+    (let [m (talking-to-ron!)
+          [title line] (do (harness/frames! m 10) (window-rows m))]
+      (is (= :talk (state m)))
+      (is (str/starts-with? title "RON ") title)
+      (is (< 2 (count line) 10) line)
+      (harness/frames! m 120)
+      (is (= ["IT IS DANGEROUS TO GO" "ALONE!" "TAKE THE SWORD."] (rest (window-rows m))))
+      (is (= 2 (harness/peek-at m (addr m :say-doing))) "and it waits")
+      (harness/frames! m 60)
+      (is (= :talk (state m)))
+      (tap! m :a) (harness/frames! m 3)
+      (is (= :screen (state m)))))
+  (testing "A finishes the page"
+    (let [m (talking-to-ron!)]
+      (tap! m :a) (harness/frames! m 10)
+      (is (= "TAKE THE SWORD." (last (window-rows m))))
+      (is (= :talk (state m)))))
+  (testing "more than a page: it's wiped, and goes on"
+    (let [m (talking-to-ron!)
+          boxed #(font/encode % (tileset/tile art/tiles :box-font))
+          words (concat (repeat talk/frame-width 0)
+                        (boxed "ONE") [talk/new-line] (boxed "TWO") [talk/new-line] (boxed "THREE")
+                        [talk/new-page] (boxed "FOUR") [talk/the-end])]
+      (doseq [[i b] (map-indexed vector words)]
+        (harness/poke-at! m (+ (addr m :screen-blocks) i) b))
+      ;; (from the start again: a letter of what he really says may be there already)
+      (harness/poke-at! m (addr m :say-at) talk/frame-width)
+      (harness/poke-at! m (addr m :say-col) 0)
+      (harness/frames! m 60)
+      (is (= ["ONE" "TWO" "THREE"] (map #(subs % 0 (min (count %) 5)) (rest (window-rows m)))))
+      (tap! m :a) (harness/frames! m 30)
+      (is (= ["FOUR" "" ""] (rest (window-rows m))))
+      (is (= :talk (state m)))
+      (tap! m :a) (harness/frames! m 3)
+      (is (= :screen (state m))))))
+
+(deftest nobody-disappears-while-they-talk
+  (let [sprites (fn [m] (set (for [i (range 64)
+                                   :let [[y tile a x] (map #(harness/peek-at m (+ (addr m :oam) (* 4 i) %)) (range 4))]
+                                   :when (not= 0xFF y)]
+                               [x y tile a])))
+        rows-under (fn [m] (let [top (harness/peek-at m (addr m :window))] [top (+ top 64)]))]
+    (doseq [[screen {:keys [npcs]}] world/screens
+            {:keys [x y kind says]} npcs :when says
+            [dir dx dy] [[:up 0 8] [:down 0 -8] [:left 12 0] [:right -12 0]]
+            :let [m (go-to! (doto (game) (harness/poke-at! :items 2r111111)) screen (+ x dx) (+ y dy))]]
+      (harness/poke-at! m :facing (.indexOf art/directions dir))
+      (tap! m :a) (harness/frames! m 6)
+      (is (= :talk (state m)) (str kind " can be talked to facing " dir))
+      (when (= :talk (state m))
+        (let [[top bottom] (rows-under m)
+              seen (sprites m)]
+          (is (every? (fn [[tile px py attributes]] (seen [(+ x px) (+ y py) tile attributes])) (art/character-pieces kind))
+              (str kind " is there, talked to from the other side of " dir))
+          (is (not-any? (fn [[_ sy]] (< (- top 8) sy bottom)) seen) (str "nobody's over the window: " kind dir)))))))
 
 (deftest the-map-has-no-mistakes
   ;; poco.check says in words what's wrong with the map (`clojure -T:build check` prints the same)
@@ -798,7 +894,7 @@
       (walk! m :up 40)
       (is (= bit (harness/peek-at m :items)) "walking onto it picks it up")
       (is (= :talk (state m)))
-      (tap! m :a) (harness/frames! m 3)
+      (finish-talking! m)
       (is (not (there? m)) "and it's off the floor"))))
 
 (deftest honey-and-milk
