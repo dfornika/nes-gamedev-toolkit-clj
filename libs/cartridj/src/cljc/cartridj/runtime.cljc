@@ -885,6 +885,30 @@
    [:lda [:imm (keyword "bank" (clojure.core/name bank))]]
    [:jsr :copy-from-bank]])
 
+(defn show-tiles
+  "Draw the background from the tiles called `name` in the program's
+  :tile-banks from now on, or from its `:tiles` if that's nil. For code
+  that runs with the picture off, such as inside `draw-screen`."
+  [name]
+  [[:lda [:imm (if name (keyword "tiles" (clojure.core/name name)) 0)]]
+   (sub/call mmc1/select-tiles)])
+
+(defn- tile-bank-bytes
+  "The CHR ROM for :tile-banks, after the first 8 KB: 4 KB each, and filled out
+  with empty ones to a size the cartridge can be."
+  [tile-banks]
+  (let [wanted (+ 2 (count tile-banks))
+        total (first (filter #(>= % wanted) [4 8 16 32]))]
+    (when-not total
+      (throw (ex-info (str "There's room for 30 :tile-banks, not " (count tile-banks)) {})))
+    (doseq [[bank-name tiles] tile-banks]
+      (when (> (count tiles) 256)
+        (throw (ex-info (str "The :tile-banks' " (pr-str bank-name) " has " (count tiles) " tiles, and there's room for 256") {}))))
+    (into []
+          (mapcat (fn [pair]
+                    (chr/bank (mapcat (fn [[_ tiles]] (concat tiles (repeat (- 256 (count tiles)) chr/blank))) pair))))
+          (partition 2 (concat tile-banks (repeat (- total wanted) [nil []]))))))
+
 (defn- build-cartridge
   "The cartridge for `program`: NROM, or MMC1 (see its :mapper)."
   [mapper args]
@@ -910,6 +934,10 @@
                 a sprite's tile number counts from the start of these, and
                 the background's from the start of `:tiles`. Without it,
                 both use `:tiles`
+    :tile-banks [[name tiles] ...]: other sets of 256 tiles for the background, for an
+                :mmc1 cartridge with :sprite-tiles. `(show-tiles name)` puts one in the
+                place of `:tiles`. Tiles that every screen needs (the font) should be
+                in all of them, with the same numbers
     :palettes   32 colors: four background palettes, then four for sprites
                 (see cartridj.palette)
     :screens    {name screen}: backgrounds (see cartridj.screen), drawn
@@ -938,7 +966,7 @@
                 (NES.cljs: see nes.inspect.overlay). Passed through as they are
 
   Returns what rom/nrom returns, with :name."
-  [{:keys [name states initial variables tiles sprite-tiles palettes screens levels metatiles tables songs overlays prg-size mapper bank-tables]}]
+  [{:keys [name states initial variables tiles sprite-tiles palettes screens levels metatiles tables songs overlays prg-size mapper bank-tables tile-banks]}]
   (let [states (vec states)
         state-names (mapv first states)
         _ (when-not (some #{initial} state-names)
@@ -955,6 +983,9 @@
               (throw (ex-info (str "The background's :tiles are " (count tiles) "; with :sprite-tiles there's room for 256") {})))
             (when (> (count sprite-tiles) 256)
               (throw (ex-info (str ":sprite-tiles are " (count sprite-tiles) ": 256 at most") {}))))
+        _ (when (seq tile-banks)
+            (when-not (= [:mmc1 true] [mapper (boolean sprite-tiles)])
+              (throw (ex-info ":tile-banks need an :mmc1 cartridge, and :sprite-tiles" {}))))
         levels? (boolean (seq levels))
         _ (when (and levels? (not metatiles))
             (throw (ex-info ":levels needs :metatiles too: the map the levels were made from" {})))]
@@ -999,6 +1030,9 @@
                              :symbols (merge hw/registers
                              ;; PPUCTRL: NMI on, and sprites from the second pattern table if they have one
                                              {:ctrl-base (if sprite-tiles 0x88 0x80)}
+                             ;; the first 8 KB of tiles is banks 0 and 1
+                                             (into {} (map-indexed (fn [i [n _]] [(keyword "tiles" (clojure.core/name n)) (+ 2 i)])
+                                                                   tile-banks))
                                              (into {} (map-indexed (fn [i n] [(keyword "state" (clojure.core/name n)) i])
                                                                    state-names))
                              ;; each level's last ring start, and how far the camera can go
@@ -1012,8 +1046,9 @@
                                                               (when (seq songs)
                                                                 [[:music {:at :u16 :start :u16 :wait :u8 :on :bool}]])
                                                               variables))
-                             :chr (chr/bank (if sprite-tiles
-                                              (into (vec tiles) (concat (repeat (- 256 (count tiles)) chr/blank) sprite-tiles))
-                                              tiles))})
+                             :chr (into (chr/bank (if sprite-tiles
+                                                    (into (vec tiles) (concat (repeat (- 256 (count tiles)) chr/blank) sprite-tiles))
+                                                    tiles))
+                                        (when (seq tile-banks) (tile-bank-bytes tile-banks)))})
            :name name
            :overlays overlays)))

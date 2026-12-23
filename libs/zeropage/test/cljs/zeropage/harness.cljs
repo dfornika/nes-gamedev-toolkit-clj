@@ -131,10 +131,12 @@
   them): $C000-$FFFF is the last bank of `rom` (the whole .nes file, a
   Uint8Array), and $8000-$BFFF the bank the program has switched in with
   its five writes to the program register ($E000). That's all of the
-  chip this knows: program mode 3, which is what cartridj sets up."
-  [^js rom]
-  (let [banks (aget rom 4)
-        state (atom {:bank 0 :shift 0 :count 0})]
+  chip this does: program mode 3, which is what cartridj sets up. (`state`,
+  an atom, also keeps the number last written to the first tile register,
+  $A000, as :tile-bank, for a test to look at.)"
+  [^js rom state]
+  (let [banks (aget rom 4)]
+    (reset! state {:bank 0 :tile-bank 0 :shift 0 :count 0})
     (fn [{:keys [read write]}]
       {:read (fn [addr]
                (if (< addr 0x8000)
@@ -152,6 +154,8 @@
                         (swap! state assoc :shift shift :count (inc count))
                         (do (when (= 3 (bit-and (bit-shift-right addr 13) 3))   ; the program register
                               (swap! state assoc :bank (bit-and shift 0x0F)))
+                            (when (= 1 (bit-and (bit-shift-right addr 13) 3))   ; the first tile register
+                              (swap! state assoc :tile-bank shift))
                             (swap! state assoc :shift 0 :count 0)))))))})))
 
 (defn console
@@ -194,12 +198,13 @@
                                       (swap! ppu assoc :address (+ address step)))
                              nil)
                            (write addr value))})
+         mmc1 (atom nil)
          {:keys [^js mem] :as m} (machine prg org {:cpu cpu
                                                    :bus (if (= 1 mapper)
-                                                          (comp controller video (mmc1-bus (js/Uint8Array.from (clj->js rom))))
+                                                          (comp controller video (mmc1-bus (js/Uint8Array.from (clj->js rom)) mmc1))
                                                           (comp controller video))})]
      (aset mem 0x2002 0x80)   ; PPUSTATUS: always 'in vertical blank'
-     (assoc m :held held :labels labels :symbols symbols :vram vram))))
+     (assoc m :held held :labels labels :symbols symbols :vram vram :mmc1 mmc1))))
 
 (defn boot!
   "Run from RESET to the top of the main loop. Returns the machine."

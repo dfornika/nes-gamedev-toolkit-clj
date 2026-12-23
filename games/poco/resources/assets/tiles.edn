@@ -22,6 +22,9 @@
   ;; streets: no water, so the third palette is gray, for roads
   :streets {:backdrop :green
             :palettes [:grass :trees :asphalt :wood]}
+  ;; Jeff's end of the street: the same, but the third is his house's (and the road's, there)
+  :cedar-street {:backdrop :green
+                 :palettes [:grass :trees :cedar :wood]}
   ;; the cave (a side-on level, poco.cave): black, with blue rock
   :cave {:backdrop :black
          :palettes [:cave-rock :iron :screen :wood]}}
@@ -30,9 +33,13 @@
  ;; blocks by `clojure -T:build pictures` (into pictures.edn), and stands in a screen where its
  ;; :pictures says (poco.world). :palettes are the ones its blocks may use: the first that has
  ;; all of a block's colors is that block's. Its blocks are solid, but for :doors, [column row]
- ;; in the picture: target/pictures/<id>.png shows them numbered.
+ ;; in the picture: target/pictures/<id>.png shows them numbered. If there's more than one
+ ;; thing on the canvas, :at is a pixel [x y] of the one that's meant (else it's the biggest).
+ ;; Each picture has a set of 256 tiles to itself, along with the tiles every screen has.
  :pictures
- [{:id :brents-house, :file "sprites/free-form/brents-house.ase", :palettes [:asphalt], :doors [[7 6]]}]
+ [{:id :brents-house, :file "sprites/free-form/brents-house.ase", :palettes [:asphalt], :doors [[7 6]]}
+  ;; (the same drawing has a smaller Brent's house in it, at [190 100])
+  {:id :jeffs-house, :file "sprites/free-form/jeffs-house.ase", :at [60 70], :palettes [:cedar], :doors [[5 5] [6 5]]}]
 
  :sheets {:outdoors {:png "tiles/outdoors.png" :cell [16 16]}}
 
@@ -61,6 +68,10 @@
 
   ;; the path, gray: the same drawing, in the gray palette (screens with the :streets set)
   {:id :road, :palette :asphalt
+   :source {:sheet :outdoors, :cell [4 0]}}
+
+  ;; and the road where Jeff's house is, in its palette (screens with the :cedar-street set)
+  {:id :cedar-road, :palette :cedar
    :source {:sheet :outdoors, :cell [4 0]}}
 
   {:id :floor, :palette :wood

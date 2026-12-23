@@ -13,6 +13,8 @@
  :iron        [0x20 0x2D 0x00]
  ;; the road, and Brent's house: a screen has room for only one palette of its own, so they share
  :asphalt     [0x2D :white :black]
+ ;; Jeff's house, and the road in front of it
+ :cedar       [0x2D :brown :dark-brown]
  :screen      [:pale-cyan 0x2D 0x00]
  ;; the cave's rock: light blue, blue and dark blue, by number
  :cave-rock   [0x21 0x12 0x02]

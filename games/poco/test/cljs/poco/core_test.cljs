@@ -108,6 +108,30 @@
         (is (thrown-with-msg? js/Error #"off the screen"
                               (#'world/with-pictures :test {:rows rows :pictures [{:picture picture :at at}]})))))))
 
+(deftest a-picture-brings-its-own-tiles
+  (let [{:keys [chr symbols]} (poco/build)
+        tile (fn [bank n] (vec (take 16 (drop (+ (* 4096 bank) (* 16 n)) chr))))
+        m (game)]
+    (testing "every set has the shared tiles, with the same numbers"
+      (doseq [[_ tiles] art/tile-banks]
+        (is (= (:tiles art/tiles) (subvec tiles 0 (count (:tiles art/tiles)))))
+        (is (<= (count tiles) 256))))
+    (testing "in each screen, the tiles that are showing make up what's drawn"
+      (doseq [[screen-name {:keys [rows]}] world/screens]
+        (go-to! m screen-name 100 100)
+        (let [bank (:tile-bank @(:mmc1 m))
+              drawings (into {} (map (juxt :id :pixels)) (:metatiles art/background))]
+          (is (= (if-let [p (world/picture-in screen-name)] (get symbols (keyword "tiles" (name p))) 0) bank) (str screen-name))
+          (is (every? true?
+                      (for [[r row] (map-indexed vector rows), [c ch] (map-indexed vector row)
+                            :let [at (fn [x y] (aget (:vram m) (+ 0x2000 (* 32 (+ (* 2 r) y)) (* 2 c) x)))]]
+                        (= (chr/tiles (drawings (world/legend ch)))
+                           (mapv #(tile bank %) [(at 0 0) (at 1 0) (at 0 1) (at 1 1)]))))
+              (str screen-name)))))
+    (testing "a screen can't have two kinds of picture"
+      (is (thrown-with-msg? js/Error #"more than one kind"
+                            (#'world/with-pictures :test {:pictures (for [p (take 2 (keys art/pictures))] {:picture p :at [1 1]})}))))))
+
 (deftest the-game-starts-at-the-start
   (let [m (game)]
     (is (= (:screen world/start) (screen m)))
@@ -214,11 +238,11 @@
           (is (= x-end (first (where m))) "then they've stopped"))))))
 
 (defn- door-block
-  "The column and row of the first door block (d) in screen `screen-name`'s map."
+  "The column and row of the first door block in screen `screen-name`'s map."
   [screen-name]
   (first (for [[r row] (map-indexed vector (:rows (the screen-name)))
                [c ch] (map-indexed vector row)
-               :when (= \d ch)]
+               :when (= :door (get-in art/metatiles [(world/legend ch) :kind]))]
            [c r])))
 
 (defn- before-the-door!
@@ -483,8 +507,10 @@
     (is (nil? (:palette ((art/metatiles-in nil) :road))) "but the world has no gray palette")
     (is (= 3 (:palette ((art/metatiles-in :streets) :brick)) (:palette ((art/metatiles-in :indoors) :brick))
            (:palette ((art/metatiles-in nil) :brick))) "the brick is in the same place in all of them"))
-  (testing "the home screen has the streets' palettes"
-    (is (= :streets (:palettes (the home)))))
+  (testing "Jeff's end of the street has his house's palette in place of the road's, and the road is in it"
+    (is (= :cedar-street (:palettes (the :oriole-west))))
+    (is (= 2 (:palette ((art/metatiles-in :cedar-street) :cedar-road)) (:palette ((art/metatiles-in :cedar-street) :jeffs-house/c0r0))))
+    (is (= (art/block :road) (art/block :cedar-road)) "drawn with the same tiles"))
   (testing "a screen can't use a block its palettes don't have"
     (is (thrown-with-msg? js/Error #"screen's palettes"
                           (#'world/metatiles-for :test {:palettes :streets :rows ["~."]}))
@@ -848,7 +874,7 @@
 (deftest it-is-an-mmc1-cartridge
   (let [{:keys [rom labels]} (poco/build)
         file (js/Uint8Array.from (clj->js rom))]
-    (is (= {:mapper 1 :prg-banks 4 :chr-banks 1 :mirroring :vertical}
+    (is (= {:mapper 1 :prg-banks 4 :chr-banks 2 :mirroring :vertical}
            (select-keys (nes-rom/parse-header file) [:mapper :prg-banks :chr-banks :mirroring])))
     (testing "the chip starts the game: RESET to the top of the main loop"
       (let [cart (cartridge/load file)

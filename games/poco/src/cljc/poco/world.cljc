@@ -10,6 +10,7 @@
     S  sign (solid): face it and press A to read it
     F  flame, C  cauldron (solid; a burning cauldron is a flame over a cauldron)
     R  road: the path in gray (only in a screen with `:palettes :streets`)
+    r  the same, for Jeff's end of the street (with `:palettes :cedar-street`)
     o  a hole in the sand: a door, to the cave
     B  the black bar at the top of the screen: the whole first row, always
 
@@ -25,7 +26,8 @@
 
   `:pictures` are things drawn whole, in a pixel editor (a house: see
   :pictures in tiles.edn), and where the top left block of each goes: it
-  covers whatever the rows say there.
+  covers whatever the rows say there. A screen can only have one kind of picture,
+  because each brings its own tiles.
 
   Walk off the edge of a screen, through a gap in its border, and you're in
   the screen that's on that side: `:exits` says which. (The gaps and the
@@ -48,7 +50,7 @@
 (def ^:private map-legend
   {\. :grass, \f :flowers, \T :tree, \~ :water, \= :path, \# :brick,
    \d :door, \_ :void, \s :sword, \S :sign
-   \F :flame, \C :cauldron, \R :road, \B :bar, \o :hole})
+   \F :flame, \C :cauldron, \R :road, \r :cedar-road, \B :bar, \o :hole})
 
 (def ^:private picture-letters
   "A character for each block of each picture (art/pictures), {block-id character}:
@@ -66,6 +68,9 @@
   :rows, over what's drawn there. (Where a block of a picture is empty,
   the map shows.)"
   [name {:keys [pictures rows] :as screen}]
+  (when (> (count (distinct (map :picture pictures))) 1)
+    (throw (ex-info (str "The screen " (pr-str name) " has more than one kind of picture: " (pr-str (distinct (map :picture pictures)))
+                         ". Each has its own set of tiles, and a screen can only use one") {})))
   (assoc screen :rows
          (reduce (fn [rows {:keys [picture] [c0 r0] :at}]
                    (let [{:keys [blocks] [w h] :size} (or (art/pictures picture)
@@ -90,28 +95,29 @@
   "The screens as they're typed: see `screens`."
   [[:oriole-west
     {:exits {:up :field-left, :right :oriole-centre}
-     :palettes :streets   ; no water here: the third palette is gray, for the road
+     :palettes :cedar-street   ; no water here: the third palette is for the house, and the road
+     :pictures [{:picture :jeffs-house :at [7 2]}]
      :door {:to :jeffs-house, :x 120, :y 176, :facing :up}
      :sign ["WELCOME TO" "PORT COQUITLAM!"]
      :rows ["BBBBBBBBBBBBBBBB"
-            "TTTTTTTT=TTTTTTT"
-            "T..f............"
+            "TTTTT=TTTTTTTTTT"
+            "T..f............"   ; Jeff's house is in the dots on the right, from here
             "T..............."
             "T..............."
-            "T.......####T..."
-            "T.......##d#T..."
-            "T......SRR..T..."
-            "T...RRRRRRRRRRRR"
-            "T...RRRRRRRRRRRR"
-            "T...RRRRRRRRRRRR"
-            "T.T.RRR.....f..."
-            "T...RRR........."
-            "T...RRR........."
-            "T...RRR........T"]}]
+            "T..............."
+            "T..............."
+            "T.....S........."   ; to here
+            "T...rrrrrrrrrrrr"
+            "T...rrrrrrrrrrrr"
+            "T...rrrrrrrrrrrr"
+            "T.T.rrr.....f..."
+            "T...rrr........."
+            "T...rrr........."
+            "T...rrr........T"]}]
 
    [:jeffs-house
     {:palettes :indoors   ; its own backdrop and palettes: black (see :palette-sets in tiles.edn)
-     :door {:to :oriole-west, :x 160, :y 108, :facing :down}
+     :door {:to :oriole-west, :x 197, :y 108, :facing :down}
      ;; the item lying on the screen, and which block it's in (column, row)
      :pickup {:item :sword, :at [7 7]}
      ;; someone to talk to: `kind` says which picture (sprites/npcs/poses.edn), x and y
@@ -300,12 +306,17 @@
             "T..............."
             "T..............."
             "TT..T.......T.TT"
-            "TTTTTTTT=TTTTTTT"]}]])
+            "TTTTT=TTTTTTTTTT"]}]])
 
 (def screens
   "[[name {:rows (15 of 16 characters) :exits {:up :down :left :right screen-name}}] ...],
   with the pictures in the rows."
   (vec (for [[name screen] drawn-screens] [name (with-pictures name screen)])))
+
+(defn picture-in
+  "The picture (a name from art/pictures) that's in screen `name`, or nil."
+  [name]
+  (:picture (first (:pictures (get (into {} screens) name)))))
 
 (def screen-names (mapv first screens))
 

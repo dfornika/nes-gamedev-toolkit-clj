@@ -45,6 +45,10 @@
       (is (= "3222222222222223" (second rows)))))
   (testing "smaller things standing apart from it are left out"
     (is (= [2 1] (:size (pictures/picture (canvas 64 48 \w [20 9 (box 32 16 \g)] [4 4 (box 5 9 \r)]) [:stone] palettes :green)))))
+  (testing "...unless one of them is the one you point at"
+    (let [two (canvas 64 48 \w [20 9 (box 32 16 \g)] [1 1 (box 16 30 \g)])]
+      (is (= [1 2] (:size (pictures/picture two [:stone] palettes :green [5 5]))))
+      (is (thrown-with-msg? Exception #"nothing drawn at \[60 40\]" (pictures/picture two [:stone] palettes :green [60 40])))))
   (testing "a see-through canvas works too, and so does the backdrop's color"
     (let [{:keys [rows]} (pictures/picture (canvas 40 40 \space [3 5 (box 16 16 \G)]) [:stone] palettes :green)]
       (is (= "3..............3" (second rows)))))

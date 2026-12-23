@@ -29,6 +29,15 @@
   (sub/sub :select-bank "Switch the program bank at $8000 to the one in A."
            (write-register 0xE000)))
 
+(def select-tiles
+  "Subroutine: show the 4 KB of tiles numbered in A as the first pattern
+  table (tiles 0 to 255), on a cartridge with more than 8 KB of them (see
+  `mmc1`'s :chr). A is changed. As for `select-bank`: not where an interrupt
+  that uses the chip could land in the middle, and with the picture off, or
+  the tiles change under it."
+  (sub/sub :select-tiles "Show the 4 KB of tiles numbered in A as the first pattern table."
+           (write-register 0xA000)))
+
 (defn copy-from-bank
   "Code for a routine, to go in the last bank (see mmc1's :fixed), that
   copies bytes out of another bank. Call it with JSR :copy-from-bank:
@@ -98,10 +107,14 @@
                 can't call subroutines
     :prg-banks  how many banks in all (default: the :banks and one more,
                 rounded up to a power of two)
-    :vectors, :symbols, :memory, :chr, :mirroring   as for `nrom`
+    :chr        the tiles, as for `nrom`, or more than 8 KB of them (16, 32, 64
+                or 128). Then they're switched 4 KB at a time: at reset the
+                first 4 KB is the first pattern table and the next 4 KB the second,
+                and `select-tiles` changes the first
+    :vectors, :symbols, :memory, :mirroring   as for `nrom`
 
   Before :code runs, a short routine of the cartridge's own (:mmc1-reset)
-  sets the chip up: program mode with the last bank fixed, 8 KB of tiles,
+  sets the chip up: program mode with the last bank fixed, the tiles,
   :mirroring, and the first bank at $8000. :vectors' :reset is where it
   goes next.
 
@@ -118,7 +131,10 @@
       (throw (ex-info (str "No " v " in :vectors. The CPU needs all three: :nmi, :reset and :irq.") {}))))
   (when-not (#{:horizontal :vertical} mirroring)
     (throw (ex-info (str "Mirroring is :horizontal or :vertical, not " (pr-str mirroring)) {})))
+  (when-not (#{8192 16384 32768 65536 131072} (count chr))
+    (throw (ex-info (str "An MMC1 cartridge has 8, 16, 32, 64 or 128 KB of tiles, not " (count chr) " bytes") {})))
   (let [first-number (if home 1 0)
+        tile-banks? (> (count chr) 8192)
         wanted (+ (count banks) (if home 2 1))
         prg-banks (or prg-banks (first (filter #(>= % wanted) [2 4 8 16])))]
     (when-not (#{2 4 8 16} prg-banks)
@@ -143,7 +159,8 @@
                         {} assembled)
           ;; (only the labels the code can use: the generated ones are each bank's own)
           symbols (merge symbols (into {} (comp (mapcat :labels) (remove (comp asm/generated-label? key))) assembled))
-          control (bit-or 0x0C (if (= mirroring :vertical) 2 3))   ; last bank fixed, 8 KB tiles
+          control (bit-or 0x0C (if (= mirroring :vertical) 2 3)   ; last bank fixed
+                          (if tile-banks? 0x10 0))                ; tiles 4 KB at a time, or all 8
           linked (sub/link code)
           subroutines (:subroutines linked)
           control-code [[:label :mmc1-reset]
@@ -151,6 +168,9 @@
                         [:sta 0x8000]
                         [:lda [:imm control]]
                         (write-register 0x8000)
+                        (when tile-banks?
+                          [[:lda [:imm 0]] (write-register 0xA000)
+                           [:lda [:imm 1]] (write-register 0xC000)])
                         [:lda [:imm 0]]
                         (write-register 0xE000)
                         [:jmp (:reset vectors)]]

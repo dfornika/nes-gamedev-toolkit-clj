@@ -4,6 +4,7 @@
   not a stand-in."
   (:require [cljs.test :refer [deftest is testing]]
             [nes.cartridge :as cartridge]
+            [nes.ppu.memory :as memory]
             [nes.rom :as nes-rom]
             [zeropage.cpu :as cpu]
             [zeropage.harness :as harness]
@@ -71,6 +72,25 @@
       (doseq [bank [1 2 3 0]]
         (doseq [i (range 5)] (cartridge/cpu-write! cart 0xE000 (bit-and 1 (bit-shift-right bank i))))
         (is (= before (vectors)) (str "with bank " bank " switched in"))))))
+
+(deftest tiles-switch
+  (let [;; four sets of 4 KB, each all its own number
+        chr (vec (mapcat #(repeat 4096 %) [10 11 12 13]))
+        {:keys [rom labels]} (mmc1/mmc1 (assoc program :chr chr
+                                               :code [[:label :reset]
+                                                      [:lda [:imm 1]] [:sta 0x10]
+                                                      [:label :before] [:lda [:imm 3]] (sub/call mmc1/select-tiles)
+                                                      [:label :done] [:jmp :done]
+                                                      [:label :nmi] [:rti]
+                                                      [:label :irq] [:rti]]))
+        m (machine-for rom)
+        showing #(mapv (partial memory/video-read (:cart m)) [0x0000 0x0FFF 0x1000 0x1FFF])]
+    (cpu/jump-to-reset-vector! (:cpu m))
+    (harness/run-until! m (:before labels) 100000)
+    (is (= [10 10 11 11] (showing)) "at reset, the first two sets")
+    (harness/run-until! m (:done labels) 100000)
+    (is (= [13 13 11 11] (showing)) "then another as the first table, and the second as it was"))
+  (is (thrown-with-msg? js/Error #"KB of tiles" (mmc1/mmc1 (assoc program :chr (vec (repeat 12288 0)))))))
 
 (deftest mirroring-comes-from-the-chip
   (doseq [[wanted shown] {:vertical :vertical :horizontal :horizontal}]

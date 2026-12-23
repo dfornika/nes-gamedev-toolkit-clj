@@ -251,13 +251,14 @@
                [id (assoc (merge spec made)
                           :blocks (into {} (for [[r row] (map-indexed vector palettes), [c palette] (map-indexed vector row)
                                                  :when palette]
-                                             [[c r] (keyword (name id) (str c "-" r))])))]))))
+                                             [[c r] (keyword (name id) (str "c" c "r" r))])))]))))
 
 (def ^:private picture-metatiles
   "The pictures' blocks as drawings, like those of tiles.edn's :metatiles."
-  (vec (for [[_ {:keys [blocks palettes rows doors]}] (sort-by key pictures)
+  (vec (for [[picture {:keys [blocks palettes rows doors]}] (sort-by key pictures)
              [[c r] id] (sort-by (fn [[[c r] _]] [r c]) blocks)]
          {:id id
+          :picture picture
           :palette (get-in palettes [r c])
           :kind (if (some #{[c r]} doors) :door :solid)
           :pixels (mapv #(subs % (* 16 c) (* 16 (inc c))) (subvec rows (* 16 r) (* 16 (inc r))))})))
@@ -309,9 +310,10 @@
 (def tiles
   "The background's graphics, with names (see cartridj.tileset): the
   first pattern table. Tile 0 is blank, then the background's blocks' tiles
-  (:blocks, each different tile once: see `block`), the font and the items."
+  (:blocks, each different tile once: see `block`), the font and the items.
+  The pictures' own tiles aren't here: see `tile-banks`."
   (tileset/tileset (into [[:blank  [chr/blank]]
-                          [:blocks (->> (:metatiles background)
+                          [:blocks (->> (remove :picture (:metatiles background))
                                         (mapcat (comp chr/tiles :pixels))
                                         distinct
                                         (remove #{chr/blank})
@@ -323,16 +325,32 @@
                                (for [{:keys [id drawing]} items/items]
                                  [(keyword "item" (name id)) drawing])))))
 
-(when (< 256 (count (:tiles tiles)))
-  (throw (ex-info (str "The background has " (count (:tiles tiles)) " tiles, and there's room for 256: "
-                       "a picture with more straight, plain areas takes fewer") {})))
+(def tile-banks
+  "For each picture, the background's graphics in a screen that has it:
+  {picture tiles}. They're `tiles`, with the same numbers, and then the
+  picture's own. The cartridge switches between them, so each picture has
+  all the room that `tiles` leaves."
+  (into (sorted-map)
+        (for [picture (keys pictures)
+              :let [shared (:tiles tiles)
+                    own (->> (filter #(= picture (:picture %)) (:metatiles background))
+                             (mapcat (comp chr/tiles :pixels))
+                             distinct
+                             (remove (set shared)))
+                    room (- 256 (count shared))]]
+          (if (> (count own) room)
+            (throw (ex-info (str "The picture " (pr-str picture) " needs " (count own) " tiles of its own, and there's room for " room
+                                 ": one with more straight, plain areas takes fewer") {}))
+            [picture (into (vec shared) own)]))))
 
 (def ^:private block-tiles
   "{id [top-left top-right bottom-left bottom-right]}, the tiles of each of the
-  background's blocks. Blocks share the tiles that are the same."
-  (let [number (into {} (map (fn [[i tile]] [tile i])) (reverse (map-indexed vector (:tiles tiles))))]
-    (into {} (for [{:keys [id pixels]} (:metatiles background)]
-               [id (mapv number (chr/tiles pixels))]))))
+  background's blocks. Blocks share the tiles that are the same. (A
+  picture's are numbered as in its own one of the `tile-banks`.)"
+  (let [numbers (fn [tiles] (into {} (map (fn [[i tile]] [tile i])) (reverse (map-indexed vector tiles))))
+        number (into {nil (numbers (:tiles tiles))} (map (fn [[picture tiles]] [picture (numbers tiles)])) tile-banks)]
+    (into {} (for [{:keys [id pixels picture]} (:metatiles background)]
+               [id (mapv (number picture) (chr/tiles pixels))]))))
 
 (defn block
   "The four tiles of the background's block `id` (like cartridj.tileset/block)."
