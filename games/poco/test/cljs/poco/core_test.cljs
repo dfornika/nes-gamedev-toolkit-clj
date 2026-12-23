@@ -805,6 +805,16 @@
           (harness/frames! m 40)
           (is (= [3 3 0 3 3 3] (map hp (range 6)))))))))
 
+(deftest everybody-starts-on-open-ground
+  (is (empty? (:enemies (the home))) "nobody bothers you where the game starts")
+  (let [{:keys [left top right bottom]} poco/feet]
+    (doseq [[screen-name {:keys [rows enemies]}] world/screens
+            {:keys [x y]} enemies
+            [dx dy] [[left top] [right top] [left bottom] [right bottom]]
+            :let [ch (get-in (vec rows) [(quot (+ y dy) 16) (quot (+ x dx) 16)])]]
+      (is (nil? (:kind (art/metatiles (world/legend ch))))
+          (str "the teenager at " [x y] " in " screen-name " is standing in " (pr-str ch))))))
+
 (deftest too-big-a-crowd
   (with-redefs [poco/enemies (apply crowd-at (for [i (range 7)] [(+ 20 (* 28 i)) 112]))]
     (is (thrown-with-msg? js/Error #"7 people and enemies" (poco/build)))))
