@@ -103,6 +103,11 @@
   touches them."
   60)
 
+(def away-seconds
+  "About how long a beaten enemy stays away before it's back where it started (if the player isn't
+  there to see it), at most 255."
+  45)
+
 (def touch-reach
   "How close an enemy's feet have to get to the player's, in pixels, to
   hurt them (they can't overlap: they're stopped at touching)."
@@ -240,7 +245,7 @@
    [:enemy-x [:array (max 1 (count enemies)) :u8] {:doc "Where each enemy is: the left of its picture, in pixels"}]
    [:enemy-y [:array (max 1 (count enemies)) :u8] {:doc "Where each enemy is: the top of its picture, in pixels"}]
    [:enemy-dir [:array (max 1 (count enemies)) :u8] {:doc "What each enemy is doing: 0 walking right, 1 left, 2 down, 3 up; 4 standing still; 5 chasing the player; 6 fleeing from them; 7 gone, and has left a coin"}]
-   [:enemy-timer [:array (max 1 (count enemies)) :u8] {:doc "Frames until each enemy thinks again"}]
+   [:enemy-timer [:array (max 1 (count enemies)) :u8] {:doc "Frames until each enemy thinks again; for a beaten one, about how many seconds until it's back"}]
    [:enemy-boom [:array (max 1 (count enemies)) :u8] {:doc "Frames each enemy has left of exploding (it's out of hits, and still being drawn as the explosion)"}]
    [:enemy-face [:array (max 1 (count enemies)) :u8] {:doc "The way each enemy faces, as for :facing"}]
    [:pic-x :u8 {:doc "Where draw-picture draws: the left of the picture"}]
@@ -391,6 +396,42 @@
    (video-address 0x2000)
    (rt/queue 0x3F00 (room/at :backdrop))))
 
+(def ^:private place-enemy
+  (sub/sub
+   :place-enemy
+   "Enemy X, unhurt and standing where the world says it starts. Changes A."
+   [[:lda :enemy-start-hp :x] [:sta :enemy-hp :x]
+    [:lda :enemy-start-x :x] [:sta :enemy-x :x]
+    [:lda :enemy-start-y :x] [:sta :enemy-y :x]
+    [:lda [:imm 0]]
+    [:sta :enemy-hurt :x] [:sta :enemy-timer :x] [:sta :enemy-boom :x] [:sta :enemy-face :x]
+    [:lda [:imm 4]] [:sta :enemy-dir :x]]))
+
+(def bring-enemies-back
+  (sub/sub
+   :bring-enemies-back
+   "Beaten enemies come back after `away-seconds`, but never in the screen the player's in. Each frame looks
+  at one enemy, whichever's number is the last six bits of the frame counter: so each gets its turn every
+  64 frames, about a second, and :enemy-timer (which a beaten one isn't using) counts its turns. If its
+  coin's still lying there, that goes when it comes back."
+   (let [done (asm/genlabel "back")]
+     [[:lda :rt/frame] [:and [:imm 63]] [:tax]
+      [:cpx :enemy-count]
+      [:bcs done]
+      [:lda :enemy-hp :x]
+      [:bne done]
+      [:lda :enemy-timer :x]
+      (gen/when-flag :not-zero
+                     [:dec :enemy-timer :x]
+                     [:rts])
+      ;; it's time: is it one of this screen's?
+      [:cpx (room/at :enemy-first)]
+      (gen/when-flag :carry
+                     [:cpx (room/at :enemy-end)]
+                     [:bcc done])
+      (call place-enemy)
+      [:label done]])))
+
 (def place-enemies
   (sub/sub
    :place-enemies
@@ -401,12 +442,7 @@
       [:label more]
       [:cpx :enemy-count]
       [:beq done]
-      [:lda :enemy-start-hp :x] [:sta :enemy-hp :x]
-      [:lda :enemy-start-x :x] [:sta :enemy-x :x]
-      [:lda :enemy-start-y :x] [:sta :enemy-y :x]
-      [:lda [:imm 0]]
-      [:sta :enemy-hurt :x] [:sta :enemy-timer :x] [:sta :enemy-boom :x] [:sta :enemy-face :x]
-      [:lda [:imm 4]] [:sta :enemy-dir :x]
+      (call place-enemy)
       [:inx]
       [:jmp more]
       [:label done]])))
@@ -930,7 +966,19 @@
        (gen/when-flag :zero
                       [:sta :enemy-hurt :x]
                       [:lda [:imm left-a-coin]] [:sta :enemy-dir :x]
+                      [:lda [:imm away-seconds]] [:sta :enemy-timer :x]
                       [:lda [:imm (* 4 boom-frames-each)]] [:sta :enemy-boom :x]))))]))
+
+(def gain-coin
+  (sub/sub
+   :gain-coin
+   "The player has one more coin, up to 99 (two digits is all the counter has). Changes A."
+   [[:lda :coin-digits]
+    [:cmp [:imm 9]]
+    (gen/when-flag :equal
+                   [:cmp [:+ :coin-digits 1]]
+                   (gen/when-flag :equal [:rts]))
+    (gen/inc-decimal :coin-digits 2)]))
 
 (def take-coins
   (sub/sub
@@ -942,7 +990,7 @@
      (call in-box)
      (gen/when-flag :no-carry
                     [:lda [:imm 4]] [:sta :enemy-dir :x]     ; (it's gone, and so is the coin)
-                    (gen/inc-decimal :coin-digits 2))))))
+                    (call gain-coin))))))
 
 (def hurt-player
   (sub/sub
@@ -1797,7 +1845,8 @@
              (call talk-to)
              (call move-enemies)
              (call hurt-player)
-             (call take-coins))
+             (call take-coins)
+             (call bring-enemies-back))
             (call draw-slash)
             (call draw-player-unless-flickering)
             (call draw-characters)
@@ -1843,7 +1892,7 @@
       [:sta :coins-taken :y]
       (objects/slot)
       (objects/remove-it things)
-      (gen/inc-decimal :coin-digits 2)]))
+      (call gain-coin)]))
 
   (def walk-beetle
     (sub/sub
@@ -2060,6 +2109,7 @@
             ;; (where their feet are now is where they were, next frame)
             [:lda (gen/whole :cave/y)] [:clc] [:adc [:imm 32]] [:sta :cave-feet]
             (call show-in-cave)
+            (call bring-enemies-back)
             (call draw-player-unless-flickering)
             (call draw-cave-things)
             (call draw-hearts)
