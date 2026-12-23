@@ -35,6 +35,17 @@
 (def new-page 0xFE)
 (def the-end 0xFF)
 
+(defn talks-of
+  "What someone (an :npc of poco.world) can say: their :talks (see poco.story), or the one thing that's their :says."
+  [{:keys [says talks]}]
+  (or talks (when says [{:says says}])))
+
+(defn npc-message
+  "The id of the message that's number `i` of the talks of someone in `screen`: [:npc screen kind],
+  and the number too if they have :talks."
+  [screen {:keys [kind talks]} i]
+  (cond-> [:npc screen kind] talks (conj i)))
+
 (def messages
   "[{:id [:found item] or [:sign screen] or [:npc screen kind]..., :says words, :name who's talking (or nil)} ...]"
   (vec (concat
@@ -43,9 +54,9 @@
         (for [[screen {:keys [sign]}] world/screens :when sign]
           {:id [:sign screen] :says sign})
         (for [[screen {:keys [npcs]}] world/screens
-              {:keys [kind says] who :name} npcs
-              :when says]
-          {:id [:npc screen kind] :says says :name (or who (str/upper-case (name kind)))})
+              {:keys [kind] who :name :as npc} npcs
+              [i {:keys [says]}] (map-indexed vector (talks-of npc))]
+          {:id (npc-message screen npc i) :says says :name (or who (str/upper-case (name kind)))})
         ;; in a shop (a screen's :wares): what something costs, to someone who hasn't enough
         (for [[screen {:keys [wares]}] world/screens
               {:keys [item price]} wares]

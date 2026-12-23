@@ -423,7 +423,9 @@
     {:palettes :indoors
      :door {:to :strip-mall, :x 64, :y 92, :facing :down}
      :npcs [{:kind :shopkeeper, :x 112, :y 80
-             :says ["PIZZA IS 3 COINS." "MILK IS 6." "FACE ONE AND PRESS A."]}]
+             :talks [{:done :asked-for-milk, :not-done :brought-milk
+                      :says ["MILK FOR YOUR MOM? THAT'S 6 COINS." "FACE IT AND PRESS A."]}
+                     {:says ["PIZZA IS 3 COINS." "MILK IS 6." "FACE ONE AND PRESS A."]}]}]
      ;; what's for sale: the item, the block it's in (column, row), and what it costs (1 to 9 coins)
      :wares [{:item :pizza, :at [4 6], :price 3}
              {:item :milk, :at [11 6], :price 6}]
@@ -488,11 +490,22 @@
      ;; there's always another slice at home: it's here whenever the player isn't carrying one
      :pickup {:item :pizza, :at [11 4]}
      :door {:to :prairie-centre, :x 112, :y 108, :facing :down}
-     ;; Dan's mom and dad
+     ;; Dan's mom and dad. Mom sends the player to Honey and Milk for some milk, and there's a heart in it
+     ;; for them (:talks: see poco.story)
      :npcs [{:kind :bruno, :name "DAD", :x 72, :y 80
-             :says ["BE HOME BEFORE THE STREET LIGHTS COME ON."]}
+             :talks [{:not-done :asked-for-milk
+                      :says ["YOUR MOM'S LOOKING FOR YOU."]}
+                     {:says ["BE HOME BEFORE THE STREET LIGHTS COME ON."]}]}
             {:kind :denise, :name "MOM", :x 104, :y 80
-             :says ["THERE'S ALWAYS PIZZA IF YOU'RE HUNGRY."]}]
+             :talks [{:has :milk, :not-done :brought-milk
+                      :says ["OH, YOU GOT THE MILK! THANK YOU!" :page "THAT'LL MAKE YOU STRONG." "YOU HAVE ONE MORE HEART!"]
+                      :takes :milk, :does #{:asked-for-milk :brought-milk}, :heart true}
+                     {:not-done :asked-for-milk
+                      :says ["WE'RE OUT OF MILK!" "CAN YOU GET SOME FROM HONEY AND MILK?" "IT'S AT THE WEST END OF THE STREET. IT COSTS 6 COINS."]
+                      :does :asked-for-milk}
+                     {:not-done :brought-milk
+                      :says ["DID YOU GET THE MILK?" "HONEY AND MILK IS WEST DOWN THE STREET."]}
+                     {:says ["THANKS AGAIN FOR THE MILK." "THERE'S PIZZA IF YOU'RE HUNGRY."]}]}]
      :rows ["BBBBBBBBBBBBBBBB"
             "################"
             "#______________#"

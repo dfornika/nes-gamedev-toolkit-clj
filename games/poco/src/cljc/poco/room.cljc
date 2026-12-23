@@ -15,6 +15,7 @@
             [poco.blocks :as blocks]
             [poco.items :as items]
             [poco.menu :as menu]
+            [poco.story :as story]
             [poco.talk :as talk]
             [poco.world :as world]))
 
@@ -66,7 +67,7 @@
    [:npc-x most-npcs]
    [:npc-y most-npcs]
    [:npc-picture most-npcs]      ; the number of their picture (poco.art/all-pictures)
-   [:npc-says most-npcs]         ; the message that's what they say, or `none`
+   [:npc-says most-npcs]         ; the first of their talks (poco.story), or `none`
    [:enemy-first 1]              ; the numbers of its enemies: from this one
    [:enemy-end 1]])              ; up to (not including) this one
 
@@ -150,7 +151,7 @@
      :npc-x       (mapv :x npcs)
      :npc-y       (mapv :y npcs)
      :npc-picture (mapv #(art/picture-number (art/character-pieces (:kind %))) npcs)
-     :npc-says    (vec (for [{:keys [kind says]} npcs] (if says (talk/number [:npc name kind]) none)))
+     :npc-says    (mapv #(or (story/first-talk name (:kind %)) none) npcs)
      :enemy-first [first-enemy]
      :enemy-end   [(+ first-enemy (count mine))]}))
 
