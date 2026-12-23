@@ -342,6 +342,11 @@
                           (into picture-metatiles)
                           (assets/drawings colors "tiles.edn")))))
 
+(def more-letters
+  "What people need to say that cartridj.font hasn't got: {character tile}, after the font's own in `box-font`."
+  (array-map \, (chr/tile ["........" "........" "........" "........" "..11...." "...1...." "..1....." "........"])
+             \' (chr/tile ["...1...." "...1...." "..1....." "........" "........" "........" "........" "........"])))
+
 (def box-font
   "The font on a solid background, for the text box: the letters are color
   1 and the background color 3, so they stand out in the box whatever's
@@ -350,7 +355,22 @@
   (mapv (fn [glyph]
           (into (vec (repeat 8 0xFF))                                  ; plane 0: all on
                 (map #(bit-xor % 0xFF) (take 8 glyph))))              ; plane 1: off for the letters
-        font/tiles))
+        (into font/tiles (vals more-letters))))
+
+(def window-pieces
+  "The tiles of the text box's frame, after the first of them (:window in `tiles`)."
+  {:top-left 0, :top-right 1, :bottom-left 2, :bottom-right 3, :across 4, :down 5, :arrow 6})
+
+(def ^:private window
+  "The text box's frame, in the colors of `box-font`, and the arrow that says there's more."
+  (let [corner ["33333333" "33333333" "33333333" "33331111" "33311111" "33311333" "33311333" "33311333"]
+        mirrored #(mapv (comp (partial apply str) reverse) %)
+        upended (comp vec reverse)]
+    (mapv chr/tile
+          [corner (mirrored corner) (upended corner) (mirrored (upended corner))
+           ["33333333" "33333333" "33333333" "11111111" "11111111" "33333333" "33333333" "33333333"]
+           (vec (repeat 8 "33311333"))
+           ["33333333" "33333333" "31111111" "33111113" "33311133" "33331333" "33333333" "33333333"]])))
 
 (def cursor-look
   "How the items screen's cursor is drawn: a sprite palette that has white
@@ -382,7 +402,8 @@
                  distinct
                  (remove #{chr/blank})
                  vec)]
-   [:box-font box-font]])
+   [:box-font box-font]
+   [:window window]])
 
 (def ^:private not-by-houses
   "The background's graphics that a screen with a picture in it doesn't need: the tiles of the blocks that

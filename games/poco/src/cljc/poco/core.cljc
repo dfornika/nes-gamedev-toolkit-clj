@@ -210,6 +210,13 @@
    [:items  [:bits (into {} (map-indexed (fn [i {:keys [id]}] [id i]) items/items))]
     {:doc "The items the player has: a bit each, in the order of poco.items"}]
    [:message :u8 {:doc "Which of poco.talk's messages to show"}]
+   [:window :u8 {:doc "Where the top of the text box's window is, in pixels (0: there isn't one)"}]
+   [:say-low :u8 {:doc "What the window's place adds to the high byte of its addresses: 0 at the top of the screen, 2 at the bottom"}]
+   [:say-at :u8 {:doc "How far through the message its words have been typed"}]
+   [:say-line :u8 {:doc "The line of the window that's being typed"}]
+   [:say-col :u8 {:doc "How many letters of the line there are so far"}]
+   [:say-doing :u8 {:doc "What the window's doing: 0 typing, 1 waiting at the end of a page, 2 waiting at the end, 3 and up wiping the lines"}]
+   [:say-fast :bool {:doc "A or B was pressed: the rest of the page is typed at once"}]
    [:enemy-hp [:array (max 1 (count enemies)) :u8] {:doc "Hits each enemy has left (0: gone), as numbered in `enemies`"}]
    [:enemy-hurt [:array (max 1 (count enemies)) :u8] {:doc "Frames each enemy has left of flickering after a hit (it stands stunned meanwhile)"}]
    [:enemy-x [:array (max 1 (count enemies)) :u8] {:doc "Where each enemy is: the left of its picture, in pixels"}]
@@ -1176,6 +1183,22 @@
    [:lda [:imm (art/picture-number pieces)]]
    (call draw-picture)])
 
+(def ^:private window-top-row "The window's first row of tiles, when it's at the top of the screen." 4)
+(def ^:private window-lower "How many rows further down it is at the bottom: 16, so only the address's high byte differs." 16)
+(def ^:private window-height "Rows of tiles, with the frame." 8)
+
+(def ^:private covered
+  (sub/sub
+   :covered
+   "Is any of the 32 rows of pixels from :pic-y under the text box's window? The carry flag is clear if so. (Sprites
+  are drawn in front of the background, so someone who's there has to be left out.) Changes A."
+   [[:lda :window]
+    [:cmp [:imm 1]]
+    [:lda [:imm 0xFF]]
+    (gen/when-flag :carry
+                   [:lda :pic-y] [:clc] [:adc [:imm 31]] [:sec] [:sbc :window])
+    [:cmp [:imm (+ 31 (* 8 window-height))]]]))
+
 (def ^:private draw-enemies
   (sub/sub
    :draw-enemies
@@ -1186,6 +1209,8 @@
      (each-enemy
       (gen/move :pic-x (gen/indexed :enemy-x :x))
       (gen/move :pic-y (gen/indexed :enemy-y :x))
+      (call covered)
+      (gen/when-flag :no-carry [:jmp unseen])
       ;; exploding: the next of the four pictures, over the middle of where it
       ;; was (a 16x16 picture on a 16x32 body)
       [:lda :enemy-boom :x]
@@ -1213,9 +1238,11 @@
        [:lda :enemy-dir :x]
        [:cmp [:imm 4]]
        (gen/when-flag :not-equal
-                      [:inc :rt/temp]
-                      [:lda :rt/frame] [:and [:imm 8]]
-                      (gen/when-flag :not-zero [:inc :rt/temp]))
+                      [:lda :window]     ; (they stand still while someone's talking)
+                      (gen/when-flag :zero
+                                     [:inc :rt/temp]
+                                     [:lda :rt/frame] [:and [:imm 8]]
+                                     (gen/when-flag :not-zero [:inc :rt/temp])))
        [:ldy :rt/temp]
        [:lda :enemy-pictures :y]
        (call draw-picture)
@@ -1234,8 +1261,10 @@
    [(each-npc
      (gen/move :pic-x (gen/indexed (room/at :npc-x) :x))
      (gen/move :pic-y (gen/indexed (room/at :npc-y) :x))
-     [:lda (room/at :npc-picture) :x]
-     (call draw-picture))
+     (call covered)
+     (gen/when-flag :carry
+                    [:lda (room/at :npc-picture) :x]
+                    (call draw-picture)))
     (call draw-enemies)]))
 
 (def ^:private most-sprites
@@ -1457,65 +1486,181 @@
 ;; ---------------------------------------------------------------------------
 ;; The text box
 
-(defn- blank-row
-  "Inside draw-screen: a row of the box with nothing in it."
-  [row]
-  [(rt/at 0 row)
-   [:lda [:imm (tileset/tile art/tiles :box-font)]]
-   [:ldx [:imm 32]]
-   (gen/do-while :not-equal [:sta :ppudata] [:dex])])
+(defn- window-tile [piece] (+ (tileset/tile art/tiles :window) (art/window-pieces piece)))
+(def ^:private space (tileset/tile art/tiles :box-font))
 
-(defn- text-row
-  "Inside draw-screen: a row of the box, from the 32 bytes :rt/pointer
-  points to (from `offset`)."
-  [row offset]
-  [(rt/at 0 row)
-   [:ldy [:imm offset]]
-   (gen/do-while :not-equal
-                 [:lda [:ind :rt/pointer] :y]
-                 [:sta :ppudata]
-                 [:iny]
-                 [:cpy [:imm (+ offset 32)]])])
+(defn- window-address
+  "The address of a tile of the window (at the top of the screen; `:say-low` more in the high byte at the bottom)."
+  [col row]
+  (rt/tile-address (+ 2 col) (+ window-top-row row)))
 
-(defn- draw-box
-  "Inside draw-screen: the box, four rows of tiles from `row` down, and the
-  last palette of the screen's attribute bytes (`attribute`, 8 of them,
-  for four rows of tiles) so the box is all in palette 3."
-  [row attribute]
-  [(blank-row row)
-   (text-row (+ row 1) 0)
-   (text-row (+ row 2) 32)
-   (blank-row (+ row 3))
-   (video-address attribute)
-   [:lda [:imm 0xFF]]
-   [:ldx [:imm 8]]
-   (gen/do-while :not-equal [:sta :ppudata] [:dex])])
+(def ^:private line-addresses
+  "Where each line of words starts: every other row."
+  (mapv #(window-address 2 (+ 2 (* 2 %))) (range talk/lines)))
+
+(defn- draw-window
+  "Inside draw-screen: the window's frame, empty, and its colors. The top of the frame is
+  at the start of :screen-blocks."
+  []
+  (let [go-to-row (fn [row]
+                    (let [address (window-address 0 row)]
+                      [[:lda [:imm (bit-shift-right address 8)]] [:clc] [:adc :say-low] [:sta :ppuaddr]
+                       [:lda [:imm (bit-and address 0xFF)]] [:sta :ppuaddr]]))
+        put (fn [tile] [[:lda [:imm tile]] [:sta :ppudata]])
+        across (fn [tile]
+                 [[:lda [:imm tile]]
+                  [:ldx [:imm (- talk/frame-width 2)]]
+                  (gen/do-while :not-equal [:sta :ppudata] [:dex])])]
+    [(go-to-row 0)
+     [:ldx [:imm 0]]
+     (gen/do-while :not-equal
+                   [:lda :screen-blocks :x] [:sta :ppudata]
+                   [:inx]
+                   [:cpx [:imm talk/frame-width]])
+     (for [row (range 1 (dec window-height))]
+       [(go-to-row row) (put (window-tile :down)) (across space) (put (window-tile :down))])
+     (go-to-row (dec window-height))
+     (put (window-tile :bottom-left)) (across (window-tile :across)) (put (window-tile :bottom-right))
+     ;; the last palette, in the two rows of attribute bytes it covers. It starts and ends in the middle
+     ;; of a byte: the other half is the screen's, as :screen-attrs has it
+     (for [row [0 1]
+           :let [first-byte (* 8 (+ row (quot window-top-row 4)))
+                 at-end (fn [i ours]
+                          [[:lda [:+ :screen-attrs i] :x] [:ora [:imm ours]] [:sta :ppudata]])]]
+       [[:lda :say-low] (repeat 4 [:asl :a]) [:tax]              ; 32 bytes further on at the bottom
+        [:lda [:imm 0x23]] [:sta :ppuaddr]
+        [:txa] [:clc] [:adc [:imm (+ 0xC0 first-byte)]] [:sta :ppuaddr]
+        (at-end first-byte 0xCC)
+        [:lda [:imm 0xFF]]
+        (repeat 6 [:sta :ppudata])
+        (at-end (+ first-byte 7) 0x33)])]))
 
 (def box-enter
-  "Show the box over the screen, at the bottom, or at the top if that's where
-  the player is. Message number `message` is 64 bytes at message * 64 in
-  the table, which is in a bank of its own: they're copied out to :screen-blocks (the screen
-  is loaded again after the box)."
-  (let [at-top (asm/genlabel "boxtop")
-        done (asm/genlabel "boxed")]
-    (rt/draw-screen
-     [[:lda :message] [:lsr :a] [:lsr :a] [:sta :rt/temp]
-      [:lda :message] [:and [:imm 3]]
-      (repeat 6 [:asl :a])
-      [:clc] [:adc [:imm [:lo :messages]]] [:sta :rt/pointer]
-      [:lda :rt/temp] [:adc [:imm [:hi :messages]]] [:sta [:+ :rt/pointer 1]]
-      (gen/move16 :rt/cursor [:imm :screen-blocks])
-      [:ldx [:imm 64]]
-      [:lda [:imm :bank/messages]]
-      [:jsr :copy-from-bank]
-      (gen/move16 :rt/pointer [:imm :screen-blocks])
-      [:lda (gen/whole :player/y)]
-      [:cmp [:imm 112]]
-      [:bcs at-top]
-      (draw-box 24 0x23F0)
+  "Open the window over the screen, empty: at the bottom, or at the top if that's where the
+  player is, or who they're talking to. Message number `message` is
+  copied out of its bank to :screen-blocks (the screen
+  is loaded again after the window)."
+  [[:lda (gen/whole :player/y)]
+   [:ldx :facing]                        ; 0 is down: whoever they're talking to is lower still
+   (gen/when-flag :zero [:clc] [:adc [:imm 24]])
+   [:ldx [:imm 0]]
+   [:ldy [:imm (* 8 window-top-row)]]
+   [:cmp [:imm (- (* 8 (+ window-top-row window-lower)) 32)]]
+   (gen/when-flag :no-carry
+                  [:ldx [:imm (quot window-lower 8)]]
+                  [:ldy [:imm (* 8 (+ window-top-row window-lower))]])
+   [:stx :say-low]
+   [:sty :window]
+   (gen/move :say-at [:imm talk/frame-width])
+   (for [v [:say-line :say-col :say-doing :say-fast]] (gen/move v [:imm 0]))
+   (rt/draw-screen
+    [[:ldx :message]
+     [:lda :message-lo :x] [:sta :rt/pointer]
+     [:lda :message-hi :x] [:sta [:+ :rt/pointer 1]]
+     (gen/move16 :rt/cursor [:imm :screen-blocks])
+     [:ldx [:imm talk/most]]
+     [:lda [:imm :bank/messages]]
+     [:jsr :copy-from-bank]
+     (draw-window)])])
+
+(defn- to-queue
+  "Put bytes in the video queue (X is where it's up to): each of `loads` is an instruction that leaves one in A."
+  [& loads]
+  (for [load loads] [load [:sta :video-queue :x] [:inx]]))
+
+(defn- queue-in-window
+  "Queue one tile (an operand) at a place in the window."
+  [col row tile]
+  (let [address (window-address col row)]
+    [[:ldx :rt/queue-end]
+     (to-queue [[:lda [:imm (bit-shift-right address 8)]] [:clc] [:adc :say-low]]
+               [:lda [:imm (bit-and address 0xFF)]]
+               [:lda [:imm 1]]
+               [:lda tile])
+     [:stx :rt/queue-end]]))
+
+(def ^:private type-letter
+  (sub/sub
+   :type-letter
+   "The next letter of the message goes in the window. At the end of a page, or of the
+  message, :say-doing says so instead."
+   [[:ldy :say-at]
+    [:lda :screen-blocks :y]
+    [:inc :say-at]
+    [:cmp [:imm talk/new-line]]
+    (gen/when-flag :equal
+                   [:inc :say-line]
+                   (gen/move :say-col [:imm 0])
+                   [:rts])
+    (gen/when-flag :carry              ; new-page is 1 more than new-line, and the-end 2
+                   [:sec] [:sbc [:imm talk/new-line]]
+                   [:sta :say-doing]
+                   [:rts])
+    [:sta :rt/temp]
+    [:ldy :say-line]
+    [:ldx :rt/queue-end]
+    (to-queue [[:lda :line-hi :y] [:clc] [:adc :say-low]]
+              [[:lda :line-lo :y] [:clc] [:adc :say-col]]
+              [:lda [:imm 1]]
+              [:lda :rt/temp])
+    [:stx :rt/queue-end]
+    [:inc :say-col]]))
+
+(def say
+  (sub/sub
+   :say
+   "The words of the window, a frame's worth. :say-doing is 0 while they're being typed (a letter
+  every other frame, or eight a frame once A or B is pressed), 1 at the end of a page and 2 at the end of it
+  all (the arrow blinks, waiting for A or B), and from 3 the lines being wiped for the next page."
+   (let [typing (asm/genlabel "typing")
+         waiting (asm/genlabel "waiting")
+         done (asm/genlabel "said")
+         arrow [(- talk/frame-width 4) (dec window-height)]
+         on-a-or-b (fn [& code] [[:lda :pad/pressed] [:and [:imm (bit-or (hw/buttons :a) (hw/buttons :b))]] (gen/when-flag :not-zero code)])]
+     [[:lda :say-doing]
+      (gen/when-flag :zero [:jmp typing])
+      [:cmp [:imm 3]]
+      (gen/when-flag :no-carry [:jmp waiting])
+      ;; wiping: the last line first. After the first, there's a page to type
+      [:tay] [:dey] [:dey] [:dey]
+      [:ldx :rt/queue-end]
+      (to-queue [[:lda :line-hi :y] [:clc] [:adc :say-low]]
+                [:lda :line-lo :y]
+                [:lda [:imm talk/width]])
+      [:ldy [:imm talk/width]]
+      [:lda [:imm space]]
+      (gen/do-while :not-equal [:sta :video-queue :x] [:inx] [:dey])
+      [:stx :rt/queue-end]
+      [:dec :say-doing]
+      [:lda :say-doing]
+      [:cmp [:imm 2]]
+      (gen/when-flag :equal
+                     (for [v [:say-doing :say-line :say-col :say-fast]] (gen/move v [:imm 0])))
       [:jmp done]
-      [:label at-top]
-      (draw-box 0 0x23C0)
+
+      [:label waiting]
+      [:ldy [:imm (window-tile :across)]]
+      [:lda :rt/frame] [:and [:imm 16]]
+      (gen/when-flag :not-zero [:ldy [:imm (window-tile :arrow)]])
+      [:sty :rt/temp]
+      (queue-in-window (first arrow) (second arrow) :rt/temp)
+      (on-a-or-b
+       (queue-in-window (first arrow) (second arrow) [:imm (window-tile :across)])
+       [:lda :say-doing]
+       [:cmp [:imm 2]]
+       (gen/when-flag :equal (rt/transition :screen) [:jmp done])
+       (gen/move :say-doing [:imm (+ 2 talk/lines)])
+       [:jmp done])
+      [:jmp done]
+
+      [:label typing]
+      (on-a-or-b (gen/move :say-fast [:imm 1]))
+      [:lda :say-fast]
+      (gen/when-flag :zero
+                     [:lda :rt/frame] [:and [:imm 1]]
+                     (gen/when-flag :not-zero (call type-letter))
+                     [:jmp done])
+      (for [_ (range 8)] [[:lda :say-doing] (gen/when-flag :zero (call type-letter))])
       [:label done]])))
 
 ;; ---------------------------------------------------------------------------
@@ -1540,6 +1685,7 @@
   "Being in a screen. Arriving draws it, and `restart` (walking into
   another screen) arrives afresh."
   {:enter  [(gen/move :winding [:imm 0])
+            (gen/move :window [:imm 0])
             (show-screen)]
    :update [(call move-player)
             (call swing-stick)
@@ -1818,12 +1964,14 @@
             (call draw-coin-counter)]})
 
 (def talk
-  "Reading a message. A or B goes back to the screen (which draws itself
-  again, over the box). The player stands where they were."
+  "Reading a message. A or B hurries it along, and at the end goes back to the screen (which draws itself
+  again, over the window). Everyone stands where they were."
   {:enter  box-enter
    :update [(call draw-player)
-            (rt/when-pressed :a (rt/transition :screen))
-            (rt/when-pressed :b (rt/transition :screen))]})
+            (call draw-characters)
+            (call draw-hearts)
+            (call draw-coin-counter)
+            (call say)]})
 
 (def items-screen
   "The items screen. A eats the item the cursor's on, if it can be eaten. Start or B goes back to the screen."
@@ -1886,6 +2034,10 @@
              (enemy-tables)
              blocks/corner-tables
              (room/tables)
+             {:message-lo (mapv (fn [start] [:lo [:+ :messages start]]) talk/starts)
+              :message-hi (mapv (fn [start] [:hi [:+ :messages start]]) talk/starts)
+              :line-lo (mapv #(bit-and % 0xFF) line-addresses)
+              :line-hi (mapv #(bit-shift-right % 8) line-addresses)}
              {:item-palettes menu/palettes
               :bit-of menu/bit-of
               :slot-x (mapv #(first (menu/slot-pixels %)) (range items/slots))

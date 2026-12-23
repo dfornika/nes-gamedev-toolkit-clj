@@ -28,7 +28,7 @@ Change something, save, run that line again: a new game, in under a second.
 | `src/cljc/poco/art.cljc` | **How things look**: reads those files, and puts the pictures and colors together; which picture is which step of the walk (`poses`, from `poses.edn`). |
 | `resources/assets/items.edn`, `palettes.edn` | **The items**, as data: each one's drawing (text, a letter a pixel), palette (by name), words, and whether you start with it. `src/cljc/poco/items.cljc` reads and checks them (`cartridj.assets`). |
 | `src/cljc/poco/menu.cljc` | **The items screen's layout** (slots, where the words go). |
-| `src/cljc/poco/talk.cljc` | **What the game says** in its text box: finding an item, and signs (a screen's `:sign` in `world.cljc`). |
+| `src/cljc/poco/talk.cljc` | **What the game says** in its window: finding an item, signs (a screen's `:sign` in `world.cljc`), and people (`:says`). See "Talking". |
 | `src/cljc/poco/core.cljc` | **The rules**: walking speed (`walk-speed`), how fast the legs move (`frames-per-step`), the player's feet. |
 | `resources/assets/sprites/{player,enemies}/*.png` | **The player and the enemies**, drawn in Aseprite (16x32, one file per picture; `player.ase`, `teenager-01.ase`... are the Aseprite files they come from). They share the four sprite palettes, so they're imported together. The NPCs and the items are drawn in `sprites/npcs` and `sprites/items`, and aren't in the game yet. | |
 
@@ -115,7 +115,7 @@ What to know while drawing:
   shares with the road: `:asphalt` (gray, white and black) at Brent's, `:cedar` (gray and two browns) at Jeff's and Tyler's.
   But a house can use the other three as well, a block at a time: `:palettes [:asphalt :wood]` is
   a gray house that can have a wooden door, if the door fills whole blocks.
-- A screen can have one kind of picture. Each has a set of 256 tiles of its own, with the 120 that every street
+- A screen can have one kind of picture. Each has a set of 256 tiles of its own, with the 129 that every street
   needs first (scenery, and the text box's letters), and the cartridge switches to it when the screen's drawn (`art/tile-banks`).
 
 **Where the art lives** (the Windows folder has the same layout, so copying
@@ -228,6 +228,13 @@ Walk through a gap in the trees into the next screen, or into the brick house's 
 
 **Hearts and damage:** the player starts with `max-hearts` (3, in `core.cljc`), drawn as sprites in the top left (a full heart for each left, an outline for each lost: `art/hearts`, in the red of one of the player's palettes). An enemy that touches the player (and isn't stunned) takes a heart off them, and then they flicker for `invincible-frames` (60), when nothing can hurt them. With no hearts left it's game over: back to the title, and Start gives a new game with all of them.
 
+**Talking:** words come up in a window with a frame, typed out a letter at a time, with the name of whoever's talking in the top of it. A or B finishes the page, then goes on to the next one or closes the window. Everyone stays where they are meanwhile. Write what someone says as sentences, and the game wraps them (24 letters a line, three lines a page):
+
+    :npcs [{:kind :ron, :x 112, :y 72
+            :says ["IT IS DANGEROUS TO GO ALONE!" "TAKE THE SWORD."]}]
+
+Each string starts a new line, and `:page` between two of them waits for A and starts a clear window. The name is the `:kind`, unless you give a `:name`. A message can be about 200 letters. The letters are capitals, digits and `! . , ' : - ?`.
+
 **The bar:** the first row of every screen's map (`BBBBBBBBBBBBBBBB`, 16 pixels) is a black bar across the top of the screen, where the hearts are. It's the last color of `:wood` (the dark brown it was is black now; the bricks' outlines and the text box are black too), so it's the same in every screen. A screen's top, and its gap for an exit up, is the second row; leaving by the top is walking up into the bar. The map check says if a first row isn't the bar.
 
 ## Looking inside
@@ -251,7 +258,7 @@ cave, the letters. What the game only needs a piece of at a time is in banks of 
 - **The screens** (`poco/room.cljc`): for each, a 64-byte record of its exits, doors, sign, item,
   people and colors (`room/layout` says what's where), then its blocks, attributes and what's solid.
   26 screens fit in a bank, and more go in the next one on their own.
-- **The words** (`poco/talk.cljc`): 64 bytes a message, 255 at most.
+- **The words** (`poco/talk.cljc`): a byte a letter and 28 for the top of the window, at most 240 for a message and 255 messages.
 
 Arriving in a screen copies all of it to RAM (`load-screen` in `core.cljc`: `:room`, `:screen-blocks`,
 `:screen-attrs`, `:screen-solid`), and the rules read it there: `(room/at :sign)` is the sign of the

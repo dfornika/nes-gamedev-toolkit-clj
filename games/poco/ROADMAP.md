@@ -27,11 +27,11 @@ see "Assets as data" and "The asset pipeline" in the toolkit's roadmap.
 Each of these uses what's there:
 
 1. **NPCs to talk to.** *Started*: a screen's `:npcs` stand there, can't be
-   walked through, and say two lines when faced and A is pressed (Ron,
+   walked through, and talk when faced and A is pressed (Ron,
    Jeff's dad, in Jeff's house). Still to do: more people's art, which
    needs the colors of the people in a screen to fit in its sprite palettes:
    the player takes three of the four, and a screen loads one more for its
-   guest (**done**: see "Colors of the sprites" in the README); a longer talk than two lines; and
+   guest (**done**: see "Colors of the sprites" in the README); a longer talk than two lines (**done**: see "Talking" in the README); and
    Ron (Jeff's dad) giving the wooden sword.
 2. **Using an item.** B swings the stick (two pictures per direction:
    `poses.edn`), and it hits: a box just past the player's feet
