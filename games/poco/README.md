@@ -110,9 +110,9 @@ What to know while drawing:
   one canvas, say which with `:at [x y]`, a pixel that's in it.
 - Each 16x16 block can have three colors and the grass's green. The drawing is never repainted.
 - Big plain areas and straight lines are cheap; slopes and details cost tiles. A house can have
-  about 110 different 8x8 tiles (Brent's takes 81, Jeff's 66); the import says how many yours has.
+  about 110 different 8x8 tiles (Brent's takes 81, Jeff's 66, Tyler's 65); the import says how many yours has.
 - A screen has four palettes. Three are the same on every street (grass, trees, wood), so a house has the fourth, which it
-  shares with the road: `:asphalt` (gray, white and black) at Brent's, `:cedar` (gray and two browns) at Jeff's.
+  shares with the road: `:asphalt` (gray, white and black) at Brent's, `:cedar` (gray and two browns) at Jeff's and Tyler's.
   But a house can use the other three as well, a block at a time: `:palettes [:asphalt :wood]` is
   a gray house that can have a wooden door, if the door fills whole blocks.
 - A screen can have one kind of picture. Each has a set of 256 tiles of its own, with the 141 that every screen
