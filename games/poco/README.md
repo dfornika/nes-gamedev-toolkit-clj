@@ -29,6 +29,7 @@ Change something, save, run that line again: a new game, in under a second.
 | `resources/assets/items.edn`, `palettes.edn` | **The items**, as data: each one's drawing (text, a letter a pixel), palette (by name), words, and whether you start with it. `src/cljc/poco/items.cljc` reads and checks them (`cartridj.assets`). |
 | `src/cljc/poco/menu.cljc` | **The items screen's layout** (slots, where the words go). |
 | `src/cljc/poco/talk.cljc` | **What the game says** in its window: finding an item, signs (a screen's `:sign` in `world.cljc`), and people (`:says`). See "Talking". |
+| `src/cljc/poco/story.cljc` | **What the game remembers**, and what people say because of it (their `:talks` in `world.cljc`). See "The story". |
 | `src/cljc/poco/core.cljc` | **The rules**: walking speed (`walk-speed`), how fast the legs move (`frames-per-step`), the player's feet. |
 | `resources/assets/sprites/{player,enemies}/*.png` | **The player and the enemies**, drawn in Aseprite (16x32, one file per picture; `player.ase`, `teenager-01.ase`... are the Aseprite files they come from). They share the four sprite palettes, so they're imported together. The NPCs and the items are drawn in `sprites/npcs` and `sprites/items`, and aren't in the game yet. | |
 
@@ -226,7 +227,7 @@ D-pad: walk. A: read a sign or talk to someone (face them, close up; A or B clos
  Select: back to the title.
 Walk through a gap in the trees into the next screen, or into the brick house's door to go inside (and out again through the door at the bottom). There's a stick lying on the floor inside: walk over it to pick it up (then look in the items screen). You start without it; `starting` in `poco.items` says what you begin with. Walking diagonally is no faster than straight: both directions are slowed to 0.7071 (1 / the square root of 2) of the speed. The player takes six frames to get up to speed and coasts for about as long when the D-pad is let go (`pace-speeds`); a door stops them.
 
-**Hearts and damage:** the player starts with `max-hearts` (3, in `core.cljc`), drawn as sprites in the top left (a full heart for each left, an outline for each lost: `art/hearts`, in the red of one of the player's palettes). An enemy that touches the player (and isn't stunned) takes a heart off them, and then they flicker for `invincible-frames` (60), when nothing can hurt them. With no hearts left it's game over: back to the title, and Start gives a new game with all of them.
+**Hearts and damage:** the player starts with `start-hearts` (3, in `core.cljc`; someone can give them room for more, up to `most-hearts`, 5), drawn as sprites in the top left (a full heart for each left, an outline for each lost: `art/hearts`, in the red of one of the player's palettes). An enemy that touches the player (and isn't stunned) takes a heart off them, and then they flicker for `invincible-frames` (60), when nothing can hurt them. With no hearts left it's game over: back to the title, and Start gives a new game with all of them.
 
 **Talking:** words come up in a window with a frame, typed out a letter at a time, with the name of whoever's talking in the top of it. A or B finishes the page, then goes on to the next one or closes the window. Everyone stays where they are meanwhile. Write what someone says as sentences, and the game wraps them (24 letters a line, three lines a page):
 
@@ -234,6 +235,15 @@ Walk through a gap in the trees into the next screen, or into the brick house's 
             :says ["IT IS DANGEROUS TO GO ALONE!" "TAKE THE SWORD."]}]
 
 Each string starts a new line, and `:page` between two of them waits for A and starts a clear window. The name is the `:kind`, unless you give a `:name`. A message can be about 200 letters. The letters are capitals, digits and `! . , ' : - ?`.
+
+**The story:** what someone says can depend on what's happened and what the player's carrying. In place of `:says`, give them `:talks`: they say the first that fits, and the last has to be one that always does.
+
+    :talks [{:has :milk, :not-done :brought-milk
+             :says ["OH, YOU GOT THE MILK! THANK YOU!"]
+             :takes :milk, :does :brought-milk, :heart true}
+            {:says ["HELLO."]}]
+
+`:has` is an item, and `:done` and `:not-done` are things that have happened: `facts`, in `poco/story.cljc` (room for 8). Then `:takes` takes an item, `:does` remembers a fact, and `:heart true` gives one more heart. The first errand is Mom's, in the house on Prairie Avenue: she's out of milk.
 
 **The bar:** the first row of every screen's map (`BBBBBBBBBBBBBBBB`, 16 pixels) is a black bar across the top of the screen, where the hearts are. It's the last color of `:wood` (the dark brown it was is black now; the bricks' outlines and the text box are black too), so it's the same in every screen. A screen's top, and its gap for an exit up, is the second row; leaving by the top is walking up into the bar. The map check says if a first row isn't the bar.
 

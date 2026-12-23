@@ -14,6 +14,7 @@
             [cartridj.tileset :as tileset]
             [poco.check :as check]
             [poco.items :as items]
+            [poco.story :as story]
             [poco.talk :as talk]
             [poco.cave :as cave]
             [poco.core :as poco]
@@ -75,7 +76,7 @@
     (vec (for [row [0 2 4 6]]
            (str/trim (apply str (map #(letter % (+ top row)) (range 4 28))))))))
 
-(def bar-sprites "How many sprites the bar at the top takes: the hearts, and the coin counter's three." (+ poco/max-hearts 3))
+(def bar-sprites "How many sprites the bar at the top takes: the hearts, and the coin counter's three." (+ poco/start-hearts 3))
 
 (def home "The screen the game starts in." (:screen world/start))
 (def park "The first screen with a teenager in it."
@@ -765,7 +766,7 @@
                                [x y tile a])))
         rows-under (fn [m] (let [top (harness/peek-at m (addr m :window))] [top (+ top 64)]))]
     (doseq [[screen {:keys [npcs]}] world/screens
-            {:keys [x y kind says]} npcs :when says
+            {:keys [x y kind] :as npc} npcs :when (talk/talks-of npc)
             [dir dx dy] [[:up 0 8] [:down 0 -8] [:left 12 0] [:right -12 0]]
             :let [m (go-to! (doto (game) (harness/poke-at! :items 2r111111)) screen (+ x dx) (+ y dy))]]
       (harness/poke-at! m :facing (.indexOf art/directions dir))
@@ -927,8 +928,8 @@
           (tap! m :a) (harness/frames! m 3)
           (is (= 2 (harness/peek-at m :hearts))))))
     (testing "in good health, it's kept"
-      (let [m (hungry poco/max-hearts pizza)]
-        (is (= poco/max-hearts (harness/peek-at m :hearts)))
+      (let [m (hungry poco/start-hearts pizza)]
+        (is (= poco/start-hearts (harness/peek-at m :hearts)))
         (is (has? m))))
     (testing "a firecracker isn't food"
       (let [m (hungry 1 (item-number :firecracker))]
@@ -950,14 +951,69 @@
       (finish-talking! m)
       (is (not (there? m)) "and it's off the floor"))))
 
-(deftest mom-and-dad-are-home
-  (doseq [{:keys [x y kind name says]} (:npcs (the :dans-house))
-          :let [m (go-to! (game) :dans-house x (+ y 8))]]
+(defn- talk-to!
+  "Walk up to someone in a screen and press A. Returns [the name on the window, what's on its first page]."
+  [m screen kind]
+  (let [{:keys [x y]} (first (filter #(= kind (:kind %)) (:npcs (the screen))))]
+    (go-to! m screen x (+ y 8))
     (harness/poke-at! m :facing (.indexOf art/directions :up))
-    (tap! m :a) (harness/frames! m 120)
-    (is (= (talk/number [:npc :dans-house kind]) (harness/peek-at m :message)))
-    (is (str/starts-with? (first (window-rows m)) (str name " ")) "under the name on the window")
-    (is (= (talk/wrap (first says)) (remove empty? (rest (window-rows m)))))))
+    (tap! m :a) (harness/frames! m 160)
+    (let [[title & words] (window-rows m)]
+      [(first (str/split title #" ")) (str/join " " (remove empty? words))])))
+
+(defn- story [m] (set (for [[i fact] (map-indexed vector story/facts)
+                            :when (bit-test (harness/peek-at m (addr m :story)) i)]
+                        fact)))
+
+(deftest the-milk-errand
+  (let [m (game)
+        milk (bit-shift-left 1 (item-number :milk))
+        has-milk? (fn [] (not (zero? (bit-and milk (harness/peek-at m :items)))))
+        room (fn [] (harness/peek-at m (addr m :heart-room)))
+        hears (fn [screen kind who words]
+                (let [[title said] (talk-to! m screen kind)]
+                  (is (= who title))
+                  (is (str/starts-with? said words) said))
+                (finish-talking! m)
+                (is (= :screen (state m))))]
+    (is (= #{} (story m)))
+    (hears :dans-house :bruno "DAD" "YOUR MOM'S LOOKING FOR YOU.")
+    (hears :honey-and-milk :shopkeeper "SHOPKEEPER" "PIZZA IS 3 COINS.")
+    (hears :dans-house :denise "MOM" "WE'RE OUT OF MILK!")
+    (is (= #{:asked-for-milk} (story m)))
+    (hears :dans-house :denise "MOM" "DID YOU GET THE MILK?")
+    (hears :dans-house :bruno "DAD" "BE HOME BEFORE")
+    (hears :honey-and-milk :shopkeeper "SHOPKEEPER" "MILK FOR YOUR MOM?")
+    (testing "buying it, and bringing it home"
+      (harness/poke-at! m (inc (addr m :coin-digits)) 7)
+      (harness/poke-at! m :hearts 1)
+      (let [[c r] (:at (first (filter #(= :milk (:item %)) (:wares (the :honey-and-milk)))))]
+        (go-to! m :honey-and-milk (* 16 c) (- (* 16 (inc r)) 24))
+        (harness/poke-at! m :facing (.indexOf art/directions :up))
+        (tap! m :a) (harness/frames! m 3)
+        (finish-talking! m))
+      (is (has-milk?))
+      (is (= poco/start-hearts (room)))
+      (hears :dans-house :denise "MOM" "OH, YOU GOT THE MILK!")
+      (is (not (has-milk?)) "she has it now")
+      (is (= #{:asked-for-milk :brought-milk} (story m)))
+      (is (= (inc poco/start-hearts) (room) (harness/peek-at m :hearts)) "one more heart, and all of them full"))
+    (testing "only once"
+      (harness/poke-at! m :items (bit-or milk (harness/peek-at m :items)))
+      (hears :dans-house :denise "MOM" "THANKS AGAIN FOR THE MILK.")
+      (is (has-milk?) "another carton is the player's to keep")
+      (is (= (inc poco/start-hearts) (room)))
+      (hears :honey-and-milk :shopkeeper "SHOPKEEPER" "PIZZA IS 3 COINS."))
+    (testing "a new game starts the story again"
+      (tap! m :select) (harness/frames! m 3)
+      (tap! m :start) (harness/frames! m 3)
+      (is (= #{} (story m)))
+      (is (= poco/start-hearts (room) (harness/peek-at m :hearts))))))
+
+(deftest milk-before-shes-asked
+  (let [m (doto (game) (harness/poke-at! :items (bit-shift-left 1 (item-number :milk))))]
+    (is (= "MOM" (first (talk-to! m :dans-house :denise))))
+    (is (= #{:asked-for-milk :brought-milk} (story m)) "she takes it, and doesn't ask after")))
 
 (deftest honey-and-milk
   (let [{:keys [wares npcs]} (the :honey-and-milk)
@@ -998,14 +1054,14 @@
         (harness/poke-at! m :facing (.indexOf art/directions :up))
         (walk! m :up 10)
         (tap! m :a) (harness/frames! m 3)
-        (is (= [:npc :honey-and-milk :shopkeeper] (says m)))
+        (is (= [:npc :honey-and-milk :shopkeeper 1] (says m)))
         (doseq [{:keys [price]} wares]
-          (is (some #(re-find (re-pattern (str "\\b" price "\\b")) %) (:says (first npcs))) (str "the price " price)))))
+          (is (some #(re-find (re-pattern (str "\\b" price "\\b")) %) (:says (last (:talks (first npcs))))) (str "the price " price)))))
     (testing "milk is good for every heart"
       (let [m (open-items (doto (game) (harness/poke-at! :hearts 1) (harness/poke-at! :items (bit :milk))))]
         (harness/poke-at! m :selected (item-number :milk))
         (tap! m :a) (harness/frames! m 3)
-        (is (= poco/max-hearts (harness/peek-at m :hearts)))
+        (is (= poco/start-hearts (harness/peek-at m :hearts)))
         (is (zero? (harness/peek-at m :items)))))))
 
 (deftest only-items-the-player-has-have-words
@@ -1267,7 +1323,7 @@
     m))
 
 (deftest the-player-starts-with-all-their-hearts
-  (is (= poco/max-hearts (hearts (game)))))
+  (is (= poco/start-hearts (hearts (game)))))
 
 (defn- heart-tiles
   "The tiles of the hearts drawn this frame (they're the sprites with a heart's tile)."
@@ -1283,21 +1339,21 @@
 (deftest hearts-are-drawn-full-then-empty
   (let [m (game)]
     (harness/frames! m 2)
-    (is (= (vec (repeat poco/max-hearts :full)) (heart-tiles m)))
+    (is (= (vec (repeat poco/start-hearts :full)) (heart-tiles m)))
     (harness/poke-at! m :hearts 1)
     (harness/frames! m 2)
-    (is (= (into [:full] (repeat (dec poco/max-hearts) :empty)) (heart-tiles m)))))
+    (is (= (into [:full] (repeat (dec poco/start-hearts) :empty)) (heart-tiles m)))))
 
 (deftest an-enemy-touching-the-player-takes-a-heart
   (let [m (touching-the-teenager!)]
     (harness/frames! m 2)
-    (is (= (dec poco/max-hearts) (hearts m)))
+    (is (= (dec poco/start-hearts) (hearts m)))
     (testing "and then they can't be hurt for a while"
       (harness/frames! m (- poco/invincible-frames 10))
-      (is (= (dec poco/max-hearts) (hearts m))))
+      (is (= (dec poco/start-hearts) (hearts m))))
     (testing "but can be after"
       (harness/frames! m 20)
-      (is (= (- poco/max-hearts 2) (hearts m))))))
+      (is (= (- poco/start-hearts 2) (hearts m))))))
 
 (deftest the-player-flickers-when-hurt
   (let [m (touching-the-teenager!)
@@ -1312,7 +1368,7 @@
   (let [m (touching-the-teenager!)]
     (harness/poke-at! m (addr m :enemy-hurt) 200)
     (harness/frames! m 20)
-    (is (= poco/max-hearts (hearts m)))))
+    (is (= poco/start-hearts (hearts m)))))
 
 (deftest no-hearts-left-is-game-over
   (let [m (touching-the-teenager!)]
@@ -1321,7 +1377,7 @@
     (is (= :title (state m)))
     (tap! m :start)
     (harness/frames! m 3)
-    (is (= poco/max-hearts (hearts m)) "a new game has all the hearts again")))
+    (is (= poco/start-hearts (hearts m)) "a new game has all the hearts again")))
 
 (deftest it-is-an-mmc1-cartridge
   (let [{:keys [rom labels]} (poco/build)

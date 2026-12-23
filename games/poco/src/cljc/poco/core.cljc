@@ -30,6 +30,7 @@
             [poco.items :as items]
             [poco.menu :as menu]
             [poco.room :as room]
+            [poco.story :as story]
             [poco.talk :as talk]
             [poco.world :as world]))
 
@@ -89,9 +90,13 @@
   "How long an enemy flickers after a hit."
   20)
 
-(def max-hearts
-  "How many hearts the player starts with (and the most they can have)."
+(def start-hearts
+  "How many hearts the player starts with (and can have, until someone gives them room for more)."
   3)
+
+(def most-hearts
+  "The most they can ever have: how many there's room for in the sprites that are left over."
+  5)
 
 (def invincible-frames
   "How long the player flickers, and can't be hurt again, after an enemy
@@ -217,6 +222,8 @@
    [:winding :bool {:doc "B is held: the weapon is held up, ready to swing when it's let go"}]
    [:swing  :u8   {:doc "Frames left of swinging the stick (0: not swinging)"}]
    [:hearts :u8 {:doc "Hearts the player has left (none: the game's over)"}]
+   [:heart-room :u8 {:doc "How many hearts the player can have"}]
+   [:story [:bits (into {} (map-indexed (fn [i fact] [fact i]) story/facts))] {:doc "What's happened so far: a bit for each of poco.story/facts"}]
    [:invincible :u8 {:doc "Frames left of flickering after being hurt, when nothing can hurt the player"}]
    [:items  [:bits (into {} (map-indexed (fn [i {:keys [id]}] [id i]) items/items))]
     {:doc "The items the player has: a bit each, in the order of poco.items"}]
@@ -414,7 +421,9 @@
    (gen/move :pose [:imm 0])
    (gen/move :swing [:imm 0])
    (gen/move :winding [:imm 0])
-   (gen/move :hearts [:imm max-hearts])
+   (gen/move :hearts [:imm start-hearts])
+   (gen/move :heart-room [:imm start-hearts])
+   (gen/move :story [:imm 0])
    (gen/fill :coin-digits 2 [:imm 0])
    (gen/fill :coins-taken 2 [:imm 0])
    (gen/move :invincible [:imm 0])
@@ -970,17 +979,23 @@
    (let [full (tileset/tile art/sprite-tiles :heart)
          empty (tileset/tile art/sprite-tiles :heart-empty)
          p (:palette art/heart-look)
-         oam (fn [i field] [:+ :oam (+ (* 4 i) field)])]
+         done (asm/genlabel "hearts")
+         oam (fn [field] [:+ :oam field])]
      [[:ldx :rt/oam-next]
-      (for [i (range max-hearts)]
-        [[:lda [:imm 7]] [:sta (oam i 0) :x]
+      (for [i (range most-hearts)]
+        [[:lda :heart-room]
+         [:cmp [:imm (inc i)]]
+         (gen/when-flag :no-carry [:jmp done])
+         [:lda [:imm 7]] [:sta (oam 0) :x]
          [:lda :hearts]
          [:cmp [:imm (inc i)]]
          (gen/if-flag :carry [:lda [:imm full]] [:lda [:imm empty]])
-         [:sta (oam i 1) :x]
-         [:lda [:imm p]] [:sta (oam i 2) :x]
-         [:lda [:imm (+ 8 (* 10 i))]] [:sta (oam i 3) :x]])
-      [:txa] [:clc] [:adc [:imm (* 4 max-hearts)]] [:sta :rt/oam-next]])))
+         [:sta (oam 1) :x]
+         [:lda [:imm p]] [:sta (oam 2) :x]
+         [:lda [:imm (+ 8 (* 10 i))]] [:sta (oam 3) :x]
+         [:inx] [:inx] [:inx] [:inx]])
+      [:label done]
+      [:stx :rt/oam-next]])))
 
 (def draw-coin-counter
   (sub/sub
@@ -1292,8 +1307,8 @@
 (def ^:private most-sprites
   "The most sprites a screen's enemies and people can take: the NES draws 64, and the player (8), the
   sword's slash, the hearts and the coin counter (3) need theirs."
-  (- 64 max-hearts 3 8 (apply max (for [direction art/directions, stage (range 1 (inc art/slash-stages))]
-                                    (count (art/slash-pieces direction stage))))))
+  (- 64 most-hearts 3 8 (apply max (for [direction art/directions, stage (range 1 (inc art/slash-stages))]
+                                     (count (art/slash-pieces direction stage))))))
 
 (defn- enemy-tables
   "What the code for enemies (see `each-enemy`) reads: how each starts out, how it behaves, its pictures; and the player's `boxes`."
@@ -1334,9 +1349,13 @@
   (sub/sub
    :talk-to
    "A talks to someone: if the player faces a character that has something
-  to say (the :says of an :npc in poco.world), close enough, the game says
-  it."
-   (let [done (asm/genlabel "talked")]
+  to say (the :says or :talks of an :npc in poco.world), close enough, the game says
+  it: the first of their talks that fits (see poco.story), and what comes of it happens."
+   (let [done (asm/genlabel "talked")
+         more (asm/genlabel "talk")
+         next-one (asm/genlabel "nexttalk")
+         ;; go on to the next talk unless `have` has all of the bits in `table`
+         needs (fn [table have] [[:lda have] [:and table :x] [:cmp table :x] [:bne next-one]])]
      (rt/when-pressed
       :a
       (each-npc
@@ -1347,7 +1366,24 @@
         [:lda (room/at :npc-says) :x]
         [:cmp [:imm room/none]]
         (gen/when-flag :not-equal
-                       [:sta :message]
+                       [:tax]
+                       [:label more]
+                       (needs :talk-has :items)
+                       (needs :talk-done :story)
+                       [:lda :story] [:and :talk-not :x]
+                       (gen/when-flag :not-zero
+                                      [:label next-one]
+                                      [:inx]             ; (the last one always fits)
+                                      [:jmp more])
+                       [:lda :talk-message :x] [:sta :message]
+                       [:lda :items] [:and :talk-keeps :x] [:sta :items]
+                       [:lda :story] [:ora :talk-does :x] [:sta :story]
+                       [:lda :talk-heart :x]
+                       (gen/when-flag :not-zero
+                                      [:lda :heart-room]
+                                      [:cmp [:imm most-hearts]]
+                                      (gen/when-flag :no-carry [:inc :heart-room])
+                                      (gen/move :hearts :heart-room))
                        (rt/transition :talk)
                        [:jmp done])))
       [:label done]))))
@@ -1536,12 +1572,12 @@
        (gen/when-flag
         :not-zero
         [:lda :hearts]
-        [:cmp [:imm max-hearts]]
+        [:cmp :heart-room]
         (gen/when-flag
          :no-carry
          [:clc] [:adc [:imm hearts]]
-         [:cmp [:imm max-hearts]]
-         (gen/when-flag :carry [:lda [:imm max-hearts]])    ; (no more than they can have)
+         [:cmp :heart-room]
+         (gen/when-flag :carry [:lda :heart-room])    ; (no more than they can have)
          [:sta :hearts]
          [:lda :items]
          [:and [:imm (bit-xor 0xFF (menu/item-bit id))]]
@@ -2100,6 +2136,7 @@
               :pace-diag-hi (mapv #(bit-shift-right (gen/fixed (* % 0.7071)) 8) (cons 0 pace-speeds))}
              art/picture-tables
              (enemy-tables)
+             story/tables
              ;; the sword's slash: where it goes, by :facing (x in two bytes), and its picture by facing * 16 + :swing
              (let [places (map art/slash-places art/directions)]
                {:slash-x (mapv #(bit-and 0xFF (first %)) places)
