@@ -214,7 +214,7 @@
    [:enemy-hurt [:array (max 1 (count enemies)) :u8] {:doc "Frames each enemy has left of flickering after a hit (it stands stunned meanwhile)"}]
    [:enemy-x [:array (max 1 (count enemies)) :u8] {:doc "Where each enemy is: the left of its picture, in pixels"}]
    [:enemy-y [:array (max 1 (count enemies)) :u8] {:doc "Where each enemy is: the top of its picture, in pixels"}]
-   [:enemy-dir [:array (max 1 (count enemies)) :u8] {:doc "What each enemy is doing: 0 walking right, 1 left, 2 down, 3 up; 4 standing still; 5 chasing the player; 6 fleeing from them"}]
+   [:enemy-dir [:array (max 1 (count enemies)) :u8] {:doc "What each enemy is doing: 0 walking right, 1 left, 2 down, 3 up; 4 standing still; 5 chasing the player; 6 fleeing from them; 7 gone, and has left a coin"}]
    [:enemy-timer [:array (max 1 (count enemies)) :u8] {:doc "Frames until each enemy thinks again"}]
    [:enemy-boom [:array (max 1 (count enemies)) :u8] {:doc "Frames each enemy has left of exploding (it's out of hits, and still being drawn as the explosion)"}]
    [:enemy-face [:array (max 1 (count enemies)) :u8] {:doc "The way each enemy faces, as for :facing"}]
@@ -434,6 +434,21 @@
      [:inx]
      [:jmp more]
      [:label done]]))
+
+(def ^:private left-a-coin
+  "What :enemy-dir is for an enemy that's out of hits, and whose coin nobody's picked up."
+  7)
+
+(defn- when-its-coin
+  "Inside `each-enemy`: run `code` if this one is gone (and has finished exploding), and its coin is
+  still lying there."
+  [& code]
+  [[:lda :enemy-hp :x]
+   [:ora :enemy-boom :x]
+   (gen/when-flag :zero
+                  [:lda :enemy-dir :x]
+                  [:cmp [:imm left-a-coin]]
+                  (gen/when-flag :equal code))])
 
 (defn- each-npc
   "Run `body` for each of the people (:npcs) of the screen the player is in, with their number in X
@@ -884,7 +899,20 @@
        [:lda :enemy-hp :x]
        (gen/when-flag :zero
                       [:sta :enemy-hurt :x]
+                      [:lda [:imm left-a-coin]] [:sta :enemy-dir :x]
                       [:lda [:imm (* 4 boom-frames-each)]] [:sta :enemy-boom :x]))))]))
+
+(def take-coins
+  (sub/sub
+   :take-coins
+   "The player picks up the coin that a beaten enemy left, if their feet are touching where it stood."
+   (each-enemy
+    (when-its-coin
+     [:ldy [:imm near-box]]
+     (call in-box)
+     (gen/when-flag :no-carry
+                    [:lda [:imm 4]] [:sta :enemy-dir :x]     ; (it's gone, and so is the coin)
+                    (gen/inc-decimal :coin-digits 2))))))
 
 (def hurt-player
   (sub/sub
@@ -1152,7 +1180,7 @@
   (sub/sub
    :draw-enemies
    "Draw the enemies of the screen: not the ones that are out of hits (but they explode first), and
-  one that's just been hit flickers. One that's walking takes steps."
+  one that's just been hit flickers. One that's walking takes steps. One that's gone may have left a coin."
    (let [unseen (asm/genlabel "unseen")
          halvings (count (take-while #(< % boom-frames-each) (iterate #(* 2 %) 1)))]
      (each-enemy
@@ -1190,7 +1218,13 @@
                       (gen/when-flag :not-zero [:inc :rt/temp]))
        [:ldy :rt/temp]
        [:lda :enemy-pictures :y]
-       (call draw-picture))
+       (call draw-picture)
+       [:jmp unseen])
+      ;; (where its feet were)
+      (when-its-coin
+       (rt/metasprite :pic-x :pic-y
+                      (mapv (fn [[tile x y attributes]] [tile (+ x 4) (+ y 16) attributes])
+                            (tileset/sprites art/sprite-tiles :coin art/coin-slot))))
       [:label unseen]))))
 
 (def draw-characters
@@ -1515,7 +1549,8 @@
              (call read-sign)
              (call talk-to)
              (call move-enemies)
-             (call hurt-player))
+             (call hurt-player)
+             (call take-coins))
             (call draw-player-unless-flickering)
             (call draw-characters)
             (call draw-hearts)
