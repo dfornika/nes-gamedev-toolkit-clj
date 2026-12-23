@@ -1,4 +1,6 @@
 ;; How each person is drawn (see enemies/poses.edn): a PNG's name, from any
 ;; of the sprites folders. Only the people named here are imported (the rest
 ;; of sprites/npcs aren't in the game yet).
-{:dad {:stand :bruno-01}}
+{:dad {:stand :bruno-01}
+ ;; behind the counter at Honey and Milk
+ :shopkeeper {:stand :shopkeeper-01}}

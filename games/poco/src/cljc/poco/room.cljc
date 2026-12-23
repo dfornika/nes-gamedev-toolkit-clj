@@ -21,6 +21,8 @@
 (def most-doors "The most doors a screen can have." 4)
 (def most-npcs "The most people (:npcs) a screen can have." 6)
 
+(def most-wares "The most things a shop can have for sale." 4)
+
 (def none
   "The byte for `there isn't one`: no exit that way, no sign, no door, nothing to say."
   0xFF)
@@ -55,6 +57,11 @@
    [:door-x most-doors]          ; where the player comes out: the pixel,
    [:door-y most-doors]
    [:door-facing most-doors]     ; and the way they face
+   [:ware-at most-wares]         ; the block each thing for sale is in, or `none` after the last
+   [:ware-bit most-wares]        ; its bit in :items
+   [:ware-price most-wares]      ; how many coins it costs, 1 to 9
+   [:ware-sold most-wares]       ; the message that says it's theirs
+   [:ware-dear most-wares]       ; the message for someone without the coins
    [:npc-count 1]
    [:npc-x most-npcs]
    [:npc-y most-npcs]
@@ -103,7 +110,7 @@
   "Screen `name`'s record, as {field [byte ...]}: a field can be shorter than its room in
   `layout`, and the rest is `none`. `enemies` is every enemy there is (poco.core/enemies)."
   [name enemies]
-  (let [{:keys [palettes exits pickup sign npcs] :as screen} (get (into {} world/screens) name)
+  (let [{:keys [palettes exits pickup sign npcs wares] :as screen} (get (into {} world/screens) name)
         doors (world/doors screen)
         order (zipmap world/screen-names (range))
         before? (fn [enemy] (< (order (:screen enemy)) (order name)))
@@ -113,6 +120,9 @@
         item (first (keep-indexed (fn [i {:keys [id]}] (when (= id (:item pickup)) i)) items/items))
         [c r] (:at pickup)]
     (too-many name "doors" (count doors) most-doors)
+    (too-many name "things for sale" (count wares) most-wares)
+    (doseq [{:keys [item price]} wares :when (not (<= 1 price 9))]
+      (throw (ex-info (str "In " (pr-str name) ", " (pr-str item) " costs " (pr-str price) " coins: a price is 1 to 9") {})))
     (too-many name "people" (count npcs) most-npcs)
     {:tiles       [(if-let [picture (world/picture-in name)] [:lo (keyword "tiles" (clojure.core/name picture))] 0)]
      :palettes    [(palettes-at palettes)]
@@ -131,6 +141,11 @@
      :door-x      (mapv #(:x % 0) doors)
      :door-y      (mapv #(:y % 0) doors)
      :door-facing (mapv #(.indexOf art/directions (:facing % :down)) doors)
+     :ware-at     (vec (for [{[c r] :at} wares] (+ (* 16 r) c)))
+     :ware-bit    (mapv #(menu/item-bit (:item %)) wares)
+     :ware-price  (mapv :price wares)
+     :ware-sold   (mapv #(talk/number [:found (:item %)]) wares)
+     :ware-dear   (mapv #(talk/number [:price name (:item %)]) wares)
      :npc-count   [(count npcs)]
      :npc-x       (mapv :x npcs)
      :npc-y       (mapv :y npcs)

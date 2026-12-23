@@ -11,6 +11,8 @@
               (only in a screen with `:palettes :forest`)
     (the path's and the water's edges and corners are put in for you: see `with-edges`)
     d  door          _  black floor (indoors)   s  the wooden sword, to pick up
+    c  a shop's counter, and for sale (see `:wares`)  P  pizza,  M  milk: indoors too
+    w  a shop's awning, W  its window (only in a screen with `:palettes :streets`)
     p  a slice of pizza, to pick up (only in a screen with `:palettes :indoors`)
     S  sign (solid): face it and press A to read it
     F  flame, C  cauldron (solid; a burning cauldron is a flame over a cauldron)
@@ -49,6 +51,8 @@
         oriole-west - oriole-tylers - oriole-centre - oriole-east
             |                                         |
         prairie-west  -  prairie-centre  -  prairie-east
+            |
+        strip-mall   (really to the left of prairie-west)
 
   (This is a tiny map to start with. Bigger is just more screens.)"
   (:require [cartridj.screen :as screen]
@@ -58,7 +62,7 @@
 (def ^:private map-legend
   {\. :grass, \f :flowers, \T :tree, \A :fir-top, \I :fir-trunk,
    \^ :dark-fir-top, \| :dark-fir-trunk, \t :dark-tree, \, :forest-floor, \: :forest-trail, \~ :water, \= :path, \# :brick,
-   \d :door, \_ :void, \s :sword, \p :pizza, \S :sign
+   \d :door, \_ :void, \s :sword, \p :pizza, \c :counter, \P :pizza-for-sale, \M :milk-for-sale, \w :awning, \W :shop-window, \S :sign
    \F :flame, \C :cauldron, \R :road, \r :cedar-road, \B :bar, \o :hole})
 
 (def ^:private made-letters
@@ -374,7 +378,7 @@
 
    ;; Prairie Avenue, south of Oriole and beside it: the roads at each end of Oriole come down to it
    [:prairie-west
-    {:exits {:up :oriole-west, :right :prairie-centre}
+    {:exits {:up :oriole-west, :left :strip-mall, :right :prairie-centre}
      :palettes :streets
      :sign ["PRAIRIE AVENUE"]
      :rows ["BBBBBBBBBBBBBBBB"
@@ -385,13 +389,59 @@
             "T...RRR..####..."
             "T...RRR........."
             "T...RRRS........"
-            "T...RRRRRRRRRRRR"
-            "T...RRRRRRRRRRRR"
-            "T...RRRRRRRRRRRR"
+            "RRRRRRRRRRRRRRRR"
+            "RRRRRRRRRRRRRRRR"
+            "RRRRRRRRRRRRRRRR"
             "T.f............."
             "T..####..####..."
             "T..####..####..."
             "TTTTTTTTTTTTTTTT"]}]
+
+   ;; the strip mall at the west end of Prairie Avenue, with the corner store
+   [:strip-mall
+    {:exits {:right :prairie-west}
+     :palettes :streets
+     :sign ["HONEY AND MILK" "CORNER STORE"]
+     :door {:to :honey-and-milk, :x 120, :y 176, :facing :up}
+     :rows ["BBBBBBBBBBBBBBBB"
+            "TTTTTTTTTTTTTTTT"
+            "T..............T"
+            "T.############.T"
+            "T.wwwwwwwwwwww.T"
+            "T.#WdW#WW#WW##.T"
+            "T..S=..........T"
+            "T.RRRRRRRRRRRR.T"
+            "T.RRRRRRRRRRRRRR"
+            "T.RRRRRRRRRRRRRR"
+            "T.RRRRRRRRRRRRRR"
+            "T..............T"
+            "T..f.......T...T"
+            "T.....T......f.T"
+            "TTTTTTTTTTTTTTTT"]}]
+
+   [:honey-and-milk
+    {:palettes :indoors
+     :door {:to :strip-mall, :x 64, :y 92, :facing :down}
+     :npcs [{:kind :shopkeeper, :x 112, :y 80
+             :says ["PIZZA IS 3 COINS. MILK IS 6." "STEP UP TO ONE AND PRESS A."]}]
+     ;; what's for sale: the item, the block it's in (column, row), and what it costs (1 to 9 coins)
+     :wares [{:item :pizza, :at [4 6], :price 3}
+             {:item :milk, :at [11 6], :price 6}]
+     :rows ["BBBBBBBBBBBBBBBB"
+            "################"
+            "#______________#"
+            "#______________#"
+            "#______________#"
+            "#______________#"
+            "#cccPcc_cccMccc#"
+            "#______________#"
+            "#______________#"
+            "#______________#"
+            "#______________#"
+            "#______________#"
+            "#______________#"
+            "#______________#"
+            "#######dd#######"]}]
 
    [:prairie-centre
     {:exits {:left :prairie-west, :right :prairie-east}
@@ -517,7 +567,10 @@
                                                    (throw (ex-info (str "The screen " (pr-str name) " has " (pr-str ch) ", which isn't in the legend") {})))))]
     (into {} (for [id used
                    :let [{:keys [palette palette-name] :as m} (all id)]]
-               (do (when-not palette
+               (do (when (and (:picture (first (:pictures screen))) (some #(and (= id (:id %)) (:apart %)) (:metatiles art/background)))
+                     (throw (ex-info (str "The screen " (pr-str name) " has a picture in it, and uses " (pr-str id)
+                                          ", which is :apart in tiles.edn: the picture's tiles are in its place") {})))
+                   (when-not palette
                      (throw (ex-info (str "The screen " (pr-str name) " uses " (pr-str id) ", which is in the palette "
                                           (pr-str palette-name) ", but the screen's palettes (" (pr-str (or set-name :world)) ": "
                                           (pr-str (:palettes (art/palette-set set-name))) ") don't have it.") {})))

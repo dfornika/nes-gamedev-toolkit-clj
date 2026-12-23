@@ -54,6 +54,12 @@
     (vec (for [{:keys [id name doc use hearts palette pixels]} checked]
            {:id id :name name :doc doc :use use :hearts hearts :palette (palette-slots palette) :drawing pixels}))))
 
+(defn item
+  "The item called `id`, one of `items`."
+  [id]
+  (or (first (filter #(= id (:id %)) items))
+      (throw (ex-info (str "There's no item " (pr-str id) " in items.edn") {:id id}))))
+
 (defn drawing
   "The rows of text of item `id`'s drawing."
   [id]

@@ -5,7 +5,8 @@
 ;; `clojure -T:build tiles` after drawing, to read the PNG (into sheets.edn). Transparent
 ;; pixels show the backdrop color. A background tile can't be see-through, so :over says
 ;; which tile shows through where it would be. (A tile can also be drawn right here,
-;; with :pixels: see cartridj.assets.) Their order here is their order in the
+;; with :pixels: see cartridj.assets.) `:apart true` is for one that's never in a screen with
+;; a house (one of the :pictures): the house's own tiles can go where its are. Their order here is their order in the
 ;; cartridge's graphics.
 {:backdrop :green
  ;; the four palettes a screen is drawn in, in order: a metatile's :palette is one of these
@@ -149,7 +150,7 @@
             "3333333333333333" "3333333333333333" "3333333333333333" "3333333333333333"]}
 
   ;; the wooden sword lying on the floor (see-through where the floor shows)
-  {:id :sword, :palette :wood, :over :void, :kind :pickup
+  {:id :sword, :apart true, :palette :wood, :over :void, :kind :pickup
    :pixels ["................"
             "..............33"
             ".............313"
@@ -167,9 +168,99 @@
             "..3............."
             "................"]}
 
+  ;; a shop's counter, and what's for sale: a slice on the counter, and milk in a cooler. Each thing for
+  ;; sale is a :sign (face it and press A), and is in a palette with its colors that the :indoors screens have
+  {:id :counter, :apart true, :palette :wood, :kind :solid
+   :pixels ["1111111111111111"
+            "1111111111111111"
+            "1111111111111111"
+            "1111111111111111"
+            "1111111111111111"
+            "1111111111111111"
+            "1111111111111111"
+            "1111111111111111"
+            "................"
+            "1111111.11111111"
+            "1111111.11111111"
+            "1111111.11111111"
+            "1111111.11111111"
+            "1111111.11111111"
+            "1111111.11111111"
+            "................"]}
+  {:id :pizza-for-sale, :apart true, :palette :flame, :kind :sign
+   :pixels ["2222222222222222"
+            "2222222222222222"
+            "22............22"
+            "22............22"
+            "22.222222222..22"
+            "22.311111113..22"
+            "22..3111113...22"
+            "22..3131113...22"
+            "22...31113....22"
+            "22...31133....22"
+            "22....313.....22"
+            "22.....3......22"
+            "22............22"
+            "2222222222222222"
+            ".222222.2222222."
+            "................"]}
+  {:id :milk-for-sale, :apart true, :palette :iron, :kind :sign
+   :pixels ["2222222222222222"
+            "2333333333333332"
+            "23............32"
+            "23....1111....32"
+            "23....2222....32"
+            "23...111111...32"
+            "23...122221...32"
+            "23...121121...32"
+            "23...122221...32"
+            "23...111111...32"
+            "23...111111...32"
+            "23............32"
+            "2333333333333332"
+            "2222222222222222"
+            "2333333333333332"
+            "2222222222222222"]}
+
+  ;; the front of a shop, for the :streets: an awning, and a window under it
+  {:id :awning, :apart true, :palette :asphalt, :kind :solid
+   :pixels ["3333333333333333"
+            "2222111122221111"
+            "2222111122221111"
+            "2222111122221111"
+            "2222111122221111"
+            "2222111122221111"
+            "2222111122221111"
+            "2222111122221111"
+            "2222111122221111"
+            "3223311332233113"
+            "3333333333333333"
+            "1111111111111111"
+            "1111111111111111"
+            "1111111111111111"
+            "1111111111111111"
+            "3333333333333333"]}
+  {:id :shop-window, :apart true, :palette :asphalt, :kind :solid
+   :pixels ["3333333333333333"
+            "3111111231111113"
+            "3111112131111123"
+            "3111121131111213"
+            "3111211131112113"
+            "3112111131121113"
+            "3121111131211113"
+            "3211111132111113"
+            "3111111131111113"
+            "3111111131111113"
+            "3111111131111113"
+            "3111111131111113"
+            "3333333333333333"
+            "2222222222222222"
+            "2222222222222222"
+            "3333333333333333"]}
+
   ;; a slice of pizza lying about indoors: the item's drawing (items.edn), in the :flame palette,
   ;; which has the same three colors in another order
-  {:id :pizza, :palette :flame, :kind :pickup
+  {:id :pizza, :apart true, :palette :flame, :kind :pickup
    :pixels ["................"
             ".22222222222222."
             ".22222222222222."
@@ -188,7 +279,7 @@
             "................"]}
 
   ;; a burning cauldron, the flame above the bowl (two blocks, one on the other)
-  {:id :flame, :palette :flame, :kind :solid
+  {:id :flame, :apart true, :palette :flame, :kind :solid
    :pixels ["................"
             ".......3........"
             ".......33......."
@@ -206,7 +297,7 @@
             "..3222111112223."
             "..3322222222233."]}
 
-  {:id :cauldron, :palette :iron, :kind :solid
+  {:id :cauldron, :apart true, :palette :iron, :kind :solid
    :pixels ["..3333333333333."
             ".31111111111112."
             "..3122222222223."
@@ -226,14 +317,14 @@
 
 
   ;; the cave's rock: bricks of it, solid (poco.cave)
-  {:id :rock, :palette :cave-rock, :kind :solid
+  {:id :rock, :apart true, :palette :cave-rock, :kind :solid
    :pixels ["3333333333333333" "3111111131111111" "3122222231222222" "3122222231222222"
             "3122222231222222" "3122222231222222" "3222222232222222" "3333333333333333"
             "1113111111131111" "1223122222231222" "1223122222231222" "1223122222231222"
             "1223122222231222" "2223222222232222" "2223222222232222" "3333333333333333"]}
 
   ;; a wooden ledge in the cave: only the top is there, and you can jump up through it
-  {:id :ledge, :palette :wood, :kind :one-way
+  {:id :ledge, :apart true, :palette :wood, :kind :one-way
    :pixels ["3333333333333333" "3111111111111113" "3122222222222213" "3222222222222223"
             "3333333333333333" "................" "................" "................"
             "................" "................" "................" "................"
@@ -241,7 +332,7 @@
 
   ;; a hole dug in the dirt, the way into the cave (poco.cave): the path's colors, and it's
   ;; the end of one, coming in from the right
-  {:id :hole, :palette :wood, :kind :door
+  {:id :hole, :apart true, :palette :wood, :kind :door
    :pixels ["................"
             "................"
             "....22222222.2.."

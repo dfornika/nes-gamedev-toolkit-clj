@@ -23,7 +23,7 @@ Change something, save, run that line again: a new game, in under a second.
 
 | File | What's in it |
 |------|--------------|
-| `src/cljc/poco/world.cljc` | **The screens**, drawn with letters (`T` tree, `A` over `I` a tall fir, `^` over `|` a dark one, `:` the dark forest's trail, `~` water, `=` path, `#` brick, `d` door, `_` wooden floor, `s` a stick to pick up, `S` a sign, `F` and `C` a burning cauldron, `R` a gray road, `s` the sword, `B` the black bar at the top: the first row, always). Add a screen, add a door to it. |
+| `src/cljc/poco/world.cljc` | **The screens**, drawn with letters (`T` tree, `A` over `I` a tall fir, `^` over `|` a dark one, `:` the dark forest's trail, `~` water, `=` path, `#` brick, `d` door, `c` a shop's counter, `P` and `M` pizza and milk for sale, `w` and `W` a shop's awning and window, `_` wooden floor, `s` a stick to pick up, `S` a sign, `F` and `C` a burning cauldron, `R` a gray road, `s` the sword, `B` the black bar at the top: the first row, always). Add a screen, add a door to it. |
 | `resources/assets/tiles.edn` | **The background's tiles**: each a cell of a tilesheet (`tiles/outdoors.png`) or a drawing in text (`. 1 2 3`), its palette by name, and what it's like to walk into (`:kind`). `:over` draws one on another (the stick on the floor). The colors are in `palettes.edn`. See "Drawing the background". |
 | `src/cljc/poco/art.cljc` | **How things look**: reads those files, and puts the pictures and colors together; which picture is which step of the walk (`poses`, from `poses.edn`). |
 | `resources/assets/items.edn`, `palettes.edn` | **The items**, as data: each one's drawing (text, a letter a pixel), palette (by name), words, and whether you start with it. `src/cljc/poco/items.cljc` reads and checks them (`cartridj.assets`). |
@@ -110,12 +110,12 @@ What to know while drawing:
   one canvas, say which with `:at [x y]`, a pixel that's in it.
 - Each 16x16 block can have three colors and the grass's green. The drawing is never repainted.
 - Big plain areas and straight lines are cheap; slopes and details cost tiles. A house can have
-  about 110 different 8x8 tiles (Brent's takes 81, Jeff's 66, Tyler's 65); the import says how many yours has.
+  at least 110 different 8x8 tiles (Brent's takes 81, Jeff's 66, Tyler's 65); the import says how many yours has.
 - A screen has four palettes. Three are the same on every street (grass, trees, wood), so a house has the fourth, which it
   shares with the road: `:asphalt` (gray, white and black) at Brent's, `:cedar` (gray and two browns) at Jeff's and Tyler's.
   But a house can use the other three as well, a block at a time: `:palettes [:asphalt :wood]` is
   a gray house that can have a wooden door, if the door fills whole blocks.
-- A screen can have one kind of picture. Each has a set of 256 tiles of its own, with the 141 that every screen
+- A screen can have one kind of picture. Each has a set of 256 tiles of its own, with the 120 that every street
   needs first (scenery, and the text box's letters), and the cartridge switches to it when the screen's drawn (`art/tile-banks`).
 
 **Where the art lives** (the Windows folder has the same layout, so copying
@@ -220,7 +220,10 @@ number, so a new picture costs a few bytes of data, not code.
 
 ## In the game
 
-D-pad: walk. A: read a sign or talk to someone (face them, close up; A or B closes the text). People and the teenager can't be walked through. B: hold it to hold the stick (once you've picked it up) or the wooden sword up, and walk about with it up; let go to swing it. The wooden sword, which lies on the floor in front of the dad in the house (it reaches 16 pixels instead of 10, and takes two hits off instead of one: `sword-reach`, `sword-damage`; the swing pictures still show the stick): it hits what's just in front of you, and the teenager wanders about, and explodes after three hits. Start: the items screen (D-pad moves the cursor; A eats the pizza, if you've lost a heart: `:hearts` and `:use` in `items.edn`; Start or B goes back). There's always another slice in the house on Prairie Avenue, unless you're carrying one. Select: back to the title.
+D-pad: walk. A: read a sign or talk to someone (face them, close up; A or B closes the text). People and the teenager can't be walked through. B: hold it to hold the stick (once you've picked it up) or the wooden sword up, and walk about with it up; let go to swing it. The wooden sword, which lies on the floor in front of the dad in the house (it reaches 16 pixels instead of 10, and takes two hits off instead of one: `sword-reach`, `sword-damage`; the swing pictures still show the stick): it hits what's just in front of you, and the teenager wanders about, and explodes after three hits. Start: the items screen (D-pad moves the cursor; A eats the pizza, if you've lost a heart: `:hearts` and `:use` in `items.edn`; Start or B goes back). There's always another slice in the house on Prairie Avenue, unless you're carrying one.
+
+**Shops.** Honey and Milk, in the strip mall at the west end of Prairie Avenue, sells pizza and milk for the coins you find in the cave: face one and press A. A screen's `:wares` in `world.cljc` say what's for sale, where, and for how much (1 to 9 coins). You can carry one of each thing. The coin counter shows on every screen.
+ Select: back to the title.
 Walk through a gap in the trees into the next screen, or into the brick house's door to go inside (and out again through the door at the bottom). There's a stick lying on the floor inside: walk over it to pick it up (then look in the items screen). You start without it; `starting` in `poco.items` says what you begin with. Walking diagonally is no faster than straight: both directions are slowed to 0.7071 (1 / the square root of 2) of the speed. The player takes six frames to get up to speed and coasts for about as long when the D-pad is let go (`pace-speeds`); a door stops them.
 
 **Hearts and damage:** the player starts with `max-hearts` (3, in `core.cljc`), drawn as sprites in the top left (a full heart for each left, an outline for each lost: `art/hearts`, in the red of one of the player's palettes). An enemy that touches the player (and isn't stunned) takes a heart off them, and then they flicker for `invincible-frames` (60), when nothing can hurt them. With no hearts left it's game over: back to the title, and Start gives a new game with all of them.

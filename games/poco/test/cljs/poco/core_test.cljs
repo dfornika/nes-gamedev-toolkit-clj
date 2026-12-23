@@ -54,6 +54,8 @@
   (harness/hold! m button) (harness/frame! m)
   (harness/hold! m) (harness/frame! m))
 
+(def bar-sprites "How many sprites the bar at the top takes: the hearts, and the coin counter's three." (+ poco/max-hearts 3))
+
 (def home "The screen the game starts in." (:screen world/start))
 (def park "The first screen with a teenager in it."
   (first (for [[n r] world/screens :when (seq (:enemies r))] n)))
@@ -116,7 +118,7 @@
         m (doto (game) (harness/poke-at! :items 0))]   ; (an item they have isn't lying about)
     (testing "every set has the tiles that any screen can need, with the same numbers"
       (doseq [[_ tiles] art/tile-banks
-              :let [shared (tileset/tile art/tiles :font)]]   ; (the menus' tiles are the last)
+              :let [shared (tileset/tile art/tiles :apart)]]   ; (what a house can't be beside is the last)
         (is (= (subvec (vec (:tiles art/tiles)) 0 shared) (subvec tiles 0 shared)))
         (is (<= (count tiles) 256))))
     (testing "in each screen, the tiles that are showing make up what's drawn"
@@ -174,8 +176,8 @@
                                    (for [i (range player-pieces (+ player-pieces n))]
                                      (mapv #(harness/peek-at m (+ (addr m :oam) (* 4 i) %)) [0 1 2 3])))]
     (testing "not in the first screen"
-      (is (every? #(= 0xFF (first %)) (drop poco/max-hearts (sprites-after-the-player (game) (+ poco/max-hearts (count pieces)))))
-          "(after the hearts, which come last)"))
+      (is (every? #(= 0xFF (first %)) (drop bar-sprites (sprites-after-the-player (game) (+ bar-sprites (count pieces)))))
+          "(after the hearts and the coins, which come last)"))
     (testing "in the park, where the screen puts them"
       (let [m (go-to! (game) park 8 100)]
         (is (= park (screen m)))
@@ -344,7 +346,7 @@
   (testing "three hits and he's gone: not drawn, and not in the way"
     (let [m (in-the-park! 4 :right)
           {:keys [x]} (first (:enemies (the park)))
-          oam-y (fn [m] (harness/peek-at m (+ (addr m :oam) (* 4 (+ poco/max-hearts (count (art/pose-pieces :down 0)))))))]
+          oam-y (fn [m] (harness/peek-at m (+ (addr m :oam) (* 4 (+ bar-sprites (count (art/pose-pieces :down 0)))))))]
       (is (not= 0xFF (oam-y m)) "he's drawn")
       (dotimes [_ 3]
         (tap! m :b)
@@ -562,6 +564,12 @@
     (is (= \. (get-in (blocks (get-in ids [1 1])) [:pixels 0 0])) "a round corner")
     (doseq [row (subvec ids 1 4), id (subvec row 1 4)]
       (is (= :solid (:kind (art/metatiles id))) (str id " can't be walked on")))))
+
+(deftest a-house-takes-the-place-of-the-shops-tiles
+  (is (thrown-with-msg? js/Error #":apart"
+                        (#'world/metatiles-for :test {:palettes :streets :pictures [{:picture :brents-house :at [0 0]}] :rows ["w."]}))
+      "so there's no shop beside a house")
+  (is (map? (#'world/metatiles-for :test {:palettes :streets :rows ["w."]}))))
 
 (deftest a-tall-fir-is-all-there
   (doseq [[screen-name {:keys [rows]}] world/screens
@@ -789,6 +797,55 @@
       (is (= :talk (state m)))
       (tap! m :a) (harness/frames! m 3)
       (is (not (there? m)) "and it's off the floor"))))
+
+(deftest honey-and-milk
+  (let [{:keys [wares npcs]} (the :honey-and-milk)
+        bit (fn [id] (bit-shift-left 1 (item-number id)))
+        coins (fn [m] [(harness/peek-at m (addr m :coin-digits)) (harness/peek-at m (inc (addr m :coin-digits)))])
+        ;; in the shop with `[tens ones]` coins and `items`, facing the thing for sale (just below it), and A pressed
+        ask (fn [item [tens ones] items]
+              (let [[c r] (:at (first (filter #(= item (:item %)) wares)))
+                    m (go-to! (doto (game) (harness/poke-at! :items items)) :honey-and-milk (* 16 c) (- (* 16 (inc r)) 24))]
+                (harness/poke-at! m (addr m :coin-digits) tens)
+                (harness/poke-at! m (inc (addr m :coin-digits)) ones)
+                (harness/poke-at! m :facing (.indexOf art/directions :up))
+                (tap! m :a) (harness/frames! m 3)
+                m))
+        says (fn [m] (:id (nth talk/messages (harness/peek-at m :message))))]
+    (testing "with the coins, it's theirs"
+      (let [m (ask :pizza [0 5] 0)]
+        (is (= :talk (state m)))
+        (is (= [:found :pizza] (says m)))
+        (is (= (bit :pizza) (harness/peek-at m :items)))
+        (is (= [0 2] (coins m)))))
+    (testing "the price can come out of the tens, and be all they have"
+      (is (= [0 6] (coins (ask :milk [1 2] 0))))
+      (is (= [0 0] (coins (ask :milk [0 6] 0))))
+      (is (= [1 0] (coins (ask :milk [1 6] 0)))))
+    (testing "without enough, nothing changes hands"
+      (let [m (ask :milk [0 5] 0)]
+        (is (= [:price :honey-and-milk :milk] (says m)))
+        (is (zero? (harness/peek-at m :items)))
+        (is (= [0 5] (coins m)))))
+    (testing "one of each is all they can carry"
+      (let [m (ask :pizza [0 9] (bit :pizza))]
+        (is (= [:have-one] (says m)))
+        (is (= [0 9] (coins m)))))
+    (testing "the shopkeeper says what things cost"
+      (let [{:keys [x y]} (first npcs)
+            m (go-to! (game) :honey-and-milk x (+ y 12))]
+        (harness/poke-at! m :facing (.indexOf art/directions :up))
+        (walk! m :up 10)
+        (tap! m :a) (harness/frames! m 3)
+        (is (= [:npc :honey-and-milk :shopkeeper] (says m)))
+        (doseq [{:keys [price]} wares]
+          (is (some #(re-find (re-pattern (str "\\b" price "\\b")) %) (:says (first npcs))) (str "the price " price)))))
+    (testing "milk is good for every heart"
+      (let [m (open-items (doto (game) (harness/poke-at! :hearts 1) (harness/poke-at! :items (bit :milk))))]
+        (harness/poke-at! m :selected (item-number :milk))
+        (tap! m :a) (harness/frames! m 3)
+        (is (= poco/max-hearts (harness/peek-at m :hearts)))
+        (is (zero? (harness/peek-at m :items)))))))
 
 (deftest only-items-the-player-has-have-words
   (let [m (open-items (game))]

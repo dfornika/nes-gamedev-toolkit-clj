@@ -17,7 +17,7 @@
 (def width 28)
 
 (def messages
-  "[{:id [:found item] or [:sign screen] or [:npc screen kind], :lines [first second]} ...]"
+  "[{:id [:found item] or [:sign screen] or [:npc screen kind]..., :lines [first second]} ...]"
   (vec (concat
         (for [{:keys [id name doc]} items/items]
           {:id [:found id] :lines [(str "YOU GOT THE " name "!") doc]})
@@ -25,7 +25,12 @@
           {:id [:sign screen] :lines sign})
         (for [[screen {:keys [npcs]}] world/screens
               {:keys [kind says]} npcs]
-          {:id [:npc screen kind] :lines says}))))
+          {:id [:npc screen kind] :lines says})
+        ;; in a shop (a screen's :wares): what something costs, to someone who hasn't enough
+        (for [[screen {:keys [wares]}] world/screens
+              {:keys [item price]} wares]
+          {:id [:price screen item] :lines [(str (:name (items/item item)) ": " price " COINS.") "YOU NEED MORE COINS."]})
+        [{:id [:have-one] :lines ["YOU ALREADY HAVE ONE."]}])))
 
 (defn number
   "The number of the message with this `id`."
