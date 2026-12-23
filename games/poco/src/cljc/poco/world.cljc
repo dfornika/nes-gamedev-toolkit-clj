@@ -7,6 +7,8 @@
     .  grass         f  flowers       =  path
     T  tree (solid)  ~  water (solid) #  brick wall (solid)
     A  a tall fir's top, and under it  I  its trunk (both solid)
+    ^ over |  a tall fir, t a small one, , the ground and : the trail, in the dark forest
+              (only in a screen with `:palettes :forest`)
     (the path's and the water's edges and corners are put in for you: see `with-edges`)
     d  door          _  black floor (indoors)   s  the wooden sword, to pick up
     S  sign (solid): face it and press A to read it
@@ -39,10 +41,13 @@
 
   Add a screen, or change one, then `(play! (poco.core/build))`.
 
-                 north-east
-        river ->  woods
-          ^         ^
-        home  ->  park
+                               hyde-creek
+                                   |
+        field-left  - field-mid - field-right - dark-forest
+            |            |             |
+        oriole-west - oriole-centre - oriole-east
+            |                          |
+        prairie-west - prairie-centre - prairie-east
 
   (This is a tiny map to start with. Bigger is just more screens.)"
   (:require [cartridj.screen :as screen]
@@ -50,7 +55,8 @@
             [poco.art :as art]))
 
 (def ^:private map-legend
-  {\. :grass, \f :flowers, \T :tree, \A :fir-top, \I :fir-trunk, \~ :water, \= :path, \# :brick,
+  {\. :grass, \f :flowers, \T :tree, \A :fir-top, \I :fir-trunk,
+   \^ :dark-fir-top, \| :dark-fir-trunk, \t :dark-tree, \, :forest-floor, \: :forest-trail, \~ :water, \= :path, \# :brick,
    \d :door, \_ :void, \s :sword, \S :sign
    \F :flame, \C :cauldron, \R :road, \r :cedar-road, \B :bar, \o :hole})
 
@@ -119,7 +125,7 @@
 (def ^:private drawn-screens
   "The screens as they're typed: see `screens`."
   [[:oriole-west
-    {:exits {:up :field-left, :right :oriole-centre}
+    {:exits {:up :field-left, :right :oriole-centre, :down :prairie-west}
      :palettes :cedar-street   ; no water here: the third palette is for the house, and the road
      :pictures [{:picture :jeffs-house :at [7 2]}]
      :door {:to :jeffs-house, :x 120, :y 176, :facing :up}
@@ -166,7 +172,7 @@
             "#######dd#######"]}]
 
    [:oriole-east
-    {:exits {:left :oriole-centre, :up :field-right}
+    {:exits {:left :oriole-centre, :up :field-right, :down :prairie-east}
      :palettes :streets
      ;; `hp`: how many hits it takes; `when-close`: what it does when the
      ;; player is near: :chase, :flee, or :either (it picks, each time)
@@ -280,7 +286,7 @@
             "T............TTT"]}]
 
    [:field-right
-    {:exits {:up :hyde-creek, :down :oriole-east, :left :field-mid}
+    {:exits {:up :hyde-creek, :down :oriole-east, :left :field-mid, :right :dark-forest}
      :enemies [{:kind :teenager, :x 144, :y 64, :hp 3, :when-close :either}]   ; off to the side: the way to the cave is on the left
      :door {:to :cave}   ; the hole in the sand by the ditch: the way down into the cave (poco.cave)
      :rows ["BBBBBBBBBBBBBBBB"
@@ -289,7 +295,7 @@
             "............A.IT"
             "............I.TT"
             "...........T...T"
-            "................" ; the gap on the left
+            "..............==" ; the gap on the left, and on the right the trail into the forest
             "...~.........A.."
             "...~.......A.I.T"
             "...~.......IT..T"
@@ -342,7 +348,107 @@
             "T..............."
             "T..............."
             "TT..T.......T.TT"
-            "TTTTT=TTTTTTTTTT"]}]])
+            "TTTTT=TTTTTTTTTT"]}]
+
+   ;; Prairie Avenue, south of Oriole and beside it: the roads at each end of Oriole come down to it
+   [:prairie-west
+    {:exits {:up :oriole-west, :right :prairie-centre}
+     :palettes :streets
+     :sign ["PRAIRIE AVENUE"]
+     :rows ["BBBBBBBBBBBBBBBB"
+            "T...RRR........T"
+            "T...RRR.f......."
+            "T...RRR........."
+            "T.T.RRR..####..."
+            "T...RRR..####..."
+            "T...RRR........."
+            "T...RRRS........"
+            "T...RRRRRRRRRRRR"
+            "T...RRRRRRRRRRRR"
+            "T...RRRRRRRRRRRR"
+            "T.f............."
+            "T..####..####..."
+            "T..####..####..."
+            "TTTTTTTTTTTTTTTT"]}]
+
+   [:prairie-centre
+    {:exits {:left :prairie-west, :right :prairie-east}
+     :palettes :streets
+     ;; Dan's house: bricks for now, until it's drawn (then it's a picture, like Brent's)
+     :door {:to :dans-house, :x 120, :y 176, :facing :up}
+     :rows ["BBBBBBBBBBBBBBBB"
+            "TTTTTTTTTTTTTTTT"
+            "..f............."
+            ".....######..T.."
+            "..T..######....."
+            ".....######....."
+            ".....##d###..f.."
+            ".......=........"
+            "RRRRRRRRRRRRRRRR"
+            "RRRRRRRRRRRRRRRR"
+            "RRRRRRRRRRRRRRRR"
+            "................"
+            "..####....####.."
+            "..####....####.."
+            "TTTTTTTTTTTTTTTT"]}]
+
+   [:prairie-east
+    {:exits {:left :prairie-centre, :up :oriole-east}
+     :palettes :streets
+     :rows ["BBBBBBBBBBBBBBBB"
+            "T.....RRR......T"
+            "......RRR....f.T"
+            "......RRR......T"
+            ".####.RRR.####.T"
+            ".####.RRR.####.T"
+            "......RRR......T"
+            "......RRR..T...T"
+            "RRRRRRRRR......T"
+            "RRRRRRRRR......T"
+            "RRRRRRRRR......T"
+            "..........f....T"
+            ".####.####.....T"
+            ".####.####..T..T"
+            "TTTTTTTTTTTTTTTT"]}]
+
+   [:dans-house
+    {:palettes :indoors
+     :door {:to :prairie-centre, :x 112, :y 108, :facing :down}
+     :rows ["BBBBBBBBBBBBBBBB"
+            "################"
+            "#______________#"
+            "#______________#"
+            "#______________#"
+            "#______________#"
+            "#______________#"
+            "#______________#"
+            "#______________#"
+            "#______________#"
+            "#______________#"
+            "#______________#"
+            "#______________#"
+            "#______________#"
+            "#######dd#######"]}]
+
+   ;; the trail from the field goes into the trees, down and round, to a fire that somebody's left burning
+   [:dark-forest
+    {:exits {:left :field-right}
+     :palettes :forest   ; its own backdrop and palettes: black, and olive
+     :rows ["BBBBBBBBBBBBBBBB"
+            "^^^^^^^^^^^^^^^^"
+            "||||||||||||||||"
+            "^^^,,,^^^^,,,,^^"
+            "|||,t,||||,,,,||"
+            "t,,,,,,,,,,,F,,^"
+            ":::::,,t,,:::,,|"
+            ",,,,:,,,,,:,,,,^"
+            "^^^,:,^^,,:,,,,|"
+            "|||,:,||,,:,t,,^"
+            "^^,,:,,,,,:,,,,|"
+            "||t,:::::::,^^^^"
+            "^^^,,,,,,,,,||||"
+            "|||^^^^^^^^^^^^^"
+            "ttt|||||||||||||"]}]])
 
 (def screens
   "[[name {:rows (15 of 16 characters) :exits {:up :down :left :right screen-name}}] ...],

@@ -14,17 +14,21 @@
   same ones."
   (:require [cartridj.screen :as screen]
             [poco.art :as art]
+            [poco.world :as world]
             [zeropage.asm :as asm]
             [zeropage.gen :as gen]
             [zeropage.sub :as sub]))
 
 (def numbering
-  "The blocks' names in order: a block's number is its place."
-  (screen/metatile-order art/metatiles))
+  "The names of the blocks that the world's screens use, in order: a block's number is its place."
+  (let [used (into (sorted-set) (for [[_ {:keys [rows]}] world/screens, row rows, ch row] (world/legend ch)))]
+    (when (> (count used) 256)
+      (throw (ex-info (str "The screens use " (count used) " different blocks, and a block's number is a byte: 256 at most") {})))
+    (vec used)))
 
 (def corner-tables
   "The tables of the tile at each corner of each block, by block number: {:block/tl [...] ...}."
-  (let [{:keys [tl tr bl br]} (screen/metatile-tables art/metatiles)]
+  (let [{:keys [tl tr bl br]} (screen/metatile-tables (select-keys art/metatiles numbering))]
     {:block/tl tl :block/tr tr :block/bl bl :block/br br}))
 
 (def blocks-size "Bytes of a screen's blocks: 16 by 15." 240)

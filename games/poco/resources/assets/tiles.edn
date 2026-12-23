@@ -25,6 +25,9 @@
   ;; Jeff's end of the street: the same, but the third is his house's (and the road's, there)
   :cedar-street {:backdrop :green
                  :palettes [:grass :trees :cedar :wood]}
+  ;; the dark forest: black, with a place for a fire
+  :forest {:backdrop :black
+           :palettes [:forest :forest-trail :flame :wood]}
   ;; the cave (a side-on level, poco.cave): black, with blue rock
   :cave {:backdrop :black
          :palettes [:cave-rock :iron :screen :wood]}}
@@ -54,6 +57,9 @@
  [{:id :path, :palette :wood
    :round [[:path-nw :path-ne] [:path-sw :path-se]], :inside :path-inside
    :joins [:hole :road :cedar-road :door :bar]}
+  ;; the path again, in the dark forest's colors
+  {:id :forest-trail, :palette :forest-trail
+   :round [[:path-nw :path-ne] [:path-sw :path-se]], :inside :path-inside}
   {:id :water, :palette :water, :kind :solid
    :round [[:water-nw :water-ne] [:water-sw :water-se]], :inside :water-inside
    :joins [:bar]}]
@@ -73,6 +79,16 @@
   {:id :fir-top, :palette :trees, :kind :solid
    :source {:sheet :scenery, :cell [6 1]}}
   {:id :fir-trunk, :palette :trees, :kind :solid
+   :source {:sheet :scenery, :cell [6 2]}}
+
+  ;; the dark forest's: the same drawings as the grass and the firs, in its palette, on its black
+  {:id :forest-floor, :palette :forest
+   :source {:sheet :scenery, :cell [0 0]}}
+  {:id :dark-tree, :palette :forest, :kind :solid
+   :source {:sheet :scenery, :cell [2 0]}}
+  {:id :dark-fir-top, :palette :forest, :kind :solid
+   :source {:sheet :scenery, :cell [6 1]}}
+  {:id :dark-fir-trunk, :palette :forest, :kind :solid
    :source {:sheet :scenery, :cell [6 2]}}
 
   ;; the water: see :edged

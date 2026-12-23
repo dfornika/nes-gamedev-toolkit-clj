@@ -23,7 +23,7 @@ Change something, save, run that line again: a new game, in under a second.
 
 | File | What's in it |
 |------|--------------|
-| `src/cljc/poco/world.cljc` | **The screens**, drawn with letters (`T` tree, `A` over `I` a tall fir, `~` water, `=` path, `#` brick, `d` door, `_` wooden floor, `s` a stick to pick up, `S` a sign, `F` and `C` a burning cauldron, `R` a gray road, `s` the sword, `B` the black bar at the top: the first row, always). Add a screen, add a door to it. |
+| `src/cljc/poco/world.cljc` | **The screens**, drawn with letters (`T` tree, `A` over `I` a tall fir, `^` over `|` a dark one, `:` the dark forest's trail, `~` water, `=` path, `#` brick, `d` door, `_` wooden floor, `s` a stick to pick up, `S` a sign, `F` and `C` a burning cauldron, `R` a gray road, `s` the sword, `B` the black bar at the top: the first row, always). Add a screen, add a door to it. |
 | `resources/assets/tiles.edn` | **The background's tiles**: each a cell of a tilesheet (`tiles/outdoors.png`) or a drawing in text (`. 1 2 3`), its palette by name, and what it's like to walk into (`:kind`). `:over` draws one on another (the stick on the floor). The colors are in `palettes.edn`. See "Drawing the background". |
 | `src/cljc/poco/art.cljc` | **How things look**: reads those files, and puts the pictures and colors together; which picture is which step of the walk (`poses`, from `poses.edn`). |
 | `resources/assets/items.edn`, `palettes.edn` | **The items**, as data: each one's drawing (text, a letter a pixel), palette (by name), words, and whether you start with it. `src/cljc/poco/items.cljc` reads and checks them (`cartridj.assets`). |
