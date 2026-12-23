@@ -15,15 +15,23 @@
      :labels      {:main 0x8012 ...}             ; from the assembler
      :memory      {:variables [{:name :kind :type :addr :size :doc} ...]
                    :symbols   {:player/x 0x04 ...}} ; from cartridj.memory/allocate
-     :subroutines [{:name :doc} ...]}
+     :subroutines [{:name :doc} ...]
+     :sha1        \"1f8a...\"}   ; optional: which build of the game this is
+
+  :sha1 is the SHA-1 of the .nes file without its 16-byte header, as hex.
+  Addresses move from one build to the next, so with it an emulator can tell
+  that a names file and a ROM aren't from the same one.
 
   nes-cljs reads it in nes.inspect.debug-info.")
 
 (defn data
   "The parts of `built` (what a game's `build` returns) that go in the
-  file."
-  [{:keys [name labels memory subroutines]}]
-  (cond-> {:labels (or labels {})}
+  file. Labels in a cartridge's other banks (:label-banks: see
+  cartridj.mmc1) are left out: they're at the same addresses as the
+  program's code, so an address couldn't say which it meant."
+  [{:keys [name labels memory subroutines sha1 label-banks]}]
+  (cond-> {:labels (into {} (remove #(contains? label-banks (key %))) labels)}
+    sha1 (assoc :sha1 sha1)
     name (assoc :name name)
     memory (assoc :memory (select-keys memory [:variables :symbols]))
     (seq subroutines) (assoc :subroutines (mapv #(select-keys % [:name :doc]) subroutines))))

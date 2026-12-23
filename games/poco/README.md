@@ -243,6 +243,13 @@ The emulator's tabs show the game's variables (`screen`, `facing`, `pose`,
 `player`), and the **Feet** overlay draws the box that bumps into things.
 Try changing `player/x` in the Lens while it runs.
 
+To look inside a ROM you've built (`clojure -T:build rom`, from `games/poco`) in
+[nes-cljs](https://dfornika.github.io/nes-cljs/), open the two files it writes to `target/roms`
+together: `legend-of-poco-alpha.nes`, and `legend-of-poco-alpha.debug.edn`, its names
+file. Every build moves the variables about, so the two have to be from the same one:
+the names file says which, and nes-cljs doesn't use it with any other. (The overlays are code,
+so they're only in the live environment.)
+
 ## Tests
 
 `npm run test:node` (from `games/`) plays the game on a simulated CPU: it

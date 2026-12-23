@@ -3,13 +3,16 @@
             [clojure.java.io :as io]
             [clojure.pprint :as pprint]
             [poco.import :as import]
-            [cartridj.rom-edn :refer [container]]))
+            [cartridj.debug-info :as debug-info]
+            [cartridj.rom-edn :refer [container]])
+  (:import [java.security MessageDigest]))
 
 (def game 'io.github.dfornika/legend-of-poco)
 (def version "alpha")
 (def basis (delay (b/create-basis {:project "deps.edn"})))
 (def roms-dir "target/roms")
 (def rom-path (format (str roms-dir "/%s-%s.nes") (name game) version))
+(def debug-path (format (str roms-dir "/%s-%s.debug.edn") (name game) version))
 (def rom-edn-path (format (str roms-dir "/%s-%s.nes.edn") (name game) version))
 (def cartridge-edn-path (format (str roms-dir "/%s-%s.cartridge.edn") (name game) version))
 
@@ -44,14 +47,25 @@
   [_]
   (check-map))
 
+(defn- sha1
+  "The SHA-1 of a .nes file's bytes without the 16-byte header, as hex: how nes-cljs tells ROMs apart."
+  [^bytes ines-bytes]
+  (let [digest (.digest (doto (MessageDigest/getInstance "SHA-1")
+                          (.update ines-bytes 16 (- (alength ines-bytes) 16))))]
+    (apply str (map #(format "%02x" %) digest))))
+
 (defn rom
+  "The .nes file, and beside it its names file: what an emulator's inspectors can show
+  (labels, variables: see cartridj.debug-info), and which build they're for."
   [_]
   (check-map)
   (let [cartridge (build-game)
         ines-bytes (byte-array (map unchecked-byte (:rom cartridge)))]
     (.mkdirs (io/file roms-dir))
     (with-open [out (io/output-stream rom-path)]
-      (.write out ines-bytes))))
+      (.write out ines-bytes))
+    (spit debug-path (debug-info/edn (assoc cartridge :sha1 (sha1 ines-bytes))))
+    (println "Wrote" rom-path "and" debug-path)))
 
 (defn import
   "Turn the pictures in resources/assets/sprites/player into player.edn (see
