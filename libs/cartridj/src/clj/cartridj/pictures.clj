@@ -12,7 +12,8 @@
     canvas's edge without crossing the drawing. So a white house on a white
     canvas is fine, as long as its outline has no gaps.
   - So is anything standing apart from it: only the biggest thing on the
-    canvas is taken. (Draw the player next to the house, for scale.)
+    canvas is taken, or the one at the point you say, if there are two
+    houses on it. (Draw the player next to the house, for scale.)
   - It's slid a few pixels, if that helps, to where the most of its 8x8 tiles
     are the same as each other. A game has 256 tiles for all its background,
     and big pictures eat them.
@@ -117,7 +118,8 @@
 (defn picture
   "Make a picture's blocks from an image (see the namespace docstring).
   `names` are the palettes it may use, in order; `palettes` is {name [c1 c2 c3]}
-  and `backdrop` a color. Returns
+  and `backdrop` a color. `at`, if it's there, is a pixel [x y] of the thing
+  that's wanted. Returns
 
     :size       [columns rows], in blocks
     :rows       the picture as text
@@ -125,9 +127,10 @@
     :tiles      how many different 8x8 tiles it takes
     :problems   [{:at [column row] :message}], empty if there are none
     :grid       the pixels as drawn, for `mark!`"
-  [image names palettes backdrop]
+  [image names palettes backdrop & [at]]
   (let [table palette/rgb-palette-aseprite
-        thing (or (first (things image)) (throw (ex-info "There's nothing drawn on the canvas" {})))
+        thing (or (first (cond->> (things image) at (filter #(contains? % at))))
+                  (throw (ex-info (str "There's nothing drawn " (if at (str "at " (pr-str at)) "on the canvas")) {})))
         grid (best-placed thing)
         size [(quot (count (first grid)) 16) (quot (count grid) 16)]
         backdrop-rgb (table (palette/color backdrop))
@@ -195,15 +198,15 @@
     (ImageIO/write image "png" (io/file file))))
 
 (defn import-pictures
-  "Make every picture of `specs`, [{:id :file :palettes}], with files relative
+  "Make every picture of `specs`, [{:id :file :palettes :at}], with files relative
   to `dir`. Draws each one marked (see `mark!`) in the folder `marked`, then
   returns {id {:size :rows :palettes :tiles}}, or throws with everything that's wrong."
   [{:keys [dir specs palettes backdrop marked]}]
-  (let [made (vec (for [{:keys [id file] names :palettes} specs
+  (let [made (vec (for [{:keys [id file at] names :palettes} specs
                         :let [f (io/file dir file)
                               _ (when-not (.exists f)
                                   (throw (ex-info (str (pr-str id) ": its picture isn't there: " f) {})))
-                              p (picture (read-image f) names palettes backdrop)
+                              p (picture (read-image f) names palettes backdrop at)
                               out (io/file marked (str (name id) ".png"))]]
                     (do (mark! out p backdrop)
                         (assoc p :id id :marked (str out)))))

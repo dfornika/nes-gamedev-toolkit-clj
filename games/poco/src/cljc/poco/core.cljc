@@ -363,10 +363,12 @@
 
 (defn- screen-background
   "Inside draw-screen: draw the background of screen `name`, from its blocks
-  (see poco.blocks), and make it the screen that `solid-at` asks about."
+  (see poco.blocks), and make it the screen that `solid-at` asks about.
+  If there's a picture in it, that's drawn from tiles of its own (art/tile-banks)."
   [name]
   (let [n (clojure.core/name name)]
-    [(video-address 0x2000)
+    [(rt/show-tiles (world/picture-in name))
+     (video-address 0x2000)
      ;; the screen's data is in a bank, which is only switched in while it's copied out
      (rt/copy-from-bank (screen-bank name) (keyword "blocks" n) :screen-blocks blocks/blocks-size)
      (rt/copy-from-bank (screen-bank name) (keyword "attrs" n) :screen-attrs blocks/attributes-size)
@@ -1676,6 +1678,7 @@
     :variables variables
     :tiles (:tiles art/tiles)
     :sprite-tiles (:tiles art/sprite-tiles)
+    :tile-banks art/tile-banks
     :palettes art/palettes
     :screens {:title (:title world/screen-data) :items menu/screen-data}
     ;; the screens' data is in banks of its own: it's copied out when a screen is drawn

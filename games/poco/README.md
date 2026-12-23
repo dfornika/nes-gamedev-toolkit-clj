@@ -84,12 +84,15 @@ no exporting. Then:
 After changing the drawing, it's just step 2 again. What to know while drawing:
 
 - Give it an outline with no gaps: the canvas is taken away up to the outline, so white walls on a white canvas are fine.
-- Only the biggest thing on the canvas is taken. Anything standing apart from it is left out.
+- Only the biggest thing on the canvas is taken. Anything standing apart from it is left out. With two houses on
+  one canvas, say which with `:at [x y]`, a pixel that's in it.
 - Each 16x16 block can have three colors and the grass's green. The drawing is never repainted.
-- Big plain areas and straight lines are cheap; slopes and details cost tiles. The background has room for 256
-  different 8x8 tiles, and 253 are used: Brent's house takes 89.
+- Big plain areas and straight lines are cheap; slopes and details cost tiles. A house can have
+  about 90 different 8x8 tiles (Brent's takes 89, Jeff's 66); the import says how many yours has.
 - A screen has four palettes, and three are taken (grass, trees, wood), so a house shares the fourth with the
-  road: `:asphalt`, gray, white and black.
+  road: `:asphalt` (gray, white and black) at Brent's, `:cedar` (gray and two browns) at Jeff's.
+- A screen can have one kind of picture. Each has a set of 256 tiles of its own, with the 165 that every screen
+  has first (scenery, letters, items), and the cartridge switches to it when the screen's drawn (`art/tile-banks`).
 
 **Where the art lives** (the Windows folder has the same layout, so copying
 is one-to-one):
