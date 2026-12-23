@@ -23,6 +23,10 @@
   pressed; `:enemies` stand there too (and will do more). Neither can be
   walked through.
 
+  `:pictures` are things drawn whole, in a pixel editor (a house: see
+  :pictures in tiles.edn), and where the top left block of each goes: it
+  covers whatever the rows say there.
+
   Walk off the edge of a screen, through a gap in its border, and you're in
   the screen that's on that side: `:exits` says which. (The gaps and the
   exits have to match up: leave a gap with no exit, and you just can't walk
@@ -41,10 +45,40 @@
             [cartridj.tileset :as tileset]
             [poco.art :as art]))
 
-(def legend
+(def ^:private map-legend
   {\. :grass, \f :flowers, \T :tree, \~ :water, \= :path, \# :brick,
    \d :door, \_ :void, \s :sword, \S :sign
    \F :flame, \C :cauldron, \R :road, \B :bar, \o :hole})
+
+(def ^:private picture-letters
+  "A character for each block of each picture (art/pictures), {block-id character}:
+  ones nobody types (Unicode keeps them free for private use), so that a screen
+  with a picture in it is still rows of characters. See `with-pictures`."
+  (into {} (map-indexed (fn [i id] [id (char (+ 0xE000 i))]))
+        (sort (mapcat (comp vals :blocks val) art/pictures))))
+
+(def legend
+  "What each character of a map is: `map-legend`, and the pictures' blocks."
+  (into map-legend (map (fn [[id ch]] [ch id])) picture-letters))
+
+(defn- with-pictures
+  "A screen with its `:pictures`, [{:picture name :at [column row]}], put in its
+  :rows, over what's drawn there. (Where a block of a picture is empty,
+  the map shows.)"
+  [name {:keys [pictures rows] :as screen}]
+  (assoc screen :rows
+         (reduce (fn [rows {:keys [picture] [c0 r0] :at}]
+                   (let [{:keys [blocks] [w h] :size} (or (art/pictures picture)
+                                                          (throw (ex-info (str "The screen " (pr-str name) " has the picture " (pr-str picture)
+                                                                               ", which isn't in tiles.edn's :pictures") {})))]
+                     (when-not (and (<= 0 c0 (- 16 w)) (<= 1 r0 (- 15 h)))
+                       (throw (ex-info (str "The screen " (pr-str name) " has the picture " (pr-str picture) " at " (pr-str [c0 r0])
+                                            ", but it's " w " by " h " blocks: that's off the screen, or over the bar") {})))
+                     (vec (for [[r row] (map-indexed vector rows)]
+                            (apply str (for [[c ch] (map-indexed vector row)]
+                                         (get picture-letters (blocks [(- c c0) (- r r0)]) ch)))))))
+                 (vec rows)
+                 pictures)))
 
 (def bar-row
   "The first row of every screen's map: the black bar at the top of the screen,
@@ -52,8 +86,8 @@
   exit up, is the second row.)"
   (apply str (repeat 16 \B)))
 
-(def screens
-  "[[name {:rows (15 of 16 characters) :exits {:up :down :left :right screen-name}}] ...]"
+(def ^:private drawn-screens
+  "The screens as they're typed: see `screens`."
   [[:oriole-west
     {:exits {:up :field-left, :right :oriole-centre}
      :palettes :streets   ; no water here: the third palette is gray, for the road
@@ -62,22 +96,22 @@
      :rows ["BBBBBBBBBBBBBBBB"
             "TTTTTTTT=TTTTTTT"
             "T..f............"
+            "T..............."
+            "T..............."
             "T.......####T..."
             "T.......##d#T..."
             "T......SRR..T..."
             "T...RRRRRRRRRRRR"
             "T...RRRRRRRRRRRR"
             "T...RRRRRRRRRRRR"
-            "T...RRR........."
             "T.T.RRR.....f..."
-            "T...RRR........."
             "T...RRR........."
             "T...RRR........."
             "T...RRR........T"]}]
 
    [:jeffs-house
     {:palettes :indoors   ; its own backdrop and palettes: black (see :palette-sets in tiles.edn)
-     :door {:to :oriole-west, :x 160, :y 76, :facing :down}
+     :door {:to :oriole-west, :x 160, :y 108, :facing :down}
      ;; the item lying on the screen, and which block it's in (column, row)
      :pickup {:item :sword, :at [7 7]}
      ;; someone to talk to: `kind` says which picture (sprites/npcs/poses.edn), x and y
@@ -105,10 +139,12 @@
      :palettes :streets
      ;; `hp`: how many hits it takes; `when-close`: what it does when the
      ;; player is near: :chase, :flee, or :either (it picks, each time)
-     :enemies [{:kind :teenager, :x 176, :y 80, :hp 3, :when-close :either}]
+     :enemies [{:kind :teenager, :x 176, :y 112, :hp 3, :when-close :either}]
      :rows ["BBBBBBBBBBBBBBBB"
             "TTTTTT===TTTTTTT"
             "..f...RRR....f.T"
+            "......RRR......T"
+            "......RRR......T"
             ".####.RRR..###.T"
             ".####.RRR..###.T"
             "......RRR..f...T"
@@ -118,13 +154,11 @@
             "......RRR......T"
             ".####.RRR.####.T"
             ".####.RRR.####.T"
-            "......RRR....f.T"
-            "......RRR......T"
             "T.....RRR......T"]}]
 
    [:brents-house
     {:palettes :indoors   ; its own backdrop and palettes: black (see :palette-sets in tiles.edn)
-     :door {:to :oriole-centre, :x 172, :y 76, :facing :down}
+     :door {:to :oriole-centre, :x 208, :y 108, :facing :down}
      ;; the item lying on the screen, and which block it's in (column, row)
      ;; someone to talk to: `kind` says which picture (sprites/npcs/poses.edn), x and y
      ;; where (the top left of their 16x32), and `says` what they say (two lines).
@@ -147,7 +181,7 @@
 
    [:tylers-house
     {:palettes :indoors   ; its own backdrop and palettes: black (see :palette-sets in tiles.edn)
-     :door {:to :oriole-centre, :x 62, :y 76, :facing :down}
+     :door {:to :oriole-centre, :x 46, :y 108, :facing :down}
      ;; the item lying on the screen, and which block it's in (column, row)
      ;; someone to talk to: `kind` says which picture (sprites/npcs/poses.edn), x and y
      ;; where (the top left of their 16x32), and `says` what they say (two lines).
@@ -171,25 +205,26 @@
    [:oriole-centre
     {:exits {:left :oriole-west, :right :oriole-east, :up :field-mid}
      :palettes :streets
-     :doors [{:at [4 4] :to :tylers-house, :x 120, :y 176, :facing :up}
-             {:at [11 4] :to :brents-house, :x 120, :y 176, :facing :up}]
+     :doors [{:at [3 6] :to :tylers-house, :x 120, :y 176, :facing :up}
+             {:at [13 7] :to :brents-house, :x 120, :y 176, :facing :up}]
      ;; `hp`: how many hits it takes; `when-close`: what it does when the
      ;; player is near: :chase, :flee, or :either (it picks, each time)
-     :enemies [{:kind :teenager, :x 176, :y 80, :hp 3, :when-close :either}]
+     :enemies [{:kind :teenager, :x 176, :y 112, :hp 3, :when-close :either}]
+     :pictures [{:picture :brents-house :at [6 1]}]
      :rows ["BBBBBBBBBBBBBBBB"
-            "TTTTTT==TTTTTTTT"
-            "..f..........f.."
-            "..####...####..."
-            "..##d#...##d#..."
-            "...........f...."
+            "TTTTT=.........T"   ; Brent's house is in the dots on the right, from here
+            "..f..=.........."
+            ".....=.........."
+            ".....=.........."
+            ".####=.........."
+            ".##d#=.........."
+            ".....=.........."   ; to here
             "RRRRRRRRRRRRRRRR"
             "RRRRRRRRRRRRRRRR"
             "RRRRRRRRRRRRRRRR"
-            "................"
             "...........T...."
             "..####....####.."
             "..####....####.."
-            "................"
             "TRRRRRRRRRRRRRRT"]}]
 
    [:hyde-creek
@@ -246,7 +281,7 @@
             "...RRRRRRRRRR..."
             "................"
             "TT............TT"
-            "TTTTTT==TTTTTTTT"]}]
+            "TTTTT=TTTTTTTTTT"]}]
 
    [:field-left
     {:exits {:down :oriole-west :right :field-mid}
@@ -266,6 +301,11 @@
             "T..............."
             "TT..T.......T.TT"
             "TTTTTTTT=TTTTTTT"]}]])
+
+(def screens
+  "[[name {:rows (15 of 16 characters) :exits {:up :down :left :right screen-name}}] ...],
+  with the pictures in the rows."
+  (vec (for [[name screen] drawn-screens] [name (with-pictures name screen)])))
 
 (def screen-names (mapv first screens))
 
@@ -288,7 +328,7 @@
 
 (def start
   "The screen the game starts in, and where the player stands."
-  {:screen :oriole-west :x 24 :y 96})
+  {:screen :oriole-west :x 24 :y 128})
 
 (defn- metatiles-for
   "The blocks of screen `name`, colored by its palette set, and only those

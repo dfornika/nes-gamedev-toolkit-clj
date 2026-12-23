@@ -11,7 +11,8 @@
  ;; grays, by number: this emulator's :light-gray ($3D) is pinkish and its :gray ($10) beige,
  ;; so these are $20 (near white), $2D (gray) and $00 (dark gray)
  :iron        [0x20 0x2D 0x00]
- :asphalt     [0x2D 0x00 0x10]
+ ;; the road, and Brent's house: a screen has room for only one palette of its own, so they share
+ :asphalt     [0x2D :white :black]
  :screen      [:pale-cyan 0x2D 0x00]
  ;; the cave's rock: light blue, blue and dark blue, by number
  :cave-rock   [0x21 0x12 0x02]

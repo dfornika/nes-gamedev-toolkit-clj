@@ -298,7 +298,7 @@
   (when-let [{:keys [item at]} (:pickup (get (into {} world/screens) name))]
     (let [[c r] at
           [top-left top-right bottom-left bottom-right]
-          (tileset/block art/tiles :void)]
+          (art/block :void)]
       [[:lda :items]
        [:and [:imm (item-bit item)]]
        (gen/when-flag :not-zero
