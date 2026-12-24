@@ -73,7 +73,7 @@ figures?), ladders, and its own tiles (needs CHR banking).
 
 ## Later
 
-- Music (the triangle channel is free for it: see `poco/sounds.cljc`).
+- Music in more than one part: the pulse channels and drums, with the sound effects cutting in (`cartridj.midi` reads one track, and the runtime plays it on the triangle).
 - Saving the game (the items and where you are).
 - More screens: **done**, there's room for 254 (what a screen has is in a record in a bank, `poco/room.cljc`,
   not in code of its own). Next to run out is RAM, at 8 bytes for every enemy in the world (keep only the

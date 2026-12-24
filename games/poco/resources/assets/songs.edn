@@ -1,0 +1,3 @@
+;; The game's music. Made by `clojure -T:build music` from the MIDI files in
+;; resources/assets/music: change those, not this.
+{}

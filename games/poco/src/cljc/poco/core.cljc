@@ -29,6 +29,7 @@
             [poco.cave :as cave]
             [poco.items :as items]
             [poco.menu :as menu]
+            [poco.music :as music]
             [poco.room :as room]
             [poco.sounds :refer [play-sound]]
             [poco.story :as story]
@@ -2188,11 +2189,13 @@
                          :color :red :label "stick"}]])))}])
 
 (defn build
-  "Build the cartridge. Returns {:rom the .nes file's bytes, :name, ...}."
-  []
+  "Build the cartridge. Returns {:rom the .nes file's bytes, :name, ...}.
+  `:songs`: the music, if not poco.music/songs."
+  [& {:keys [songs] :or {songs music/songs}}]
   (rt/program
    {:name "poco.nes"
-    :variables (variables)
+    :variables (cond-> (variables) (seq songs) (into music/variables))
+    :songs songs
     :tiles (:tiles art/tiles)
     :sprite-tiles (:tiles art/sprite-tiles)
     :tile-banks art/tile-banks
@@ -2235,8 +2238,9 @@
     :overlays overlays
     :mapper :mmc1
     :initial :title
-    :states [[:title title]
-             [:screen screen]
-             [:items items-screen]
-             [:talk talk]
-             [:cave cave-state]]}))
+    :states (cond-> [[:title title]
+                     [:screen screen]
+                     [:items items-screen]
+                     [:talk talk]
+                     [:cave cave-state]]
+              (seq songs) (music/with-music songs))}))
