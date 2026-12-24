@@ -81,10 +81,17 @@ try {
   check(rows.length === 4, 'four numbers in the before/after panel');
   await shot('2-right-after-swap');
   const scoreAtSwap = await num('score');
-  await page.waitForTimeout(3000);
-  await shot('3-three-seconds-later');
-  console.log(`     score at the swap ${scoreAtSwap}, 3 s later ${await num('score')}` +
-              ` (auto-play may have lost a game in between)`);
+  // how often auto-play loses: watch for 6 s and count games over
+  let overs = 0, last = 'playing';
+  for (let i = 0; i < 24; i++) {
+    const st = await page.evaluate(() => document.body.dataset.state);
+    if (st === 'game-over' && last !== 'game-over') overs++;
+    last = st;
+    if (i === 11) await shot('3-three-seconds-later');
+    await page.waitForTimeout(250);
+  }
+  console.log(`     auto-play lost ${overs} game(s) in 6 s`);
+  console.log(`     score at the swap ${scoreAtSwap}, 6 s later ${await num('score')}`);
 
   await page.tap('#swap');
   await page.waitForSelector('body[data-swaps="2"]');

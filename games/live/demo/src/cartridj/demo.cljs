@@ -110,7 +110,7 @@
               (let [ahead (if (= dir :right)
                             (- (aget ram (+ xs i)) x)
                             (- x (aget ram (+ xs i))))]
-                (and (< -4 ahead 40) (< (abs (- (aget ram (+ ys i)) y)) 14)))))
+                (and (< -8 ahead 64) (< (abs (- (aget ram (+ ys i)) y)) 20)))))
           (range 12))))
 
 (defn- auto-buttons
@@ -125,8 +125,10 @@
     (swap! app assoc :dir dir)
     (case state
       :playing (cond-> #{dir}
-                 (or (and (spike-ahead? m b x dir) (< (mod frames 16) 12))
-                     (< (mod frames 96) 12))
+                 ;; a fresh press every 8 frames, in case a jump needs one
+                 (if (spike-ahead? m b x dir)
+                   (< (mod frames 8) 5)
+                   (< (mod frames 96) 12))
                  (conj :a))
       ;; the title and game over: press Start now and then
       (if (< (mod frames 60) 4) #{:start} #{}))))
