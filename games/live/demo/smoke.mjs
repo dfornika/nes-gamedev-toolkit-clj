@@ -54,7 +54,7 @@ try {
 
   const text = id => page.textContent('#' + id);
   const num = async id => Number(await text(id));
-  const shot = name => page.screenshot({path: path.join(shotDir, name + '.png')});
+  const shot = name => page.screenshot({path: path.join(shotDir, name + '.png'), fullPage: true});
 
   await page.goto(url);
   await page.waitForSelector('body[data-ready="true"]');

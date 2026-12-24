@@ -45,11 +45,12 @@ button:disabled { opacity: 0.5; }
 
 .pad {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
-  margin: 12px 0;
+  margin: 8px 0 12px;
 }
 .pad .dirs, .pad .actions { display: flex; gap: 10px; align-items: center; }
-.pad [data-button] { width: 64px; height: 64px; font-size: 1.5rem; }
+.pad [data-button] { width: 60px; height: 60px; font-size: 1.4rem; }
+.pad .dirs, .pad .actions { gap: 8px; }
 .pad [data-button="a"] { border-radius: 50%; background: #7a1f2b; border-color: #b33a4a; }
 .pad .small-btn { width: 64px; height: 36px; font-size: 0.75rem; }
 .pad .down { background: #555; }
-.auto { padding: 8px; font-size: 0.75rem; max-width: 110px; }
+.auto { padding: 8px 6px; font-size: 0.75rem; width: 76px; }

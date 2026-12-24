@@ -147,7 +147,7 @@
     (set-text! "game-frame" (str (:frame snap)))
     (set-text! "frames" (str frames))
     (set-text! "swaps" (str swaps))
-    (set-text! "auto" (if auto? "Auto-play: on (tap to take over)" "Auto-play: off (tap to turn on)"))
+    (set-text! "auto" (if auto? "Auto-play: on" "Auto-play: off"))
     (set-text! "swap" (if (= version :original)
                         "Swap in the faster build"
                         "Swap the original back"))
