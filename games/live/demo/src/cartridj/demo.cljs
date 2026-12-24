@@ -62,8 +62,9 @@
   "The runtime's current state (:title, :playing, :game-over), by the
   names in the build's enum."
   [m build]
-  (let [v (some #(when (= :rt/state (:name %)) %) (get-in build [:memory :variables]))
-        t (:type v)
+  (let [rt (some #(when (= :rt (:name %)) %) (get-in build [:memory :variables]))
+        ;; :rt is a struct: its type is [:struct [[field type] ...]]
+        t (some (fn [[k t]] (when (= :state k) t)) (second (:type rt)))
         n (peek-var m build :rt/state)]
     (if (and (vector? t) (= :enum (first t))) (get (second t) n n) n)))
 

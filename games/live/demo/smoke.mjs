@@ -94,6 +94,11 @@ try {
   check(errors.length === 0, 'no errors on the page' + (errors.length ? ': ' + errors.join(' | ') : ''));
 } catch (e) {
   check(false, e.message.split('\n')[0]);
+  const page = browser.contexts()[0]?.pages()[0];
+  if (page) {
+    console.log('     body: ' + JSON.stringify(await page.evaluate(() => ({...document.body.dataset}))));
+    await page.screenshot({path: path.join(shotDir, 'failed.png')}).catch(() => {});
+  }
 } finally {
   await browser.close();
   server.close();
