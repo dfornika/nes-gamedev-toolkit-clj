@@ -110,7 +110,7 @@
               (let [ahead (if (= dir :right)
                             (- (aget ram (+ xs i)) x)
                             (- x (aget ram (+ xs i))))]
-                (and (< -8 ahead 64) (< (abs (- (aget ram (+ ys i)) y)) 20)))))
+                (and (< -8 ahead 44) (< (abs (- (aget ram (+ ys i)) y)) 20)))))
           (range 12))))
 
 (defn ^:export debug-info
@@ -127,20 +127,24 @@
 
 (defn- auto-buttons
   "The buttons the demo player holds this frame: run to one wall and
-  back, jump over spikes, and jump now and then to reach the girders."
+  back, turn away from spikes, and jump now and then to reach the girders."
   [{:keys [m builds version frames] :as st}]
   (let [b (builds version)
         state (state-name m b)
         x (player-x m b)
         dir (or (:dir st) :right)
-        dir (cond (< x 40) :right (> x 200) :left :else dir)]
+        dir (cond (< x 40) :right (> x 200) :left :else dir)
+        other ({:right :left :left :right} dir)
+        ;; a spike ahead: turn round (a jump often hits the girder above),
+        ;; unless there's one that way too
+        danger? (spike-ahead? m b x dir)
+        dir (if (and danger? (not (spike-ahead? m b x other))) other dir)]
     (swap! app assoc :dir dir)
     (case state
       :playing (cond-> #{dir}
-                 ;; a fresh press every 8 frames, in case a jump needs one
-                 (if (spike-ahead? m b x dir)
-                   (< (mod frames 8) 5)
-                   (< (mod frames 96) 12))
+                 ;; jump now and then, to get up onto the girders; with
+                 ;; spikes both ways, jump and hope
+                 (if danger? (< (mod frames 8) 5) (< (mod frames 80) 14))
                  (conj :a))
       ;; the title and game over: press Start now and then
       (if (< (mod frames 60) 4) #{:start} #{}))))
