@@ -90,7 +90,15 @@ and after (compare the bytes).
    data. States are matched by name too.
 
 Needs: a `reload` entry point in the runtime, and a `swap-rom!` in nes-cljs
-that keeps RAM. Check that nothing in RAM points into ROM across frames (the
+that keeps RAM.
+
+(**Started**, without either: `games/live`'s `cartridj.hotswap` does steps 1
+to 4 from outside the machine, so no ROM and nothing in nes-cljs changes. It
+stops at the top of `:main` with the stack empty, lays RAM out by name,
+moves 16-bit pointers into the ROM to the same label in the new one, copies
+the new program, tiles and palettes in place, and starts the CPU at the new
+`:main`. Same-size cartridges only. `cartridj.frames` checks it by its
+pictures. At the REPL: `(hot-swap! (build))`.) Check that nothing in RAM points into ROM across frames (the
 runtime's pointers are set up when a state is entered, so the restart should
 cover it).
 
