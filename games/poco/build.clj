@@ -91,3 +91,9 @@
   "Write the game's palettes as Aseprite palette files (poco.import/export-palettes)."
   [_]
   (import/export-palettes))
+
+(defn music
+  "Turn the MIDI files in resources/assets/music into songs.edn (see
+  poco.import/import-music, and the README there)."
+  [_]
+  (import/import-music))

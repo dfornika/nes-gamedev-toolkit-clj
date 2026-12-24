@@ -1919,3 +1919,45 @@
     (is (= #{} (playing m)))
     (tap! m :right)
     (is (= #{:cursor} (playing m)))))
+
+;; ---------------------------------------------------------------------------
+;; Music
+
+(def tunes {:town [[:c4 20] [:e4 20] [:rest 10]], :cave [[:a3 30]]})
+
+(defn- triangle
+  "The note the triangle channel was last given, or :rest."
+  [m]
+  (let [[count-byte _ low high] (map #(harness/peek-at m (+ 0x4008 %)) (range 4))]
+    (if (= 0x80 count-byte)
+      :rest
+      (some #(when (= (sound/triangle-period (sound/note-hz %)) (bit-or low (bit-shift-left (bit-and high 7) 8))) %)
+            [:c4 :e4 :a3]))))
+
+(deftest each-place-has-its-tune
+  (let [m (harness/boot! (harness/console (poco/build :songs tunes)))]
+    (harness/frames! m 5)
+    (is (= :rest (triangle m)) "no tune for the title")
+    (tap! m :start) (harness/frames! m 3)
+    (is (= :c4 (triangle m)))
+    (testing "the next note, and round again"
+      (is (= [:c4 :e4 :rest :c4] (map first (partition-by identity (repeatedly 50 #(do (harness/frame! m) (triangle m))))))))
+    (testing "it carries on through the items screen, and into the next screen"
+      (let [at #(harness/peek-at m (addr m :music/at))]
+        (loop [n 0] (when (and (not= :e4 (triangle m)) (< n 60)) (harness/frame! m) (recur (inc n))))
+        (let [before (at)]
+          (tap! m :start)
+          (is (= :items (state m)))
+          (tap! m :start) (harness/frames! m 2)
+          (is (= :screen (state m)))
+          (is (= [before :e4] [(at) (triangle m)]) "the same note, not the start of the tune"))))
+    (testing "the cave has its own"
+      (harness/poke-at! m :rt/next 4)
+      (harness/frames! m 3)
+      (is (= :cave (state m)))
+      (is (= :a3 (triangle m))))
+    (testing "and back at the title, quiet"
+      (harness/poke-at! m :rt/next 0)
+      (harness/frames! m 3)
+      (is (= :rest (triangle m))))))
+

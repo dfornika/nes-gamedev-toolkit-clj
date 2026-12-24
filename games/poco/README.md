@@ -261,6 +261,8 @@ the player holding the sword are `player-sword-08.png` and so on: the swing's pi
 
 **Sounds:** the stick and the sword swish, a hit thumps, a teenager explodes, coins ring, and words tick as they're typed. Each is a line in `poco/sounds.cljc`: one burst of four numbers to the sound chip, which fades it and slides its pitch by itself. To add one, give it a line there and put `(play-sound :its-name)` in `core.cljc` where it happens (it changes only A). A sound cuts off the one before it on its channel. The triangle channel is kept free for music. The Sound tab in NES.cljs, on its own console, shows each channel as it plays.
 
+**Music:** a tune for the title, the streets and the cave, from MIDI files: put `town.mid` in `resources/assets/music` and run `clojure -T:build music`. See the README there for what the NES can and can't do with one.
+
 ## Looking inside
 
 The emulator's tabs show the game's variables (`screen`, `facing`, `pose`,
@@ -341,6 +343,7 @@ Where each picture lives, and how it gets into the game:
 | The ground, trees, doors, rock, ledges... (16x16 blocks) | `resources/assets/tiles/outdoors.png`, a sheet of cells; `tiles.edn` says which cell is which block (a few are drawn in `tiles.edn` as text) | `clojure -T:build tiles` |
 | The cave's beetle and coins | `resources/assets/sprites/cave/`: `beetle.png` (two 16x8 pictures side by side), `coin.png` (8x16), `coin-icon.png` (8x8); `creatures.edn` says which is which | `clojure -T:build tiles` |
 | Colors | `resources/assets/palettes.edn` (names for sets of three colors) | rebuild |
+| Music | `resources/assets/music/*.mid` | `clojure -T:build music` |
 
 Draw with exactly the palette's colors (the NES palette of Aseprite and LibreSprite has them all) or leave
 a pixel transparent: nothing is repainted for you, and a color that isn't one of the palette's is an error

@@ -13,9 +13,14 @@
 
   The background's tiles come from sheets (see `import-tiles`):
 
-    clojure -T:build tiles"
+    clojure -T:build tiles
+
+  And the music from MIDI files (see `import-music`):
+
+    clojure -T:build music"
   (:require [clojure.edn :as edn]
             [clojure.string :as str]
+            [cartridj.midi :as midi]
             [cartridj.palette :as palette]
             [cartridj.pictures :as pictures]
             [clojure.java.io :as io]
@@ -169,3 +174,44 @@
       (write! "poco-all" "Poco: every color" (for [c all] [(if (keyword? c) (name c) "") c])))
     (println "wrote" (inc (count palettes)) "palette files in" (str dir))
     (write-check-colors! palettes tiles)))
+
+;; ---------------------------------------------------------------------------
+;; Music
+
+(def music-dir "resources/assets/music")
+
+(defn import-music
+  "Turn the MIDI files in resources/assets/music into songs.edn (see
+  poco.music and cartridj.midi), saying what became of each. With the
+  settings in music/music.edn, if it's there."
+  ([] (import-music {:from music-dir :to (str assets "/songs.edn")}))
+  ([{:keys [from to]}]
+   (let [settings-file (io/file from "music.edn")
+         settings (if (.exists settings-file) (edn/read-string (slurp settings-file)) {})
+         places (map first @(requiring-resolve 'poco.music/places))
+         files (->> (.listFiles (io/file from))
+                    (filter #(re-find #"(?i)\.midi?$" (.getName %)))
+                    (sort-by #(.getName %)))
+         place-of #(keyword (str/lower-case (str/replace (.getName %) #"(?i)\.midi?$" "")))
+         songs (into (sorted-map)
+                     (for [file files
+                           :let [place (place-of file)]]
+                       (do
+                         (println (str (.getName file) ":"))
+                         (if-not (some #{place} places)
+                           (println "  Left out: nothing plays it. The names are" (str (str/join ", " (map #(str (name %) ".mid") places)) "."))
+                           (let [{:keys [notes report]} (try (midi/tune (midi/read-file file) (get settings place {}))
+                                                             (catch Exception e
+                                                               (throw (ex-info (str (.getName file) ": " (ex-message e)) {:file (str file)} e))))]
+                             (doseq [line report] (println " " line))
+                             [place notes])))))]
+     (doseq [place (keys settings) :when (not (songs place))]
+       (println (str "music.edn has settings for " place ", but there's no " (name place) ".mid.")))
+     (when (empty? files) (println "There are no MIDI files in" (str from ".")))
+     (spit to (str ";; The game's music. Made by `clojure -T:build music` from the MIDI files in\n"
+                   ";; resources/assets/music: change those, not this.\n"
+                   "{" (str/join "\n " (for [[place notes] songs]
+                                        (str place "\n [" (str/join "\n  " (map #(str/join " " (map pr-str %)) (partition-all 8 notes))) "]")))
+                   "}\n"))
+     (println "Wrote" to)
+     songs)))
