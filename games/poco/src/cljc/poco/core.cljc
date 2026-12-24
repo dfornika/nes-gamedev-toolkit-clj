@@ -30,6 +30,7 @@
             [poco.items :as items]
             [poco.menu :as menu]
             [poco.room :as room]
+            [poco.sounds :refer [play-sound]]
             [poco.story :as story]
             [poco.talk :as talk]
             [poco.world :as world]))
@@ -753,6 +754,7 @@
         [:jmp done]
         [:label this-one]
         (gen/move :pace [:imm 0])   ; stopped: through a door, they arrive standing
+        (play-sound :door)
         [:lda (room/at :door-to) :x]
         [:cmp [:imm room/to-cave]]
         (gen/if-flag
@@ -785,6 +787,7 @@
                      [:lda :items]
                      [:ora (room/at :pickup-bit)]
                      [:sta :items]
+                     (play-sound :item)
                      (gen/move :message (room/at :pickup-message))
                      (rt/transition :talk))])]))
 
@@ -797,11 +800,11 @@
    (let [ones [:+ :coin-digits 1]
          pay (asm/genlabel "pay")
          done (asm/genlabel "bought")
-         say (fn [message] [message [:sta :message] (rt/transition :talk)])]
+         say (fn [sound message] [(play-sound sound) message [:sta :message] (rt/transition :talk)])]
      [[:lda (room/at :ware-bit) :x]
       [:and :items]
       (gen/when-flag :not-zero
-                     (say [:lda [:imm (talk/number [:have-one])]])
+                     (say :no [:lda [:imm (talk/number [:have-one])]])
                      [:jmp done])
       ;; ten coins or more is enough for anything
       [:lda :coin-digits]
@@ -809,7 +812,7 @@
       [:lda ones]
       [:cmp (room/at :ware-price) :x]
       [:bcs pay]
-      (say [:lda (room/at :ware-dear) :x])
+      (say :no [:lda (room/at :ware-dear) :x])
       [:jmp done]
       [:label pay]
       [:lda ones]
@@ -822,7 +825,7 @@
       [:lda :items]
       [:ora (room/at :ware-bit) :x]
       [:sta :items]
-      (say [:lda (room/at :ware-sold) :x])
+      (say :item [:lda (room/at :ware-sold) :x])
       [:label done]])))
 
 (def ^:private at-sign
@@ -961,10 +964,12 @@
        (gen/when-flag :no-carry [:lda [:imm 0]])
        [:sta :enemy-hp :x]
        [:lda [:imm hurt-frames]] [:sta :enemy-hurt :x]
+       (play-sound :hit)
        ;; out of hits: it explodes
        [:lda :enemy-hp :x]
        (gen/when-flag :zero
                       [:sta :enemy-hurt :x]
+                      (play-sound :boom)
                       [:lda [:imm left-a-coin]] [:sta :enemy-dir :x]
                       [:lda [:imm away-seconds]] [:sta :enemy-timer :x]
                       [:lda [:imm (* 4 boom-frames-each)]] [:sta :enemy-boom :x]))))]))
@@ -973,7 +978,8 @@
   (sub/sub
    :gain-coin
    "The player has one more coin, up to 99 (two digits is all the counter has). Changes A."
-   [[:lda :coin-digits]
+   [(play-sound :coin)
+    [:lda :coin-digits]
     [:cmp [:imm 9]]
     (gen/when-flag :equal
                    [:cmp [:+ :coin-digits 1]]
@@ -991,6 +997,15 @@
      (gen/when-flag :no-carry
                     [:lda [:imm 4]] [:sta :enemy-dir :x]     ; (it's gone, and so is the coin)
                     (call gain-coin))))))
+
+(defn- lose-heart
+  "The player loses a heart, and flickers. Sets the zero flag if that was the last. Changes A."
+  []
+  [(play-sound :hurt)
+   (gen/move :invincible [:imm invincible-frames])
+   [:dec :hearts]
+   (gen/when-flag :zero (play-sound :over))
+   [:lda :hearts]])
 
 (def hurt-player
   (sub/sub
@@ -1012,9 +1027,7 @@
          [:ldy [:imm near-box]]
          (call in-box)
          (gen/when-flag :no-carry
-                        [:dec :hearts]
-                        (gen/move :invincible [:imm invincible-frames])
-                        [:lda :hearts]
+                        (lose-heart)
                         (gen/when-flag :zero (rt/transition :title))
                         [:jmp done]))))
       [:label done]])))
@@ -1095,7 +1108,9 @@
                           (gen/move :winding [:imm 0])
                           [:ldx [:imm follow]]
                           (has-sword)
-                          (gen/when-flag :not-zero [:ldx [:imm sword-frames]])
+                          (gen/if-flag :not-zero
+                                       [[:ldx [:imm sword-frames]] (play-sound :slash)]
+                                       (play-sound :swing))
                           [:stx :swing]
                           (gen/move :walk [:imm 0])
                           (gen/move :pace [:imm 0])
@@ -1431,7 +1446,8 @@
                                       [:lda :heart-room]
                                       [:cmp [:imm most-hearts]]
                                       (gen/when-flag :no-carry [:inc :heart-room])
-                                      (gen/move :hearts :heart-room))
+                                      (gen/move :hearts :heart-room)
+                                      (play-sound :item))
                        (rt/transition :talk)
                        [:jmp done])))
       [:label done]))))
@@ -1572,6 +1588,7 @@
                                    [[:lda :selected] [:sec] [:sbc [:imm 3]]]
                                    [[:lda :selected] [:clc] [:adc [:imm 1]]])
                       [:sta :selected]
+                      (play-sound :cursor)
                       (gen/move :redraw [:imm 1])])
     (rt/when-pressed :left
                      [[:lda :selected] [:and [:imm 3]]
@@ -1579,10 +1596,12 @@
                                    [[:lda :selected] [:clc] [:adc [:imm 3]]]
                                    [[:lda :selected] [:sec] [:sbc [:imm 1]]])
                       [:sta :selected]
+                      (play-sound :cursor)
                       (gen/move :redraw [:imm 1])])
     (for [button [:up :down]]
       (rt/when-pressed button
                        [[:lda :selected] [:eor [:imm 4]] [:sta :selected]
+                        (play-sound :cursor)
                         (gen/move :redraw [:imm 1])]))]))
 
 (def draw-cursor
@@ -1627,6 +1646,7 @@
          [:cmp :heart-room]
          (gen/when-flag :carry [:lda :heart-room])    ; (no more than they can have)
          [:sta :hearts]
+         (play-sound :eat)
          [:lda :items]
          [:and [:imm (bit-xor 0xFF (menu/item-bit id))]]
          [:sta :items]
@@ -1753,7 +1773,12 @@
               [:lda [:imm 1]]
               [:lda :rt/temp])
     [:stx :rt/queue-end]
-    [:inc :say-col]]))
+    [:inc :say-col]
+    ;; every other letter ticks (but not a space, nor when they're hurried along)
+    [:lda :say-at] [:and [:imm 1]] [:ora :say-fast]
+    (gen/when-flag :zero
+                   [:lda :rt/temp] [:cmp [:imm space]]
+                   (gen/when-flag :not-equal (play-sound :letter)))]))
 
 (def say
   (sub/sub
@@ -1820,6 +1845,7 @@
    :update [(rt/when-pressed :start
                              [(rt/stir-random)
                               start-game
+                              (play-sound :item)
                               (rt/transition :screen)])]})
 
 (defn- unless-leaving
@@ -1921,9 +1947,7 @@
   they're still flickering from the last one; and at none, game over."
      [[:lda :invincible]
       (gen/when-flag :zero
-                     [:dec :hearts]
-                     (gen/move :invincible [:imm invincible-frames])
-                     [:lda :hearts]
+                     (lose-heart)
                      (gen/when-flag :zero (rt/transition :title)))]))
 
   (def update-cave-things
@@ -1957,7 +1981,8 @@
                               ;; touching. Were they above it a frame ago? (their feet then no lower than its top, nearly)
                               [:lda :rt/temp] [:cmp :cave-feet]
                               (gen/if-flag :carry
-                                           [(objects/remove-it things)
+                                           [(play-sound :hit)
+                                            (objects/remove-it things)
                                             (gen/move16 :cave/vy [:imm (gen/fixed (- cave-bounce))])
                                             (gen/move :cave/on-ground [:imm 0])]
                                            (call hurt-by-beetle)))))]}))])))
@@ -2048,7 +2073,7 @@
   cave starts again (none left: game over)."
    [(rt/when-held :right (gen/move :facing [:imm (.indexOf art/directions :right)]))
     (rt/when-held :left (gen/move :facing [:imm (.indexOf art/directions :left)]))
-    (platformer/smb-move cave-body cave-physics)
+    (platformer/smb-move cave-body cave-physics (play-sound :jump))
     (platformer/move-body cave-body)
     ;; the door: is the player's middle in it?
     (rt/probe (gen/whole16 :cave/x) 8 (gen/whole :cave/y) 24)
@@ -2059,9 +2084,7 @@
     [:lda (gen/whole :cave/y)]
     [:cmp [:imm 192]]
     (gen/when-flag :carry
-                   [:dec :hearts]
-                   (gen/move :invincible [:imm invincible-frames])
-                   [:lda :hearts]
+                   (lose-heart)
                    (gen/if-flag :zero (rt/transition :title) (rt/restart)))]))
 
 (def show-in-cave
