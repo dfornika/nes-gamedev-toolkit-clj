@@ -81,7 +81,7 @@ jobs:
           npx playwright install --with-deps chromium
 
       - name: Check the page at a phone's size
-        run: node live/demo/smoke.mjs
+        run: DEMO_DEBUG=1 node live/demo/smoke.mjs
 
       - name: Keep the screenshots
         if: always()

@@ -113,6 +113,18 @@
                 (and (< -8 ahead 64) (< (abs (- (aget ram (+ ys i)) y)) 20)))))
           (range 12))))
 
+(defn ^:export debug-info
+  "What auto-play sees (for checking it from a browser's console)."
+  []
+  (when-let [{:keys [m builds version dir]} @app]
+    (let [b (builds version), ram (:ram m)
+          [types xs ys] (map #(addr b %) [:thing/type :thing/x :thing/y])]
+      (clj->js {:state (state-str (state-name m b)) :x (player-x m b)
+                :y (aget ram (inc (addr b :player/y))) :dir dir
+                :ahead (boolean (spike-ahead? m b (player-x m b) (or dir :right)))
+                :things (vec (for [i (range 12) :when (pos? (aget ram (+ types i)))]
+                               [(aget ram (+ types i)) (aget ram (+ xs i)) (aget ram (+ ys i))]))}))))
+
 (defn- auto-buttons
   "The buttons the demo player holds this frame: run to one wall and
   back, jump over spikes, and jump now and then to reach the girders."

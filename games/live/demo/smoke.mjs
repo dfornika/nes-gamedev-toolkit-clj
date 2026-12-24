@@ -85,6 +85,7 @@ try {
   let overs = 0, last = 'playing';
   for (let i = 0; i < 24; i++) {
     const st = await page.evaluate(() => document.body.dataset.state);
+    if (process.env.DEMO_DEBUG) console.log('     ' + JSON.stringify(await page.evaluate(() => cartridj.demo.debug_info())));
     if (st === 'game-over' && last !== 'game-over') overs++;
     last = st;
     if (i === 11) await shot('3-three-seconds-later');
