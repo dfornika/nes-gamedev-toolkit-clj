@@ -80,8 +80,11 @@ try {
   }
   check(rows.length === 4, 'four numbers in the before/after panel');
   await shot('2-right-after-swap');
+  const scoreAtSwap = await num('score');
   await page.waitForTimeout(3000);
   await shot('3-three-seconds-later');
+  console.log(`     score at the swap ${scoreAtSwap}, 3 s later ${await num('score')}` +
+              ` (auto-play may have lost a game in between)`);
 
   await page.tap('#swap');
   await page.waitForSelector('body[data-swaps="2"]');

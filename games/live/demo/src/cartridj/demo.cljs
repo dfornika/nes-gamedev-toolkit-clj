@@ -94,8 +94,28 @@
 ;; ---------------------------------------------------------------------------
 ;; Auto-play: something happens without a gamepad
 
+(def ^:private walker-type
+  "The pool's type number for a spiky walker (platform-kit's pool has
+  [:pickup :walker], numbered from 1)."
+  2)
+
+(defn- spike-ahead?
+  "Is a spiky walker just ahead of the hopper, at about its height?"
+  [m build x dir]
+  (let [ram (:ram m)
+        y (aget ram (inc (addr build :player/y)))
+        [types xs ys] (map #(addr build %) [:thing/type :thing/x :thing/y])]
+    (some (fn [i]
+            (when (== walker-type (aget ram (+ types i)))
+              (let [ahead (if (= dir :right)
+                            (- (aget ram (+ xs i)) x)
+                            (- x (aget ram (+ xs i))))]
+                (and (< -4 ahead 40) (< (abs (- (aget ram (+ ys i)) y)) 14)))))
+          (range 12))))
+
 (defn- auto-buttons
-  "The buttons the demo player holds this frame."
+  "The buttons the demo player holds this frame: run to one wall and
+  back, jump over spikes, and jump now and then to reach the girders."
   [{:keys [m builds version frames] :as st}]
   (let [b (builds version)
         state (state-name m b)
@@ -105,7 +125,9 @@
     (swap! app assoc :dir dir)
     (case state
       :playing (cond-> #{dir}
-                 (< (mod frames 64) 10) (conj :a))
+                 (or (and (spike-ahead? m b x dir) (< (mod frames 16) 12))
+                     (< (mod frames 96) 12))
+                 (conj :a))
       ;; the title and game over: press Start now and then
       (if (< (mod frames 60) 4) #{:start} #{}))))
 
