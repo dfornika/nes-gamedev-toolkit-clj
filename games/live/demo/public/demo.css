@@ -1,0 +1,56 @@
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: #111; color: #e8e8e8;
+  font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+main { max-width: 540px; margin: 0 auto; padding: 12px 12px 32px; }
+h1 { font-size: 1.25rem; margin: 4px 0 6px; }
+.intro { margin: 0 0 10px; color: #c8c8c8; }
+.small { font-size: 0.82rem; color: #a0a0a0; }
+a { color: #8cd0ff; }
+
+canvas {
+  display: block; width: 100%; aspect-ratio: 256 / 240; background: #000;
+  image-rendering: pixelated; image-rendering: crisp-edges; border-radius: 4px;
+}
+
+.status {
+  display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 8px 0;
+  font-size: 0.85rem; color: #bbb;
+}
+.status b { color: #fff; font-variant-numeric: tabular-nums; }
+
+button {
+  font: inherit; color: #fff; background: #2a2a2a; border: 1px solid #444;
+  border-radius: 10px; touch-action: none; user-select: none; -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+button:disabled { opacity: 0.5; }
+.swap {
+  display: block; width: 100%; padding: 14px; margin: 4px 0 8px;
+  font-size: 1.05rem; font-weight: 600; background: #b4531a; border-color: #e07a3a;
+}
+.swap:active { background: #d36a2a; }
+
+.proof {
+  background: #1c1c1c; border: 1px solid #333; border-radius: 8px; padding: 8px 10px;
+  font-size: 0.85rem;
+}
+.proof p { margin: 4px 0; }
+.proof table { border-collapse: collapse; width: 100%; margin: 4px 0; }
+.proof th, .proof td { text-align: left; padding: 2px 6px 2px 0; font-weight: normal; }
+.proof td { font-variant-numeric: tabular-nums; color: #fff; }
+.proof tr td:last-child { color: #8fe08f; }
+
+.pad {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  margin: 8px 0 12px;
+}
+.pad .dirs, .pad .actions { display: flex; gap: 10px; align-items: center; }
+.pad [data-button] { width: 60px; height: 60px; font-size: 1.4rem; }
+.pad .dirs, .pad .actions { gap: 8px; }
+.pad [data-button="a"] { border-radius: 50%; background: #7a1f2b; border-color: #b33a4a; }
+.pad .small-btn { width: 64px; height: 36px; font-size: 0.75rem; }
+.pad .down { background: #555; }
+.auto { padding: 8px 6px; font-size: 0.75rem; width: 76px; }

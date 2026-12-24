@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Hot-swapping Star Hopper</title>
+  <link rel="stylesheet" href="demo.css">
+</head>
+<body>
+  <main>
+    <h1>Hot-swapping Star Hopper</h1>
+    <p class="intro">Star Hopper, an NES game, on an emulator written in ClojureScript.
+      The orange button swaps a rebuilt version (faster run, new colours) into the console
+      while it plays. Nothing restarts: the score, position and frame count carry over.</p>
+
+    <canvas id="screen" width="256" height="240" aria-label="The game"></canvas>
+
+    <div class="status">
+      <span>Build: <b id="version">…</b></span>
+      <span>Score <b id="score">000</b></span>
+      <span>x <b id="x">0</b></span>
+      <span>Game frame <b id="game-frame">0</b></span>
+      <span>Frames run <b id="frames">0</b></span>
+      <span>Swaps <b id="swaps">0</b></span>
+    </div>
+
+    <button id="swap" class="swap" disabled>Swap in the faster build</button>
+
+    <div class="pad">
+      <div class="dirs">
+        <button data-button="left" aria-label="Left">◀</button>
+        <button data-button="right" aria-label="Right">▶</button>
+      </div>
+      <button id="auto" class="auto">Auto-play: on</button>
+      <div class="actions">
+        <button data-button="start" class="small-btn">START</button>
+        <button data-button="a" aria-label="Jump">A</button>
+      </div>
+    </div>
+
+    <div id="proof" class="proof"><p>Tap the orange button to swap. The numbers from just
+      before and just after will show here.</p></div>
+
+    <p id="loading" class="small"></p>
+    <p class="small">Keyboard: arrows to run, Z or Space to jump, Enter for Start. No sound yet:
+      the emulator has no audio chip.
+      Source: <a href="https://github.com/dfornika/nes-gamedev-toolkit-clj">nes-gamedev-toolkit-clj</a>
+      (games/live) and <a href="https://github.com/dfornika/nes-cljs">nes-cljs</a>.</p>
+  </main>
+  <script src="js/main.js"></script>
+</body>
+</html>

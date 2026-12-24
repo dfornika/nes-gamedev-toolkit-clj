@@ -34,6 +34,21 @@ drive nes-cljs's console (`nes.machine`) from outside.
   the game playing as it was; `{:restart-if-refused? true}` starts the
   new build afresh instead. Nothing happens until `watch!`.
 
+- **`cartridj.demo`** (in `demo/`): a page that shows the hot-swap with
+  no REPL, for a phone as much as a computer. Star Hopper plays by itself
+  (or with the on-screen pad), and a button swaps in a faster build with
+  new colours while it runs; a panel shows the score, the hopper's spot
+  and the frame counter just before and just after. Both builds are made
+  in the page when it opens. Its own build and alias, so nothing else
+  changes:
+
+      npm run demo                       # builds target/demo/public
+      python3 -m http.server -d target/demo/public   # or any static server
+
+  `.github/workflows/demo.yml` builds it, checks it in headless Chromium
+  at a phone's size (`demo/smoke.mjs`, screenshots kept with the run) and,
+  on main, publishes it to GitHub Pages.
+
 Their tests run with the games' (`npm run test:node`, from `games/`).
 The reference frames are in `test/frames`; after a change that's meant to
 change the pictures, save new ones with
