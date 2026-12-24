@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "clojure -M:app -m shadow.cljs.devtools.cli watch app",
     "live": "clojure -M:live -m shadow.cljs.devtools.cli watch live",
+    "demo": "clojure -M:demo -m shadow.cljs.devtools.cli release demo && cp live/demo/public/* target/demo/public/",
     "test:node": "clojure -M -m shadow.cljs.devtools.cli compile test && node target/test/test.js"
   },
   "dependencies": {

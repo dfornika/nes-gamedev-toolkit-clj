@@ -22,6 +22,15 @@
                                   :entries [nes.main cartridj.live]}}
                  :devtools {:repl-init-ns cartridj.repl
                             :preloads [nes.dev.portal]}}
+          ;; The hot-swap demo page (npm run demo; see cartridj.demo):
+          ;; Star Hopper with a button that swaps a faster build in while
+          ;; it plays. Published to GitHub Pages by .github/workflows/demo.yml.
+          ;; Relative asset path, so it works under any folder.
+          :demo {:target :browser
+                 :output-dir "target/demo/public/js"
+                 :asset-path "js"
+                 :modules {:main {:init-fn cartridj.demo/init}}
+                 :release {:compiler-options {:optimizations :simple}}}
           :test {:target :node-test
                  :output-to "target/test/test.js"
                  :ns-regexp "^(cartridj|catch|hello|hopper|tower|star-run|ladder|alienscape|poco)\\..*-test$"
