@@ -89,6 +89,8 @@ try {
 
   // the touch pad takes over from auto-play
   await page.tap('[data-button="a"]');
+  await page.waitForFunction(() => document.getElementById('auto').textContent.startsWith('Auto-play: off'),
+                             null, {timeout: 2000}).catch(() => {});
   check((await text('auto')).startsWith('Auto-play: off'), 'a tap on the pad turns auto-play off');
 
   check(errors.length === 0, 'no errors on the page' + (errors.length ? ': ' + errors.join(' | ') : ''));
