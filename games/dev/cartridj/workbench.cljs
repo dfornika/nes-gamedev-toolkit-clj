@@ -8,21 +8,29 @@
     (save! (catch.core/build))     ; download it as a .nes file
     (save-names! (catch.core/build)) ; ...and its names file
     (save-edn! :source)            ; the loaded game's program, as EDN text
+    (hot-swap! (catch.core/build)) ; the new code into the running game,
+                                   ; keeping its state (see cartridj.hotswap)
 
   Needs nes-cljs's app running in the page (the :dev alias puts nes-cljs
   on the classpath). Not wired into a shadow-cljs build yet."
   (:require [cartridj.debug-info :as names]
+            [cartridj.hotswap :as hotswap]
             [cartridj.rom-edn :as rom-edn]
             [nes.app.console :as console]
             [nes.app.current :as current]
             [nes.inspect.debug-info :as debug-info]
             [nes.emulator :as emu]
+            [nes.emulator.machine :as machine-emu]
             [nes.inspect.overlay :as overlay]
             [nes.rom :as rom]))
 
 ;; What `build` returned for the games played here, by ROM hash, so their
 ;; source can be saved later. {sha1 built}
 (defonce ^:private built-games (atom {}))
+
+;; What `play!` (or `hot-swap!`) last put in the console: the build that's
+;; running, for `hot-swap!` to swap from.
+(defonce ^:private playing (atom nil))
 
 (defn install!
   "Tell nes-cljs what's known about a built game (what its `build`
@@ -50,7 +58,39 @@
   [built]
   (let [built (if (map? built) built {:rom built})]
     (console/load-bytes! (or (:name built) "built.nes") (install! built))
+    (reset! playing built)
     (count (:rom built))))
+
+(defn hot-swap!
+  "Swap `built` (what a game's `build` returns) into the game that's
+  running, keeping its state: the code, the tiles and the palettes change,
+  and the variables keep their values (see cartridj.hotswap). The game
+  must have been started with `play!`, on NES.cljs's own console (not
+  jsnes), and `built` must be the same size of cartridge. `opts` as for
+  hotswap/swap! ({:restart? true} to enter the current state again).
+  Returns the swap's report: which variables were copied, and which
+  started afresh.
+
+  Reset carries on with the new code; loading the game again (or the
+  console's reload) goes back to the build `play!` started with."
+  ([built] (hot-swap! built {}))
+  ([built opts]
+   (let [e (current/emulator-instance)
+         old @playing]
+     (when-not (instance? machine-emu/MachineEmulator e)
+       (throw (ex-info "Hot-swapping needs NES.cljs's own console, not jsnes: switch to it and play! the game again" {})))
+     (when-not (and old (:labels old))
+       (throw (ex-info "Start the game with play! first, so the swap knows what's running" {})))
+     (let [^js st (:state e)
+           old-sha1 (rom/rom-hash (.-file st))
+           report (hotswap/swap! (.-m st) old built opts)
+           bytes (install! built)]
+       ;; the console still knows the game by the old ROM's hash: give its
+       ;; inspectors the new names under that too
+       (debug-info/install! old-sha1 (names/data built))
+       (set! (.-file st) bytes)
+       (reset! playing built)
+       report))))
 
 ;; ---------------------------------------------------------------------------
 ;; Saving cartridges as files
