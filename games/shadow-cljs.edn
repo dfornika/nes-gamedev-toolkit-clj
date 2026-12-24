@@ -11,6 +11,17 @@
                 ;; the REPL starts with everything at hand: see cartridj.repl
                 :devtools {:repl-init-ns cartridj.repl
                            :preloads [nes.dev.portal]}}
+          ;; :app, plus every game and cartridj.live, which rebuilds the game
+          ;; you're watching and swaps it in when you save a file (npm run
+          ;; live; see cartridj.live). Its own output folder, so it never
+          ;; mixes with :app's; one of the two at a time on port 9500.
+          :live {:target :browser
+                 :output-dir "target/live/public/js"
+                 :asset-path "/js"
+                 :modules {:main {:init-fn nes.main/init
+                                  :entries [nes.main cartridj.live]}}
+                 :devtools {:repl-init-ns cartridj.repl
+                            :preloads [nes.dev.portal]}}
           :test {:target :node-test
                  :output-to "target/test/test.js"
                  :ns-regexp "^(cartridj|catch|hello|hopper|tower|star-run|ladder|alienscape|poco)\\..*-test$"

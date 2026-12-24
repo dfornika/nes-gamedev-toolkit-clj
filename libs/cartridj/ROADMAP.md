@@ -69,7 +69,11 @@ and after (compare the bytes).
   cels.
 - **A watcher** that re-imports when a source file changes and reloads the game.
   Pair it with hot-swapping (below) and drawing a tile shows up in the running
-  game.
+  game. (**Started** for code: `games/live`'s `cartridj.watch`, run in the
+  browser by `cartridj.live` (`npm run live`), rebuilds the game you're
+  watching when shadow-cljs reloads a saved file and hot-swaps it in. Not
+  yet for art: an edited PNG or `.aseprite` file isn't watched, and the
+  importers run on the JVM.)
 - **Crossing Windows and WSL** (**done** as a script: poco's `bin/fetch-art`): the editor runs on Windows, the code on WSL.
   WSL reaches Windows files easily (`/mnt/c/...`), and the other way is
   awkward, so the simple way is a script that copies the source files from a

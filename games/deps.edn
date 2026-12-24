@@ -28,4 +28,9 @@
  ;; resources (index.html, CSS, the sample ROMs) from its deps.edn.
  {:app {:extra-paths ["target/app" "dev" "../../nes-cljs/src/dev"]
         :extra-deps {binaryage/devtools {:mvn/version "1.0.7"}
-                     djblue/portal {:mvn/version "0.65.0"}}}}}
+                     djblue/portal {:mvn/version "0.65.0"}}}
+  ;; The :live build (npm run live): the same, with target/live in place
+  ;; of target/app, so the page gets :live's js/main.js
+  :live {:extra-paths ["target/live" "dev" "../../nes-cljs/src/dev"]
+         :extra-deps {binaryage/devtools {:mvn/version "1.0.7"}
+                      djblue/portal {:mvn/version "0.65.0"}}}}}
