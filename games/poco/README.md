@@ -30,6 +30,7 @@ Change something, save, run that line again: a new game, in under a second.
 | `src/cljc/poco/menu.cljc` | **The items screen's layout** (slots, where the words go). |
 | `src/cljc/poco/talk.cljc` | **What the game says** in its window: finding an item, signs (a screen's `:sign` in `world.cljc`), and people (`:says`). See "Talking". |
 | `src/cljc/poco/story.cljc` | **What the game remembers**, and what people say because of it (their `:talks` in `world.cljc`). See "The story". |
+| `src/cljc/poco/sounds.cljc` | **The sound effects**, as data: each one's channel, pitch, how fast it fades and how it slides. See "Sounds". |
 | `src/cljc/poco/core.cljc` | **The rules**: walking speed (`walk-speed`), how fast the legs move (`frames-per-step`), the player's feet. |
 | `resources/assets/sprites/{player,enemies}/*.png` | **The player and the enemies**, drawn in Aseprite (16x32, one file per picture; `player.ase`, `teenager-01.ase`... are the Aseprite files they come from). They share the four sprite palettes, so they're imported together. The NPCs and the items are drawn in `sprites/npcs` and `sprites/items`, and aren't in the game yet. | |
 
@@ -257,6 +258,8 @@ They have to use the colors of one of the player's palettes. The first and last 
 which saves tiles, but they don't have to be. `art/slash-places` says where they go. The pictures of
 the player holding the sword are `player-sword-08.png` and so on: the swing's pictures, with a sword for the stick
 (`:sword` in `sprites/player/poses.edn`).
+
+**Sounds:** the stick and the sword swish, a hit thumps, a teenager explodes, coins ring, and words tick as they're typed. Each is a line in `poco/sounds.cljc`: one burst of four numbers to the sound chip, which fades it and slides its pitch by itself. To add one, give it a line there and put `(play-sound :its-name)` in `core.cljc` where it happens (it changes only A). A sound cuts off the one before it on its channel. The triangle channel is kept free for music. The Sound tab in NES.cljs, on its own console, shows each channel as it plays.
 
 ## Looking inside
 

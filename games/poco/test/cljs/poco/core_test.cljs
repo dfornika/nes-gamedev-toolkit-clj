@@ -10,6 +10,9 @@
             [poco.blocks :as blocks]
             [poco.menu :as menu]
             [poco.room :as room]
+            [poco.sounds :as sounds]
+            [cartridj.hardware :as hw]
+            [cartridj.sound :as sound]
             [cartridj.screen :as screen]
             [cartridj.tileset :as tileset]
             [poco.check :as check]
@@ -1844,3 +1847,75 @@
         (harness/frame! m)
         (swap! fastest max (let [hi (harness/peek-at m (inc (addr m :cave/vy)))] (if (> hi 127) 0 hi))))
       (is (= 4 @fastest) "falling at most 4 pixels a frame"))))
+
+;; ---------------------------------------------------------------------------
+;; Sounds
+
+(defn- hush!
+  "Forget what's been written to the sound chip's registers."
+  [m]
+  (doseq [a (range 0x4000 0x4010)] (harness/poke-at! m a 0xEE)))
+
+(defn- playing
+  "The effects whose registers are what the game last wrote to their channels."
+  [m]
+  (set (for [[id {:keys [channel] :as effect}] sounds/effects
+             :let [base (hw/registers channel)]
+             :when (= (sound/registers effect) (map #(harness/peek-at m (+ base %)) (range 4)))]
+         id)))
+
+(defn- heard
+  "The sounds that `n` frames of `m` start, one set a frame, the empty ones left out."
+  [m n]
+  (vec (remove empty? (for [_ (range n)] (do (hush! m) (harness/frame! m) (playing m))))))
+
+(deftest every-sound-is-different
+  (is (apply distinct? (map (juxt :channel sound/registers) (vals sounds/effects)))))
+
+(deftest fighting-sounds
+  (let [m (in-the-park! 4 :right)]
+    (hush! m)
+    (tap! m :b)
+    (is (= #{:hit} (playing m)) "a hit cuts off the swish")
+    (is (= [] (heard m 24)) "once, not every frame")
+    (tap! m :b) (harness/frames! m 24)
+    (hush! m)
+    (tap! m :b)
+    (is (= #{:boom} (playing m)) "the last one")
+    (harness/frames! m 60)
+    (walk! m :left 30)
+    (hush! m)
+    (tap! m :b)
+    (is (= #{:swing} (playing m)) "nobody there")
+    (harness/frames! m 24)
+    (harness/poke-at! m :items (bit-or (harness/peek-at m :items) (menu/item-bit :sword)))
+    (hush! m)
+    (tap! m :b)
+    (is (= #{:slash} (playing m)))))
+
+(deftest getting-hurt-has-a-sound
+  (doseq [[hearts expected] [[3 :hurt] [1 :over]]]
+    (let [m (in-the-park! 0 :right)]
+      (harness/poke-at! m :hearts hearts)
+      (harness/poke-at! m :invincible 0)
+      (is (= #{expected} (first (heard m 5))) (str hearts " hearts")))))
+
+(deftest words-tick
+  (let [m (go-to! (game) house 104 112)]
+    (harness/poke-at! m :message (talk/number [:have-one]))
+    (harness/poke-at! m :rt/next 3)
+    (harness/frames! m 2)
+    (is (= :talk (state m)))
+    (let [ticks (heard m 40)]
+      (is (every? #{#{:letter}} ticks))
+      (is (<= 6 (count ticks) 10) "every other letter, a letter every other frame"))
+    (harness/hold! m :a) (harness/frame! m) (harness/hold! m)
+    (is (= [] (heard m 60)) "but not when hurried along")))
+
+(deftest the-items-screen-ticks
+  (let [m (game)]
+    (tap! m :start) (harness/frames! m 3)
+    (hush! m)
+    (is (= #{} (playing m)))
+    (tap! m :right)
+    (is (= #{:cursor} (playing m)))))
