@@ -14,6 +14,26 @@ drive nes-cljs's console (`nes.machine`) from outside.
   loop. At the REPL, `(hot-swap! (hopper.core/build))` (see
   `cartridj.workbench`).
 
+- **`cartridj.watch`**: rebuild a game and swap it in each time its
+  source changes. In the browser that's **`cartridj.live`** (in `dev/`),
+  in its own build, so nothing changes for `npm run dev`:
+
+      npm run live                      # http://localhost:9500, then:
+      npx shadow-cljs cljs-repl live    # a REPL in the page
+
+      (cartridj.live/watch! #(hopper.core/build))   ; play it and watch
+      ;; edit and save games/hopper/src/cljc/hopper/core.cljc: the running
+      ;; game changes, keeping its state (messages in the browser console)
+      (cartridj.live/log)                            ; what each save did
+      (cartridj.live/unwatch!)
+
+  The :live build has every game in it, so shadow-cljs reloads a game's
+  namespace when its file is saved; `cartridj.live`'s after-load hook then
+  builds the game again and, if the ROM changed, swaps it in. A build
+  that throws, or that can't be swapped in (a bigger cartridge), leaves
+  the game playing as it was; `{:restart-if-refused? true}` starts the
+  new build afresh instead. Nothing happens until `watch!`.
+
 Their tests run with the games' (`npm run test:node`, from `games/`).
 The reference frames are in `test/frames`; after a change that's meant to
 change the pictures, save new ones with

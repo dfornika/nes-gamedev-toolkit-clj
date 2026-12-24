@@ -155,6 +155,11 @@ jobs:
       - name: Unit tests (Node)
         run: npm run test:node
 
+      # The :live build (npm run live: nes-cljs's app with every game and
+      # cartridj.live's save-and-swap watcher) compiles
+      - name: Compile the live build
+        run: clojure -M:live -m shadow.cljs.devtools.cli compile live
+
       - name: Alienscape importer test (JVM)
         working-directory: games/alienscape
         run: clojure -M:test-jvm
