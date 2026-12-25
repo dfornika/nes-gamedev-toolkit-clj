@@ -45,9 +45,10 @@ drive nes-cljs's console (`nes.machine`) from outside.
       npm run demo                       # builds target/demo/public
       python3 -m http.server -d target/demo/public   # or any static server
 
-  `.github/workflows/demo.yml` builds it, checks it in headless Chromium
+  `.github/workflows/site.yml` builds it, checks it in headless Chromium
   at a phone's size (`demo/smoke.mjs`, screenshots kept with the run) and,
-  on main, publishes it to GitHub Pages.
+  on main, publishes it to GitHub Pages, in the `demo` folder of the
+  documentation site (`docs/`).
 
 Their tests run with the games' (`npm run test:node`, from `games/`).
 The reference frames are in `test/frames`; after a change that's meant to

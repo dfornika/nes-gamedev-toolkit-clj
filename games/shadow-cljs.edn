@@ -24,7 +24,7 @@
                             :preloads [nes.dev.portal]}}
           ;; The hot-swap demo page (npm run demo; see cartridj.demo):
           ;; Star Hopper with a button that swaps a faster build in while
-          ;; it plays. Published to GitHub Pages by .github/workflows/demo.yml.
+          ;; it plays. Published to GitHub Pages by .github/workflows/site.yml.
           ;; Relative asset path, so it works under any folder.
           :demo {:target :browser
                  :output-dir "target/demo/public/js"

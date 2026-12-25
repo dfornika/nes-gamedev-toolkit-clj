@@ -11,7 +11,7 @@
   download but this script.
 
   Its own build (:demo in shadow-cljs.edn, the :demo alias in deps.edn),
-  published to GitHub Pages by .github/workflows/demo.yml. Nothing else
+  published to GitHub Pages by .github/workflows/site.yml. Nothing else
   uses it: no game, no part of cartridj and nothing in nes-cljs changes
   because of it.
 
