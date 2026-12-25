@@ -1,0 +1,56 @@
+# Testing and hot-swapping
+
+Generated code can be run without an emulator window, so games can have
+ordinary tests. These tools are ClojureScript and run in Node. The games' tests
+need a copy of [nes-cljs](https://github.com/dfornika/nes-cljs) next to this
+repository.
+
+```bash
+cd games
+npm install
+npm run test:node
+```
+
+## Test a game's logic
+
+[`zeropage.harness`](https://github.com/dfornika/nes-gamedev-toolkit-clj/blob/main/libs/zeropage/test/cljs/zeropage/harness.cljs)
+runs a game's program on a 6502 and lets you hold buttons and look at variables
+by name:
+
+```clojure
+(let [m (harness/boot! (harness/console (hello/build)))]
+  (harness/hold! m :a)
+  (harness/frames! m 3)
+  (is (= 1 (harness/peek-at m :color))))
+```
+
+It counts processor cycles too, so a test can check that a frame's work fits in
+a frame. `run-routine` tests one piece of code by itself.
+
+## Test what's on screen
+
+[`cartridj.frames`](https://github.com/dfornika/nes-gamedev-toolkit-clj/blob/main/games/live/src/cartridj/frames.cljs)
+plays a game on NES.cljs's console, picture chip included, and saves what it
+drew:
+
+```clojure
+(def m (frames/machine (:rom (hopper/build))))
+(frames/run! m [[30 #{}] [2 #{:start}] [60 #{:right}]])
+(frames/write-png! "hopper.png" (frames/picture m))
+```
+
+The screenshots on this site were made that way.
+
+## Hot-swapping
+
+You can put a new build into a game that's running, without starting it again.
+Variables are matched by name between the two builds, so the player stays where
+they were and the score is kept.
+
+[Try it in your browser](https://dfornika.github.io/nes-gamedev-toolkit-clj/demo/),
+or use it on your own code with
+[live coding](getting-started.md#live-coding-in-the-browser). If you're playing
+a game from the REPL, `(hot-swap! (hopper.core/build))` does it once.
+
+Two limits for now: both builds must be the same size of cartridge, and a
+variable whose type has changed starts again at 0.

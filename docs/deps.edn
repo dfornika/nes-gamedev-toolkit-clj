@@ -1,0 +1,6 @@
+{:paths ["."]
+ :deps {io.github.dfornika/zeropage {:local/root "../libs/zeropage"}
+        io.github.dfornika/cartridj {:local/root "../libs/cartridj"}
+        org.commonmark/commonmark {:mvn/version "0.24.0"}
+        org.commonmark/commonmark-ext-gfm-tables {:mvn/version "0.24.0"}
+        org.commonmark/commonmark-ext-heading-anchor {:mvn/version "0.24.0"}}}

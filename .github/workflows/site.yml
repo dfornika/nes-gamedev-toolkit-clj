@@ -1,32 +1,37 @@
-# The hot-swap demo page (games/live/demo, cartridj.demo): build it, check
-# it in headless Chromium at a phone's size, and on main publish it to
-# GitHub Pages. Nothing else in the repository is published or changed by
-# this: the site is only target/demo/public.
+# The website: the documentation (docs/) with the hot-swap demo page
+# (games/live/demo, cartridj.demo) in its demo/ folder. Build both, check
+# the demo in headless Chromium at a phone's size, and on main publish them
+# to GitHub Pages. Nothing else in the repository is published by this.
+#
+# They're one workflow because a repository has one Pages site: publishing
+# replaces all of it.
 #
 # One-time setup, for the deploy: in the repository's Settings -> Pages,
 # set "Source" to "GitHub Actions". Until then the deploy job fails and
 # the build job still passes.
 
-name: Hot-swap demo
+name: Site
 
 on:
   push:
     paths:
+      - "docs/**"
       - "games/**"
       - "libs/**"
-      - ".github/workflows/demo.yml"
+      - ".github/workflows/site.yml"
   pull_request:
     paths:
+      - "docs/**"
       - "games/**"
       - "libs/**"
-      - ".github/workflows/demo.yml"
+      - ".github/workflows/site.yml"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: demo-${{ github.ref }}
+  group: site-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -66,8 +71,13 @@ jobs:
             ~/.m2/repository
             ~/.gitlibs
             ~/.deps.clj
-          key: clj-${{ runner.os }}-${{ hashFiles('libs/*/deps.edn', 'games/*/deps.edn') }}
+          key: clj-${{ runner.os }}-${{ hashFiles('libs/*/deps.edn', 'games/*/deps.edn', 'docs/deps.edn') }}
           restore-keys: clj-${{ runner.os }}-
+
+      # Fails on a broken link, or if the tutorial's game doesn't build
+      - name: Build the documentation
+        working-directory: docs
+        run: clojure -X build/site
 
       - run: npm ci
 
@@ -91,11 +101,14 @@ jobs:
           path: games/target/demo/shots
           if-no-files-found: ignore
 
+      - name: Put the demo in the site
+        run: cp -r target/demo/public ../docs/target/site/demo
+
       - name: Upload the site
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@v5
         with:
-          path: games/target/demo/public
+          path: docs/target/site
 
   deploy:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'

@@ -29,7 +29,7 @@
   reads the PNG, and `with-sources`, which fills the pixels in).
 
   Nothing here reads files: games read their EDN (in ClojureScript, when
-  the game is compiled: see poco.util/inline-edn-resource), and hand the
+  the game is compiled: with a macro that reads the file), and hand the
   data over. Every function takes `where`, a few words that say what's being
   read (\"items.edn\"), so that a mistake in the data says where it is."
   (:require [clojure.string :as str]
