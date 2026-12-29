@@ -1,6 +1,7 @@
 {:paths ["src/cljc" "src/clj" "resources"]
  :deps {io.github.dfornika/zeropage {:local/root "../../libs/zeropage"}
-        io.github.dfornika/cartridj {:local/root "../../libs/cartridj"}}
+        io.github.dfornika/cartridj {:local/root "../../libs/cartridj"}
+        io.github.dfornika/asset-tools {:local/root "../../libs/asset-tools"}}
  :aliases
  {:dev {:extra-paths ["../dev"]
         :extra-deps {io.github.dfornika/nes-cljs {:local/root "../../../nes-cljs"}

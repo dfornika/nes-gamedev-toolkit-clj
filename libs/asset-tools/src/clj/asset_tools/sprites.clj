@@ -1,4 +1,4 @@
-(ns cartridj.sprites
+(ns asset-tools.sprites
   "Turning pictures of sprites (PNG files) into data a game builds from.
   JVM only: it runs when you prepare a game's art, and writes Clojure data
   (EDN) that the game reads when it's built, so building needs no PNG
@@ -42,7 +42,7 @@
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
             [cartridj.palette :as palette]
-            [cartridj.png :as png]))
+            [asset-tools.png :as png]))
 
 (def ^:private tables
   {:aseprite palette/rgb-palette-aseprite

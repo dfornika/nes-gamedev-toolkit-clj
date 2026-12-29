@@ -56,13 +56,13 @@ and after (compare the bytes).
 
 ## 2. The asset pipeline
 
-- **Tilesheet importer** (**done**: `cartridj.sheets`; poco's `clojure -T:build
+- **Tilesheet importer** (**done**: `asset-tools.sheets`; poco's `clojure -T:build
   tiles`): a PNG with a grid of cells, each drawing's `:source` naming its cell.
   Draw tiles in a pixel editor instead of ASCII. Still to do: items, from
   sheets too.
-- **Pictures drawn whole** (**done**: `cartridj.pictures`; poco's `clojure -T:build pictures`): a house on a
+- **Pictures drawn whole** (**done**: `asset-tools.pictures`; poco's `clojure -T:build pictures`): a house on a
   canvas, cut into blocks and tiles.
-- **`.aseprite` files read directly** (**started**: `cartridj.ase`, used for the pictures; not yet for
+- **`.aseprite` files read directly** (**started**: `asset-tools.ase`, used for the pictures; not yet for
   tilesheets and sprites) (LibreSprite writes them too): frames
   are poses, tags are animations, so there's no export step to forget. The
   file format is documented; parsing it takes a chunk reader and zlib for the

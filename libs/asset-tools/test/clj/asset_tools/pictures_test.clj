@@ -1,12 +1,12 @@
-(ns cartridj.pictures-test
+(ns asset-tools.pictures-test
   "Cutting freehand pictures into blocks, on small ones made here, and
   reading them from Aseprite files (also made here, a byte at a time)."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.test :refer [deftest is testing]]
-            [cartridj.ase :as ase]
+            [asset-tools.ase :as ase]
             [cartridj.palette :as palette]
-            [cartridj.pictures :as pictures])
+            [asset-tools.pictures :as pictures])
   (:import [java.io ByteArrayOutputStream File]
            [java.nio.file Files]
            [java.nio.file.attribute FileAttribute]

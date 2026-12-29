@@ -1,11 +1,11 @@
-(ns cartridj.sheets-test
+(ns asset-tools.sheets-test
   "The sheet importer, on small pictures made here. JVM only: it reads PNGs."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.test :refer [deftest is testing]]
             [cartridj.assets :as assets]
             [cartridj.palette :as palette]
-            [cartridj.sheets :as sheets])
+            [asset-tools.sheets :as sheets])
   (:import [java.awt.image BufferedImage]
            [javax.imageio ImageIO]
            [java.nio.file Files]

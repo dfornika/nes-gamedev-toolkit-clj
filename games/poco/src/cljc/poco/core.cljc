@@ -328,7 +328,7 @@
 
 (def ^:private guest-palettes
   "Inside draw-screen: load the sprite palettes of the guest character
-  that's in this screen (see cartridj.sprites): the people and enemies of the
+  that's in this screen (see asset-tools.sprites): the people and enemies of the
   screen need theirs, in the slots after the player's. A screen can have one
   guest's palettes, not two."
   [(for [slot (range (quot room/guest-colors 3))

@@ -1,7 +1,7 @@
 // NES check: will this house work in the game? For LibreSprite 1.3 (File > Scripts > nes-check).
 //
 // It cuts the drawing into 16x16 blocks exactly where `clojure -T:build pictures` will
-// (cartridj.pictures: this is the same steps), and shows them, with
+// (asset-tools.pictures: this is the same steps), and shows them, with
 //   red boxes     round blocks that can't work: too many colors, or a color the NES hasn't got
 //   yellow boxes  round blocks that need a second palette of the house's own: there's room for one
 // Then it says which palettes the house needs, and how many tiles it takes.

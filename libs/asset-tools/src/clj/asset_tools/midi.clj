@@ -1,4 +1,4 @@
-(ns cartridj.midi
+(ns asset-tools.midi
   "Turns a MIDI file into a tune the NES can play: notes for
   cartridj.sound/song, [[:c4 30] [:rest 10] ...], each with how many
   frames it lasts.

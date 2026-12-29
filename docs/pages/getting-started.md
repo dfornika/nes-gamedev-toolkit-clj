@@ -57,6 +57,7 @@ and swapped in while it runs, and the player and score stay as they were.
 | --- | --- |
 | `libs/zeropage` | The 6502 assembler, code generators and test harness |
 | `libs/cartridj` | The NES part: memory, graphics, runtime, sound, ROM files |
+| `libs/asset-tools` | Turning pictures and MIDI files into data a game builds from |
 | `games` | The [sample games](samples.md) |
 | `games/live` | The frame runner and hot-swapping |
 | `docs` | These pages |

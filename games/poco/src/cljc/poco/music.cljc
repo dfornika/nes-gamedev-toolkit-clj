@@ -6,7 +6,7 @@
 
     clojure -T:build music
 
-  which writes resources/assets/songs.edn (see cartridj.midi), what the game
+  which writes resources/assets/songs.edn (see asset-tools.midi), what the game
   is built from. A place with no tune is quiet.
 
   A tune starts when the player arrives in its place, goes round and round,

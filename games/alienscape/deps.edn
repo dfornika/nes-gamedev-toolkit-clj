@@ -1,6 +1,7 @@
 {:paths ["src/cljc" "src/clj" "resources"]
  :deps {io.github.dfornika/zeropage {:local/root "../../libs/zeropage"}
         io.github.dfornika/cartridj {:local/root "../../libs/cartridj"}
+        io.github.dfornika/asset-tools {:local/root "../../libs/asset-tools"}
         io.github.dfornika/hopper {:local/root "../hopper"}
         io.github.dfornika/platform-kit {:local/root "../platform-kit"}}
  :aliases

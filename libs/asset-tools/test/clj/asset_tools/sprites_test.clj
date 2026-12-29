@@ -1,10 +1,10 @@
-(ns cartridj.sprites-test
+(ns asset-tools.sprites-test
   "The sprite importer, on small pictures made here. JVM only: it reads PNGs."
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [cartridj.palette :as palette]
-            [cartridj.sprites :as sprites])
+            [asset-tools.sprites :as sprites])
   (:import [java.awt.image BufferedImage]
            [javax.imageio ImageIO]
            [java.nio.file Files]

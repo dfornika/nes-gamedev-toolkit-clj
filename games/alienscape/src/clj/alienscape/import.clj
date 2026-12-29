@@ -9,7 +9,7 @@
   (:require [clojure.java.io :as io]
             [clojure.pprint :as pprint]
             [clojure.string :as str]
-            [cartridj.png :as png]))
+            [asset-tools.png :as png]))
 
 (def pack "resources/assets/hexanys-alienscape/")
 (def output "src/cljc/alienscape/art.cljc")

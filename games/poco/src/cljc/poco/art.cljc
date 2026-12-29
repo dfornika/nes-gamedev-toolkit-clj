@@ -79,7 +79,7 @@
 
 (def guest-palettes
   "{character [palette ...]}: the sprite palettes a character brings, in
-  the slots after the shared ones (see cartridj.sprites). A screen that shows
+  the slots after the shared ones (see asset-tools.sprites). A screen that shows
   the character loads them: see poco.core/show-screen."
   (:guests art))
 

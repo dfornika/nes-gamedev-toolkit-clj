@@ -120,7 +120,7 @@
 
 (defn from-tiles
   "A screen from art that's already tiles (a picture turned into tiles by
-  cartridj.png, say), rather than drawn with metatiles:
+  asset-tools.png, say), rather than drawn with metatiles:
 
     :grid            960 tile numbers, row by row
     :tile-base       where those tiles start in the cartridge (default 0)
