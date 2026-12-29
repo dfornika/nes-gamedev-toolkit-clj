@@ -6,7 +6,7 @@
 #    through the same interface (npm run test:node-nes), which needs
 #    nes-cljs as a sibling checkout.
 # 2. cartridj: its portable (.cljc) tests on the JVM. These also build the
-#    catch and hello games, to check ROM output.
+#    catch and hello games, to check ROM output. Then art-tools' tests.
 # 3. games: each game builds its ROM and names file, its ClojureScript
 #    tests run in Node (all in one build: see games/deps.edn), and
 #    alienscape's importer test runs on the JVM.
@@ -110,6 +110,10 @@ jobs:
 
       - name: Unit tests (JVM)
         run: clojure -M:test:test-jvm
+
+      - name: Art tools tests (JVM)
+        working-directory: libs/art-tools
+        run: clojure -M:test
 
   games:
     runs-on: ubuntu-latest

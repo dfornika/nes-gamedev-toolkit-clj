@@ -15,6 +15,8 @@ file that runs in an emulator.
   data, with code generators, subroutines and a test harness.
 - [`libs/cartridj`](libs/cartridj): what an NES game needs on top of that.
   Memory, graphics, screens, a game loop, sound, art importers and ROM files.
+- [`libs/art-tools`](libs/art-tools): turns art that was not made for the NES into a
+  first draft in its colors, to clean up by hand.
 - [`games`](games): small sample games, from a cartridge that does nothing up
   to a scrolling platformer.
 

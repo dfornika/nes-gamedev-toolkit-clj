@@ -2,7 +2,7 @@
   "Builds the documentation site into target/site: clojure -X build/site
 
   The pages are Markdown files in pages/. The reference is made here, from
-  the docstrings of zeropage and cartridj, so it's always what the code
+  the docstrings of the libraries in libs/, so it's always what the code
   says. (Only what loads on the JVM: the ClojureScript tools, for tests and
   hot-swapping, are described in pages/testing.md.)"
   (:require [clojure.java.io :as io]
@@ -72,7 +72,8 @@
 (def ^:private libraries
   [["zeropage" "../libs/zeropage/src/cljc"]
    ["cartridj" "../libs/cartridj/src/cljc"]
-   ["cartridj" "../libs/cartridj/src/clj"]])
+   ["cartridj" "../libs/cartridj/src/clj"]
+   ["art-tools" "../libs/art-tools/src/clj"]])
 
 (defn- namespaces
   "The library's namespaces that have something in them:

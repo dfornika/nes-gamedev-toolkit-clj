@@ -100,10 +100,10 @@ them, and write data that the game is built from:
 If a picture uses more colors than the NES can show there, you get an error that
 says where. Your art isn't repainted unless you ask.
 
-To ask, for art that wasn't drawn for the NES, use
-[`cartridj.convert`](reference/cartridj.convert.html). It finds palettes that suit
-a picture and repaints it in them, as a first draft for you to clean up in a
-pixel editor. The importers above take the result as it is. In `libs/cartridj`:
+For art that wasn't drawn for the NES, there's a separate library, `libs/art-tools`.
+[`art-tools.convert`](reference/art-tools.convert.html) finds palettes that suit a
+picture and repaints it in them, as a first draft for you to clean up in a pixel
+editor. The importers above take the result as it is. In `libs/art-tools`:
 
 ```bash
 clojure -X:convert :in '"house.png"' :out '"target/convert/house"'

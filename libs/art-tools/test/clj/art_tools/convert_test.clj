@@ -1,8 +1,8 @@
-(ns cartridj.convert-test
+(ns art-tools.convert-test
   "Converting pixel art to the NES's colors, on small pictures made here."
   (:require [clojure.java.io :as io]
             [clojure.test :refer [deftest is testing]]
-            [cartridj.convert :as convert]
+            [art-tools.convert :as convert]
             [cartridj.palette :as palette]
             [cartridj.pictures :as pictures]
             [cartridj.png :as png]

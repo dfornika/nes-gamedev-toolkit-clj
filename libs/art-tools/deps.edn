@@ -1,0 +1,9 @@
+;; Preparing art before a game is built. It uses cartridj (its colors, and its
+;; picture reader); cartridj and the games don't use it.
+{:paths ["src/clj"]
+ :deps {io.github.dfornika/cartridj {:local/root "../cartridj"}}
+ :aliases {;; pixel art into the NES's colors, to clean up by hand: see art-tools.convert
+           :convert {:exec-fn art-tools.convert/convert-file!}
+           :test {:extra-paths ["test/clj"]
+                  :extra-deps {io.github.cognitect-labs/test-runner {:git/tag "v0.5.1" :git/sha "dfb30dd"}}
+                  :main-opts ["-m" "cognitect.test-runner" "-d" "test/clj"]}}}
