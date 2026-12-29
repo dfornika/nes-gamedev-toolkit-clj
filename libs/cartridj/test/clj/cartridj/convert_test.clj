@@ -1,0 +1,97 @@
+(ns cartridj.convert-test
+  "Converting pixel art to the NES's colors, on small pictures made here."
+  (:require [clojure.java.io :as io]
+            [clojure.test :refer [deftest is testing]]
+            [cartridj.convert :as convert]
+            [cartridj.palette :as palette]
+            [cartridj.pictures :as pictures]
+            [cartridj.png :as png]
+            [cartridj.sheets :as sheets])
+  (:import [java.nio.file Files]
+           [java.nio.file.attribute FileAttribute]))
+
+(def clear [0 0 0 0])
+(defn- nes [color] (conj (palette/rgb-palette-aseprite (palette/color color)) 255))
+
+(defn- image
+  "A picture of 16x16 blocks: `block-colors` is rows of blocks, each a vector of
+  colors, drawn as stripes down the block."
+  [block-colors]
+  (let [pixels (vec (for [row block-colors, _ (range 16)]
+                      (vec (for [colors row, x (range 16)] (nth colors (mod x (count colors)))))))]
+    {:width (count (first pixels)) :height (count pixels) :pixels pixels}))
+
+(def as-is {:vivid 1 :stretch? false})
+
+(defn- valid?
+  "Whether every block uses only its palette's colors and the backdrop."
+  [{:keys [colors block-palettes palettes backdrop]}]
+  (every? true? (for [[y row] (map-indexed vector colors), [x c] (map-indexed vector row) :when c]
+                  (contains? (conj (set (palettes (get-in block-palettes [(quot y 16) (quot x 16)]))) backdrop) c))))
+
+(deftest nes-colors-are-left-alone
+  (let [made (convert/convert (image [[[(nes :red) (nes :white) (nes :black)] [(nes :green) (nes :azure) (nes 0x10)]]]) as-is)]
+    (is (= [2 1] (:size made)))
+    (is (empty? (:worst made)))
+    (is (= (mapv palette/color [:red :white :black :red]) (mapv #(if (= % 0x20) 0x30 %) (subvec (first (:colors made)) 0 4)))
+        "(white and $20 are nearly the same)")
+    (is (valid? made))))
+
+(deftest anything-fits-the-hardware
+  (let [random (java.util.Random. 1)
+        color (fn [] [(.nextInt random 256) (.nextInt random 256) (.nextInt random 256) 255])
+        blocks (vec (for [_ (range 3)] (vec (for [_ (range 5)] (vec (repeatedly 7 color))))))
+        made (convert/convert (image blocks) {})]
+    (is (<= (count (:palettes made)) 4))
+    (is (every? #(= 3 (count %)) (:palettes made)))
+    (is (<= (count (distinct (apply concat (:palettes made)))) 8))
+    (is (valid? made))
+    (is (apply >= (map :change (:worst made))))))
+
+(deftest see-through
+  (let [made (convert/convert (image [[[clear] [(nes :red) [255 0 0 100] [255 0 0 200]]]]) as-is)]
+    (is (= [[nil 0]] (:block-palettes made)) "an empty block needs no palette")
+    (is (= [nil (palette/color :red) nil] (subvec (first (:colors made)) 15 18)) "less than half there is see-through")
+    (is (some? (get-in made [:colors 0 18]))))
+  (testing "nothing drawn at all"
+    (is (= [] (:palettes (convert/convert (image [[[clear]]]) {}))))))
+
+(deftest palettes-you-give-are-kept
+  (let [picture (image [[[(nes :red)] [(nes :green)]]])
+        made (convert/convert picture (assoc as-is :palettes [[:azure :white :gray]]))]
+    (is (= (mapv palette/color [:azure :white :gray]) (first (:palettes made))))
+    (is (empty? (:worst made)) "and the slots left are used for the rest"))
+  (is (= 1 (count (:palettes (convert/convert (image [[[(nes :red)]]]) {:palettes [[:azure :white :gray]] :max-palettes 1})))))
+  (is (thrown-with-msg? Exception #"2 palettes given" (convert/convert (image [[[clear]]]) {:max-palettes 1 :palettes [[1 2 3] [4 5 6]]})))
+  (is (thrown-with-msg? Exception #"three colors" (convert/convert (image [[[clear]]]) {:palettes [[1 2]]}))))
+
+(deftest colors-you-choose
+  (let [made (convert/convert (image [[[[200 40 40 255] [240 240 240 255]]]]) {:choices {"#c82828" :green}})]
+    (is (= (palette/color :green) (get-in made [:colors 0 0]))))
+  (is (thrown-with-msg? Exception #"like \"#2b2b45\"" (convert/convert (image [[[clear]]]) {:choices {"red" :green}}))))
+
+(deftest regions
+  (let [picture (image [[[(nes :red)] [(nes :green)]]])]
+    (is (= [1 1] (:size (convert/convert picture {:region [16 0 9 16]}))) "made up to whole blocks")
+    (is (= (palette/color :green) (get-in (convert/convert picture (assoc as-is :region [16 0 16 16])) [:colors 0 0])))
+    (is (thrown-with-msg? Exception #"isn't in the picture" (convert/convert picture {:region [20 0 16 16]})))))
+
+(deftest what-it-writes-can-be-imported
+  (let [dir (.toFile (Files/createTempDirectory "convert" (make-array FileAttribute 0)))
+        file (io/file dir "art.png")
+        out (str (io/file dir "nes"))
+        ;; a picture in no NES colors, as a file
+        _ (convert/write-png! file (convert/convert (image [[[[180 120 90 255] [90 60 60 255] [220 210 180 255] [40 40 60 255]]
+                                                              [[90 140 200 255] [40 40 60 255]]]]) {}))
+        before (slurp file)]
+    (with-out-str (convert/convert-file! {:in (str file) :out out}))
+    (is (= before (slurp file)) "the original isn't touched")
+    (let [{:keys [palettes block-palettes backdrop]} (read-string (slurp (str out ".edn")))
+          named (zipmap [:p0 :p1 :p2 :p3] palettes)
+          cells (sheets/import-cells {:dir dir :sheets {:art {:png "nes.png"}} :palettes named :backdrop backdrop
+                                      :assets (for [c [0 1]] {:id c :palette (nth [:p0 :p1 :p2 :p3] (get-in block-palettes [0 c]))
+                                                              :source {:sheet :art :cell [c 0]}})})]
+      (is (= #{[0 0] [1 0]} (set (keys (:art cells)))) "cartridj.sheets takes it as it is, without :nearest?")
+      (is (empty? (:problems (pictures/picture (png/read-image (str out ".png")) (keys named) named backdrop)))))
+    (is (.exists (io/file (str out "-compare.png"))))
+    (is (thrown-with-msg? Exception #"write over the original" (convert/convert-file! {:in (str file) :out (str (io/file dir "art"))})))))

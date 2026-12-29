@@ -1,6 +1,8 @@
 {:paths ["src/cljc" "src/clj"]
  :deps {io.github.dfornika/zeropage {:local/root "../zeropage"}}
- :aliases {:test {:extra-deps {org.clojure/test.check {:mvn/version "1.1.1"}}
+ :aliases {;; pixel art into the NES's colors, to clean up by hand: see cartridj.convert
+           :convert {:exec-fn cartridj.convert/convert-file!}
+           :test {:extra-deps {org.clojure/test.check {:mvn/version "1.1.1"}}
                   ;; rom-edn is checked against two real games: their sources, test-only
                   :extra-paths ["test/cljc" "test/clj" "../../games/catch/src/cljc" "../../games/hello/src/cljc"]}
            ;; The .cljc tests on the JVM
