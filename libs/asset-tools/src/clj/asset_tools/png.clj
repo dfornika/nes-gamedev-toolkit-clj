@@ -1,4 +1,4 @@
-(ns cartridj.png
+(ns asset-tools.png
   "Turning pictures (PNG files) into NES graphics. JVM only: it's for
   scripts that run when you prepare a game's art, and write the result out
   as Clojure data for the game to use (which then builds anywhere,

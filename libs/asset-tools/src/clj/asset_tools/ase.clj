@@ -1,6 +1,6 @@
-(ns cartridj.ase
+(ns asset-tools.ase
   "Reading Aseprite's own files (.ase, .aseprite; LibreSprite writes them
-  too), so there's no PNG to export and forget. JVM only, like cartridj.png,
+  too), so there's no PNG to export and forget. JVM only, like asset-tools.png,
   whose `read-image` this matches: what comes out is the same kind of map.
 
   A file is a header, then frames, each a list of *chunks*: one says what a

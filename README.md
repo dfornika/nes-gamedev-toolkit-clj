@@ -14,9 +14,9 @@ file that runs in an emulator.
 - [`libs/zeropage`](libs/zeropage): a 6502 assembler whose source is Clojure
   data, with code generators, subroutines and a test harness.
 - [`libs/cartridj`](libs/cartridj): what an NES game needs on top of that.
-  Memory, graphics, screens, a game loop, sound, art importers and ROM files.
-- [`libs/art-tools`](libs/art-tools): turns art that was not made for the NES into a
-  first draft in its colors, to clean up by hand.
+  Memory, graphics, screens, a game loop, sound and ROM files.
+- [`libs/asset-tools`](libs/asset-tools): turns pictures and MIDI files into data that a
+  game builds from, before the game is built.
 - [`games`](games): small sample games, from a cartridge that does nothing up
   to a scrolling platformer.
 

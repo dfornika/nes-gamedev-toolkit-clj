@@ -1,9 +1,9 @@
-(ns cartridj.pictures
+(ns asset-tools.pictures
   "Pictures drawn freehand (a house, a statue, a big tree) made into
   background blocks. JVM only: it runs when you prepare a game's art, and
   writes EDN, which the game reads.
 
-  With a tilesheet (cartridj.sheets) you draw one 16x16 cell at a time. Here
+  With a tilesheet (asset-tools.sheets) you draw one 16x16 cell at a time. Here
   you draw the whole thing, anywhere on a canvas of any size, and this does
   the squaring up:
 
@@ -25,15 +25,15 @@
   pixel, and the name of the palette of each block (nil where the block's empty)."
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
-            [cartridj.ase :as ase]
+            [asset-tools.ase :as ase]
             [cartridj.palette :as palette]
-            [cartridj.png :as png])
+            [asset-tools.png :as png])
   (:import [java.awt Color Font Graphics2D]
            [java.awt.image BufferedImage]
            [javax.imageio ImageIO]))
 
 (defn read-image
-  "A picture file, .png or Aseprite's .ase or .aseprite, as cartridj.png/read-image gives it."
+  "A picture file, .png or Aseprite's .ase or .aseprite, as asset-tools.png/read-image gives it."
   [file]
   (if (re-find #"(?i)\.(ase|aseprite)$" (str file))
     (ase/read-image file)

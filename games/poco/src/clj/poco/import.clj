@@ -3,7 +3,7 @@
   in Aseprite, one PNG per frame, 16x32) into the data poco.core builds from:
   resources/assets/sprites/sprites.edn, which says which colors are in the
   sprite palettes, what the tiles look like, and where each frame's eight
-  sprites go. See cartridj.sprites for what it checks.
+  sprites go. See asset-tools.sprites for what it checks.
 
     clojure -T:build import                          ; every picture
     clojure -T:build import :only '[\"player-03\"]'   ; just some
@@ -20,12 +20,12 @@
     clojure -T:build music"
   (:require [clojure.edn :as edn]
             [clojure.string :as str]
-            [cartridj.midi :as midi]
+            [asset-tools.midi :as midi]
             [cartridj.palette :as palette]
-            [cartridj.pictures :as pictures]
+            [asset-tools.pictures :as pictures]
             [clojure.java.io :as io]
-            [cartridj.sheets :as sheets]
-            [cartridj.sprites :as sprites]))
+            [asset-tools.sheets :as sheets]
+            [asset-tools.sprites :as sprites]))
 
 (def pictures
   "The folders of PNGs, one picture per frame: the characters share the
@@ -58,7 +58,7 @@
   (let [art (sprites/import! pictures output
                              :only (or only (in-game))
                              ;; the player's palettes are always loaded; everyone else
-                             ;; brings what the player's don't have (see cartridj.sprites)
+                             ;; brings what the player's don't have (see asset-tools.sprites)
                              :shared #{:player}
                              ;; tile 0 is the blank one (poco.core/tiles), so ours start at 1
                              :first-tile 1)]
@@ -78,7 +78,7 @@
   "Read the cells of the sheets (the PNGs that tiles.edn's and creatures.edn's
   :sheets name) that their drawings come from, and write what's in them to
   sheets.edn. Options
-  as for cartridj.sheets/import-cells: `:nearest? true` takes the closest
+  as for asset-tools.sheets/import-cells: `:nearest? true` takes the closest
   of a palette's colors for pixels that aren't exactly one."
   [options]
   (let [tiles (read-edn "tiles.edn")
@@ -182,7 +182,7 @@
 
 (defn import-music
   "Turn the MIDI files in resources/assets/music into songs.edn (see
-  poco.music and cartridj.midi), saying what became of each. With the
+  poco.music and asset-tools.midi), saying what became of each. With the
   settings in music/music.edn, if it's there."
   ([] (import-music {:from music-dir :to (str assets "/songs.edn")}))
   ([{:keys [from to]}]

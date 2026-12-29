@@ -72,8 +72,7 @@
 (def ^:private libraries
   [["zeropage" "../libs/zeropage/src/cljc"]
    ["cartridj" "../libs/cartridj/src/cljc"]
-   ["cartridj" "../libs/cartridj/src/clj"]
-   ["art-tools" "../libs/art-tools/src/clj"]])
+   ["asset-tools" "../libs/asset-tools/src/clj"]])
 
 (defn- namespaces
   "The library's namespaces that have something in them:

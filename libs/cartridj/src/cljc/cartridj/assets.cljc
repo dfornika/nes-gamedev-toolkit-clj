@@ -25,7 +25,7 @@
               ...]}
 
   A drawing's pixels can instead come from a sheet, a PNG drawn in a pixel
-  editor: `:source {:sheet :outdoors :cell [0 0]}` (see cartridj.sheets, which
+  editor: `:source {:sheet :outdoors :cell [0 0]}` (see asset-tools.sheets, which
   reads the PNG, and `with-sources`, which fills the pixels in).
 
   Nothing here reads files: games read their EDN (in ClojureScript, when
@@ -54,8 +54,8 @@
 
 (defn with-sources
   "Drawings that come from a sheet (a :source {:sheet name :cell [col row]},
-  see cartridj.sheets) given their :pixels, from `sheets`, what
-  cartridj.sheets imported: {sheet {[col row] rows}}. The others are as they
+  see asset-tools.sheets) given their :pixels, from `sheets`, what
+  asset-tools.sheets imported: {sheet {[col row] rows}}. The others are as they
   were."
   [assets sheets where]
   (mapv (fn [{:keys [id source] :as asset}]

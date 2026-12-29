@@ -2,7 +2,7 @@
   "JVM only (it reads PNG files): the art kept in the repository is what
   the importer makes from the pack's pictures today."
   (:require [clojure.test :refer [deftest is testing]]
-            [cartridj.png :as png]
+            [asset-tools.png :as png]
             [alienscape.art :as art]
             [alienscape.import :as import]))
 

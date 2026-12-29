@@ -1,4 +1,4 @@
-(ns cartridj.sheets
+(ns asset-tools.sheets
   "Drawings from sheets: PNG files with a grid of cells, each a drawing
   (a background tile, an item...), so they can be drawn in a pixel editor
   instead of typed as text. JVM only: it runs when you prepare a game's art
@@ -27,7 +27,7 @@
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
             [cartridj.palette :as palette]
-            [cartridj.png :as png])
+            [asset-tools.png :as png])
   (:import [java.awt.image BufferedImage]
            [javax.imageio ImageIO]))
 

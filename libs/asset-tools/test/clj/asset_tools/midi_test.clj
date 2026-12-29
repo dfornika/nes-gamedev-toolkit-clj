@@ -1,6 +1,6 @@
-(ns cartridj.midi-test
+(ns asset-tools.midi-test
   "Writes MIDI files with Java's own MIDI library, and reads them back."
-  (:require [cartridj.midi :as midi]
+  (:require [asset-tools.midi :as midi]
             [cartridj.sound :as sound]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]])

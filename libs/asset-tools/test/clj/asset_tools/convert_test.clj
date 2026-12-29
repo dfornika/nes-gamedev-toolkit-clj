@@ -1,12 +1,12 @@
-(ns art-tools.convert-test
+(ns asset-tools.convert-test
   "Converting pixel art to the NES's colors, on small pictures made here."
   (:require [clojure.java.io :as io]
             [clojure.test :refer [deftest is testing]]
-            [art-tools.convert :as convert]
+            [asset-tools.convert :as convert]
             [cartridj.palette :as palette]
-            [cartridj.pictures :as pictures]
-            [cartridj.png :as png]
-            [cartridj.sheets :as sheets])
+            [asset-tools.pictures :as pictures]
+            [asset-tools.png :as png]
+            [asset-tools.sheets :as sheets])
   (:import [java.nio.file Files]
            [java.nio.file.attribute FileAttribute]))
 
@@ -91,7 +91,7 @@
           cells (sheets/import-cells {:dir dir :sheets {:art {:png "nes.png"}} :palettes named :backdrop backdrop
                                       :assets (for [c [0 1]] {:id c :palette (nth [:p0 :p1 :p2 :p3] (get-in block-palettes [0 c]))
                                                               :source {:sheet :art :cell [c 0]}})})]
-      (is (= #{[0 0] [1 0]} (set (keys (:art cells)))) "cartridj.sheets takes it as it is, without :nearest?")
+      (is (= #{[0 0] [1 0]} (set (keys (:art cells)))) "asset-tools.sheets takes it as it is, without :nearest?")
       (is (empty? (:problems (pictures/picture (png/read-image (str out ".png")) (keys named) named backdrop)))))
     (is (.exists (io/file (str out "-compare.png"))))
     (is (thrown-with-msg? Exception #"write over the original" (convert/convert-file! {:in (str file) :out (str (io/file dir "art"))})))))

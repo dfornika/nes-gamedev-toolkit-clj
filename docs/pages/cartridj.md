@@ -82,28 +82,28 @@ A sound effect is a map:
 A tune is a list of notes, each with a length in frames (60 is about a second).
 Give them to the runtime as `:songs {:theme [[:c4 30] [:e4 30] [:rest 10]]}` and
 start one with `(rt/play-song :theme)`. Music plays on the triangle channel, one
-note at a time. [`cartridj.midi`](reference/cartridj.midi.html) can make such a
+note at a time. [`asset-tools.midi`](reference/asset-tools.midi.html) can make such a
 list from a MIDI file.
 
 ## Art from a pixel editor
 
-You don't have to type your art as text. These read image files, when you run
-them, and write data that the game is built from:
+You don't have to type your art as text. A separate library, `libs/asset-tools`,
+reads image files, when you run it, and writes data that the game is built from:
 
 | Namespace | For |
 | --- | --- |
-| [`cartridj.sprites`](reference/cartridj.sprites.html) | Characters, one PNG for each picture |
-| [`cartridj.sheets`](reference/cartridj.sheets.html) | A PNG with a grid of tiles |
-| [`cartridj.pictures`](reference/cartridj.pictures.html) | Something big drawn freehand, cut into blocks for you |
-| [`cartridj.ase`](reference/cartridj.ase.html) | Reading Aseprite and LibreSprite files directly |
+| [`asset-tools.sprites`](reference/asset-tools.sprites.html) | Characters, one PNG for each picture |
+| [`asset-tools.sheets`](reference/asset-tools.sheets.html) | A PNG with a grid of tiles |
+| [`asset-tools.pictures`](reference/asset-tools.pictures.html) | Something big drawn freehand, cut into blocks for you |
+| [`asset-tools.ase`](reference/asset-tools.ase.html) | Reading Aseprite and LibreSprite files directly |
 
 If a picture uses more colors than the NES can show there, you get an error that
 says where. Your art isn't repainted unless you ask.
 
-For art that wasn't drawn for the NES, there's a separate library, `libs/art-tools`.
-[`art-tools.convert`](reference/art-tools.convert.html) finds palettes that suit a
+For art that wasn't drawn for the NES,
+[`asset-tools.convert`](reference/asset-tools.convert.html) finds palettes that suit a
 picture and repaints it in them, as a first draft for you to clean up in a pixel
-editor. The importers above take the result as it is. In `libs/art-tools`:
+editor. The importers above take the result as it is. In `libs/asset-tools`:
 
 ```bash
 clojure -X:convert :in '"house.png"' :out '"target/convert/house"'
