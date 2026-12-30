@@ -14,10 +14,11 @@
     background's palettes are chosen per block. Crop with `:region` so that the
     blocks fall where you want them.
   - It picks a few colors that suit the whole picture (`:max-colors`), so that
-    the same cream isn't cream here and pink there. Then it looks for the palettes (up to `:max-palettes`, four at most) of three
-    colors that together change the picture least, and which each block should
-    use. Neighbors are kept alike, so that a wall doesn't change color where one
-    block ends and the next begins. Palettes the game already has can be given as `:palettes`: they're
+    the same cream isn't cream here and pink there. Then it looks for the
+    palettes (up to `:max-palettes`, four at most) of three colors that together
+    change the picture least, and which each block should use. Neighbors are kept
+    alike, so that a wall doesn't change color where one block ends and the next
+    begins. Palettes the game already has can be given as `:palettes`: they're
     kept as they are, and only the slots left over are looked for.
   - Each pixel becomes the closest of its block's three colors and the
     backdrop. How close is measured in Oklab, where distance is about how
@@ -27,6 +28,13 @@
     the picture's darkest and lightest are stretched to black and white
     (`:stretch?`), which also lets dark outlines be the backdrop's black.
   - Where that picks a color you don't want, say which you do: `:choices`.
+  - `:scale` makes the picture smaller before any of that (asset-tools.scale).
+    Half the size is a quarter of the tiles.
+  - A background has room for 256 different tiles, so tiles that look nearly
+    alike can be made the same (asset-tools.merge). `:merge` is how different
+    they may look: 0.05 is hard to see, 0.1 costs some detail, 0.2 is rough.
+    `:max-tiles` is how many you want, whatever that takes. With both, `:merge`
+    is the limit, and it says so if that leaves too many.
 
   The blocks that lost the most are listed worst first, since those are where
   cleaning up by hand is worth it.
@@ -41,7 +49,9 @@
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
             [cartridj.palette :as palette]
-            [asset-tools.pictures :as pictures])
+            [asset-tools.merge :as merge]
+            [asset-tools.pictures :as pictures]
+            [asset-tools.scale :as scale])
   (:import [java.awt Color Font Graphics2D]
            [java.awt.image BufferedImage]
            [javax.imageio ImageIO]))
@@ -215,10 +225,49 @@
      :pixels (into (mapv #(into % (repeat (- w width) clear)) pixels)
                    (repeat (- h height) (vec (repeat w clear))))}))
 
+(defn- merged
+  "`made` (as from `convert`) with its nearly alike tiles made the same."
+  [{:keys [size backdrop palettes block-palettes colors] :as made} limit max-tiles]
+  (let [[cols rows] size
+        palette-at (fn [tx ty] (get-in block-palettes [(quot ty 2) (quot tx 2)]))
+        ;; as the PPU sees it: which of the palette's colors, whatever they are
+        digits (fn [tx ty]
+                 (let [p (get palettes (palette-at tx ty))]
+                   (vec (for [y (range 8), x (range 8)
+                              :let [c (get-in colors [(+ y (* 8 ty)) (+ x (* 8 tx))])]]
+                          (if (or (nil? c) (= c backdrop)) 0 (inc (.indexOf ^java.util.List p c)))))))
+        placed (into {} (for [ty (range (* 2 rows)), tx (range (* 2 cols))] [[tx ty] (digits tx ty)]))
+        tiles (vec (distinct (map placed (sort (keys placed)))))
+        number (zipmap tiles (range))
+        uses (reduce (fn [uses [[tx ty] t]]
+                       (if-let [p (palette-at tx ty)] (update-in uses [(number t) p] (fnil inc 0)) uses))
+                     (vec (repeat (count tiles) {}))
+                     placed)
+        color (fn [p digit] (if (zero? digit) backdrop (get-in palettes [p (dec digit)])))
+        {:keys [becomes furthest] left :tiles}
+        (if (or limit max-tiles)
+          (merge/fewer tiles uses (fn [p a b] (distance (nes-lab (color p a)) (color p b)))
+                       {:limit limit :max-tiles max-tiles})
+          {:becomes (vec (range (count tiles))) :tiles (count tiles) :furthest 0.0})]
+    (assoc made
+           :tiles left
+           :tiles-before (count tiles)
+           :furthest furthest
+           :colors (vec (for [[y row] (map-indexed vector colors)]
+                          (vec (for [[x c] (map-indexed vector row)
+                                     :let [tx (quot x 8), ty (quot y 8), n (number (placed [tx ty])), m (becomes n)]]
+                                 (if (= n m)
+                                   c
+                                   (let [d (get-in tiles [m (+ (* 8 (mod y 8)) (mod x 8))])]
+                                     ;; see-through and the backdrop are the same to the NES, but not in an editor
+                                     (if (zero? d) (when c backdrop) (color (palette-at tx ty) d)))))))))))
+
 (defn convert
   "Convert an image (as from asset-tools.pictures/read-image). Options:
 
     :region        [x y width height], the part to use (default: all of it)
+    :scale         how much smaller to make that first, like 0.5 (default 1)
+    :scale-by      :average or :common: see asset-tools.scale (default :common)
     :backdrop      the game's backdrop color (default :black)
     :palettes      palettes to use as they are, [[c1 c2 c3] ...]
     :max-palettes  how many, counting those (default 4)
@@ -226,6 +275,8 @@
     :vivid         how much more colorful to make the picture first (default 1.6; 1 is as it is)
     :stretch?      stretch its darkest and lightest to black and white (default true)
     :choices       {\"#rrggbb\" color}, for a color of the picture that should be this NES color
+    :merge         how different tiles may look and still be made the same, 0 to 1 (default: not at all)
+    :max-tiles     how many different tiles to get down to (default: however many there are)
 
   Returns
     :size            [columns rows], in blocks
@@ -234,19 +285,26 @@
     :block-palettes  a row at a time, the palette of each block (nil for an empty one)
     :colors          rows of color numbers, nil where it's see-through
     :tiles           how many different 8x8 tiles it takes
+    :tiles-before    how many it took before nearly alike ones were made the same
+    :furthest        how far off the tile that changed most by that is, 0 to about 1
     :worst           [{:at [column row] :change c} ...], the blocks that changed, most first:
                      c is how far off an average pixel is from what was
                      looked for, 0 to about 1 (black for white)
-    :original        the image that was converted, cropped and made up to whole blocks"
-  [image {:keys [region backdrop palettes max-palettes max-colors vivid stretch? choices]
-           :or {max-colors 8 backdrop :black max-palettes 4 vivid 1.6 stretch? true}}]
+    :original        the image that was converted, cropped, scaled and made up to whole blocks"
+  [image {:keys [region backdrop palettes max-palettes max-colors vivid stretch? choices max-tiles scale-by]
+           factor :scale, limit :merge
+           :or {factor 1 scale-by :common max-colors 8 backdrop :black max-palettes 4 vivid 1.6 stretch? true}}]
   (when-not (<= 1 max-palettes 4)
     (throw (ex-info (str "There are four background palettes, so :max-palettes is 1 to 4, not " max-palettes) {})))
   (when (> (count palettes) max-palettes)
     (throw (ex-info (str (count palettes) " palettes given, and :max-palettes is " max-palettes) {})))
+  (when-not (or (nil? limit) (and (number? limit) (<= 0 limit 1)))
+    (throw (ex-info (str ":merge is a number from 0 to 1, not " (pr-str limit)) {})))
+  (when-not (or (nil? max-tiles) (pos-int? max-tiles))
+    (throw (ex-info (str ":max-tiles is a whole number, 1 or more, not " (pr-str max-tiles)) {})))
   (doseq [p palettes :when (not= 3 (count p))]
     (throw (ex-info (str "A palette is three colors, not " (pr-str p)) {})))
-  (let [{:keys [width height pixels] :as image} (whole-blocks (crop image region))
+  (let [{:keys [width height pixels] :as image} (whole-blocks (scale/scaled (crop image region) factor scale-by))
         backdrop (palette/color backdrop)
         given (mapv #(mapv palette/color %) palettes)
         cols (quot width 16), rows (quot height 16)
@@ -267,24 +325,20 @@
         colors (vec (for [y (range height)]
                       (vec (for [x (range width)]
                              (when-let [rgb (solid (get-in pixels [y x]))]
-                               (nearest rgb (chosen [(quot x 16) (quot y 16)])))))))
-        ;; as the PPU sees it: which of the palette's colors, whatever they are
-        digits (fn [x y] (let [p (get palettes (chosen [(quot x 16) (quot y 16)]))
-                               c (get-in colors [y x])]
-                           (if (or (nil? c) (= c backdrop)) 0 (inc (.indexOf ^java.util.List p c)))))]
+                               (nearest rgb (chosen [(quot x 16) (quot y 16)])))))))]
+    (merged
     {:size [cols rows]
      :backdrop backdrop
      :palettes palettes
      :block-palettes (vec (for [r (range rows)] (vec (for [c (range cols)] (chosen [c r])))))
      :colors colors
-     :tiles (count (distinct (for [ty (range (* 2 rows)), tx (range (* 2 cols))]
-                               (vec (for [y (range 8), x (range 8)] (digits (+ x (* 8 tx)) (+ y (* 8 ty))))))))
      :worst (->> (for [[at h] drawn]
                    {:at at :change (Math/sqrt (/ (cost h (conj (palettes (chosen at)) backdrop)) (reduce + (vals h))))})
                  (filter #(> (:change %) 1e-6))
                  (sort-by (comp - :change))
                  vec)
-     :original image}))
+     :original image}
+     limit max-tiles)))
 
 (defn- argb [[r g b]] (unchecked-int (bit-or 0xFF000000 (bit-shift-left r 16) (bit-shift-left g 8) b)))
 
@@ -370,12 +424,16 @@
     (throw (ex-info "Say what to convert, :in, and where to write it, :out (without .png)" {})))
   (when (= (.getCanonicalFile (io/file in)) (.getCanonicalFile (io/file (str out ".png"))))
     (throw (ex-info (str ":out would write over the original, " in) {})))
-  (let [{:keys [size palettes tiles worst] :as made} (convert (pictures/read-image in) options)]
+  (let [{:keys [size palettes tiles tiles-before furthest worst] :as made} (convert (pictures/read-image in) options)]
     (write-png! (str out ".png") made)
     (write-edn! (str out ".edn") made)
     (write-comparison! (str out "-compare.png") made)
     (println (str (first size) "x" (second size) " blocks, " tiles " different tiles (a background has room for 256), "
                   (count palettes) " palettes"))
+    (when (< tiles tiles-before)
+      (println (format "made alike: %d tiles are now %d, the furthest off by %.2f" tiles-before tiles furthest)))
+    (when (and (:max-tiles options) (> tiles (:max-tiles options)))
+      (println (str "that's more than " (:max-tiles options) ": the rest differ by more than :merge allows")))
     (println "changed most, [column row]:"
              (str/join ", " (for [{:keys [at change]} (take 6 worst)] (format "%s %.2f" (pr-str at) change))))
     (println "wrote" (str out ".png, .edn and -compare.png"))))

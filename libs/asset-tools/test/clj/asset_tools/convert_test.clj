@@ -76,6 +76,30 @@
     (is (= (palette/color :green) (get-in (convert/convert picture (assoc as-is :region [16 0 16 16])) [:colors 0 0])))
     (is (thrown-with-msg? Exception #"isn't in the picture" (convert/convert picture {:region [20 0 16 16]})))))
 
+(deftest scaled-first
+  (let [made (convert/convert (image [[[(nes :red)] [(nes :green)]] [[(nes :green)] [(nes :red)]]]) (assoc as-is :scale 0.5))]
+    (is (= [1 1] (:size made)))
+    (is (= (mapv palette/color [:red :green]) (map #(get-in made [:colors 0 %]) [0 8])))))
+
+(deftest fewer-tiles
+  (let [random (java.util.Random. 2)
+        picture (update (image [[[(nes :red)] [(nes :red)]] [[(nes :green)] [clear]]]) :pixels
+                        (fn [rows] (mapv (fn [row] (mapv #(if (and (= % (nes :red)) (< (.nextInt random 64) 2)) (nes :white) %) row)) rows)))
+        plain (convert/convert picture as-is)
+        some-merged (convert/convert picture (assoc as-is :merge 0.3))
+        two (convert/convert picture (assoc as-is :max-tiles 3))]
+    (is (= (:tiles plain) (:tiles-before plain) (:tiles-before some-merged)))
+    (is (> (:tiles plain) (:tiles some-merged)))
+    (is (<= 0.01 (:furthest some-merged) 0.3))
+    (is (= 3 (:tiles two)))
+    (is (= 3 (count (distinct (for [y (range 0 32 8), x (range 0 32 8)]
+                                (mapv #(subvec % x (+ x 8)) (subvec (:colors two) y (+ y 8)))))))
+        "and the picture really has that many")
+    (is (every? valid? [some-merged two]))
+    (is (every? nil? (map #(get-in two [:colors % 31]) (range 16 32))) "see-through stays see-through"))
+  (is (thrown-with-msg? Exception #":merge is a number" (convert/convert (image [[[clear]]]) {:merge 5})))
+  (is (thrown-with-msg? Exception #":max-tiles is" (convert/convert (image [[[clear]]]) {:max-tiles 0}))))
+
 (deftest what-it-writes-can-be-imported
   (let [dir (.toFile (Files/createTempDirectory "convert" (make-array FileAttribute 0)))
         file (io/file dir "art.png")

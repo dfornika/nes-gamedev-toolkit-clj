@@ -109,6 +109,15 @@ editor. The importers above take the result as it is. In `libs/asset-tools`:
 clojure -X:convert :in '"house.png"' :out '"target/convert/house"'
 ```
 
+Three settings make a big picture take fewer tiles. A background has room for 256
+different ones:
+
+| Setting | What it does |
+| --- | --- |
+| `:scale 0.5` | Makes the picture smaller first. Half the size is about a quarter of the tiles |
+| `:merge 0.1` | Makes tiles that look nearly alike the same. 0.05 is hard to see, 0.1 costs some detail, 0.2 is rough |
+| `:max-tiles 128` | Merges the most alike tiles first, until there are this many |
+
 It also writes a before and after picture, and lists the blocks that changed
 most. Check the art's license first: a converted picture is still its artist's.
 
