@@ -45,11 +45,16 @@ Gaps in the floor are pits: fall in and it costs a heart, and the cave
   "Where the player begins: the left of their picture and the top of it (16x32), in pixels."
   {:x 24 :y 176})
 
+(def ^:private blocks "The blocks the cave uses." (vec (distinct (map legend (apply str rows)))))
+
+(def tiles "The cave's own set of tiles." (art/tile-set blocks))
+
 (def metatiles
   "The blocks the cave uses, colored by its palette set (:cave in tiles.edn)."
-  (let [all (art/metatiles-in :cave)]
-    (into {} (for [id (distinct (map legend (apply str rows)))]
-               [id (dissoc (all id) :palette-name)]))))
+  (let [all (art/metatiles-in :cave)
+        numbers (art/block-in tiles)]
+    (into {} (for [id blocks]
+               [id (assoc (dissoc (all id) :palette-name) :tiles (numbers id))]))))
 
 (def level
   "The cave as cartridj.screen/level makes it."

@@ -7,7 +7,6 @@
             [cartridj.font :as font]
             [cartridj.chr :as chr]
             [poco.art :as art]
-            [poco.blocks :as blocks]
             [poco.menu :as menu]
             [poco.room :as room]
             [poco.sounds :as sounds]
@@ -137,30 +136,57 @@
         (is (thrown-with-msg? js/Error #"off the screen"
                               (#'world/with-pictures :test {:rows rows :pictures [{:picture picture :at at}]})))))))
 
-(deftest a-picture-brings-its-own-tiles
+(deftest every-area-has-its-own-tiles
   (let [{:keys [chr symbols]} (poco/build)
         tile (fn [bank n] (vec (take 16 (drop (+ (* 4096 bank) (* 16 n)) chr))))
         m (doto (game) (harness/poke-at! :items 0))]   ; (an item they have isn't lying about)
     (testing "every set has the tiles that any screen can need, with the same numbers"
-      (doseq [[_ tiles] art/tile-banks
-              :let [shared (tileset/tile art/tiles :apart)]]   ; (what a house can't be beside is the last)
-        (is (= (subvec (vec (:tiles art/tiles)) 0 shared) (subvec tiles 0 shared)))
+      (doseq [tiles (conj (map second poco/tile-banks) (:tiles art/tiles))
+              :let [shared (count art/shared-tiles)]]
+        (is (= art/shared-tiles (vec (take shared tiles))))
         (is (<= (count tiles) 256))))
     (testing "in each screen, the tiles that are showing make up what's drawn"
-      (doseq [[screen-name {:keys [rows]}] world/screens]
+      (doseq [[screen-name {:keys [rows] :as details}] world/screens]
         (go-to! m screen-name 100 100)
         (let [bank (:tile-bank @(:mmc1 m))
               drawings (into {} (map (juxt :id :pixels)) (:metatiles art/background))]
-          (is (= (if-let [p (world/picture-in screen-name)] (get symbols (keyword "tiles" (name p))) 0) bank) (str screen-name))
+          (is (= (get symbols (keyword "tiles" (name (world/area-of details)))) bank) (str screen-name))
           (is (every? true?
                       (for [[r row] (map-indexed vector rows), [c ch] (map-indexed vector row)
                             :let [at (fn [x y] (aget (:vram m) (+ 0x2000 (* 32 (+ (* 2 r) y)) (* 2 c) x)))]]
                         (= (chr/tiles (drawings (world/legend ch)))
                            (mapv #(tile bank %) [(at 0 0) (at 1 0) (at 0 1) (at 1 1)]))))
               (str screen-name)))))
-    (testing "a screen can't have two kinds of picture"
-      (is (thrown-with-msg? js/Error #"more than one kind"
-                            (#'world/with-pictures :test {:pictures (for [p (take 2 (keys art/pictures))] {:picture p :at [1 1]})}))))))
+    (testing "the items screen has the ones it shares with the title"
+      (harness/poke-at! m :items 1)
+      (go-to! m :field-right 100 100)
+      (tap! m :start) (harness/frames! m 3)
+      (is (= [:items 0] [(state m) (:tile-bank @(:mmc1 m))]))
+      (tap! m :start) (harness/frames! m 3)
+      (is (= (get symbols :tiles/world) (:tile-bank @(:mmc1 m))) "back to the field's"))))
+
+(deftest areas-are-made-from-their-maps
+  (let [house (fn [p] {:rows ["...."] :pictures [{:picture p :at [1 1]}]})
+        areas (fn [& screens] (into {} (world/areas-of (map-indexed (fn [i s] [(keyword (str "screen-" i)) s]) screens))))]
+    (testing "a screen's area is the one it says, or its picture's, or the world"
+      (is (= [:park :brents-house :world]
+             (map world/area-of [(assoc (house :brents-house) :area :park) (house :brents-house) {}]))))
+    (testing "an area has what its screens' maps use, once, and nothing else"
+      (let [{:keys [park world]} (areas {:area :park :rows [".f"]} {:area :park :rows [".T"]} {:rows ["~~"]})]
+        (is (= [:flowers :grass :tree] (:blocks park)))
+        (is (= [:water] (:blocks world)))
+        (is (= (count (:tiles park)) (count (distinct (:tiles park)))))
+        (is (= #{} (set (filter (set (drop (count art/shared-tiles) (:tiles park)))
+                                (drop (count art/shared-tiles) (:tiles world))))))))
+    (testing "two houses can be in one area, if they fit"
+      (let [ids (fn [p] (vals (:blocks (art/pictures p))))
+            row (fn [p] (apply str (map (into {} (map (fn [[ch id]] [id ch])) world/legend) (ids p))))
+            {:keys [street]} (areas {:area :street :rows [(row :jeffs-house)]} {:area :street :rows [(row :tylers-house)]})]
+        (is (= (set (concat (ids :jeffs-house) (ids :tylers-house))) (set (:blocks street))))))
+    (testing "an area that needs too much says which screens it has"
+      (with-redefs [world/most-in-area 60]
+        (is (thrown-with-msg? js/Error #"The area :park needs \d+ tiles.*:screen-0"
+                              (areas {:area :park :rows [(apply str (keys world/legend))]})))))))
 
 (deftest the-game-starts-at-the-start
   (let [m (game)]
@@ -590,7 +616,7 @@
   (testing "Jeff's end of the street has his house's palette in place of the road's, and the road is in it"
     (is (= :cedar-street (:palettes (the :oriole-west))))
     (is (= 2 (:palette ((art/metatiles-in :cedar-street) :cedar-road)) (:palette ((art/metatiles-in :cedar-street) :jeffs-house/c0r0))))
-    (is (= (art/block :road) (art/block :cedar-road)) "drawn with the same tiles"))
+    (is (= (art/tile-set [:road]) (art/tile-set [:road :cedar-road])) "drawn with the same tiles"))
   (testing "a screen can't use a block its palettes don't have"
     (is (thrown-with-msg? js/Error #"screen's palettes"
                           (#'world/metatiles-for :test {:palettes :streets :rows ["~."]}))
@@ -630,7 +656,8 @@
         (is (not (green id [8 15])))))
     (testing "every number of neighbors has a block"
       (is (= 47 (count (filter #(= :path (:edged %)) (:metatiles art/background)))))
-      (is (<= (count blocks/numbering) 256) "a block's number is a byte"))))
+      (doseq [[area {:keys [blocks]}] world/areas]
+        (is (<= (count blocks) 256) (str "a block's number is a byte: " area))))))
 
 (deftest the-water-has-banks
   (let [ids (mapv #(mapv world/legend %) (#'world/with-edges ["....." ".~~~." ".~~~." ".~~~." "....."]))
@@ -639,12 +666,6 @@
     (is (= \. (get-in (blocks (get-in ids [1 1])) [:pixels 0 0])) "a round corner")
     (doseq [row (subvec ids 1 4), id (subvec row 1 4)]
       (is (= :solid (:kind (art/metatiles id))) (str id " can't be walked on")))))
-
-(deftest a-house-takes-the-place-of-the-shops-tiles
-  (is (thrown-with-msg? js/Error #":apart"
-                        (#'world/metatiles-for :test {:palettes :streets :pictures [{:picture :brents-house :at [0 0]}] :rows ["w."]}))
-      "so there's no shop beside a house")
-  (is (map? (#'world/metatiles-for :test {:palettes :streets :rows ["w."]}))))
 
 (deftest a-tall-fir-is-all-there
   (doseq [[screen-name {:keys [rows]}] world/screens
@@ -1436,7 +1457,7 @@
 (deftest it-is-an-mmc1-cartridge
   (let [{:keys [rom labels]} (poco/build)
         file (js/Uint8Array.from (clj->js rom))]
-    (is (= {:mapper 1 :prg-banks 4 :chr-banks 4 :mirroring :vertical}
+    (is (= {:mapper 1 :prg-banks 8 :chr-banks 4 :mirroring :vertical}
            (select-keys (nes-rom/parse-header file) [:mapper :prg-banks :chr-banks :mirroring])))
     (testing "the chip starts the game: RESET to the top of the main loop"
       (let [cart (cartridge/load file)
@@ -1477,9 +1498,7 @@
       (doseq [name world/screen-names]
         (go-to! m name 100 100)
         (let [there (vec (for [i (range room/size)] (harness/peek-at m (+ (addr m :room) i))))]
-          ;; (the first byte, which tiles, is a label's until the cartridge is built)
-          (is (= (subvec (room/record name poco/enemies) 1) (subvec there 1)) (str name))
-          (is (= (zero? (first there)) (nil? (world/picture-in name))) (str name))))))
+          (is (= (room/record name poco/enemies) there) (str name))))))
   (testing "there's a limit to what fits in one"
     (with-redefs [world/screens [[:crowded {:doors (repeat 5 {:to :cave})}]]
                   world/screen-names [:crowded]]
@@ -1554,9 +1573,10 @@
 (deftest the-cave-starts-on-its-floor
   (let [m (in-the-cave)]
     (is (= :cave (state m)))
+    (is (= (get (:symbols m) :tiles/cave) (:tile-bank @(:mmc1 m))) "drawn from its own tiles")
     (is (on-ground? m) "standing")
     (is (= [(:x cave/start) (:y cave/start)] [(cave-x m) (cave-y m)]) "at the start, not sinking into the floor")
-    (is (= (first (art/block :rock))
+    (is (= (first (:tiles (cave/metatiles :rock)))
            (aget (:vram m) (+ 0x2000 (* 2 32)))) "the ceiling is drawn: rock in the top left of the level, under the bar")))
 
 (deftest running-scrolls-the-cave

@@ -60,7 +60,7 @@ scrolling side-on level with its own rock and ledges, running, jumping, pits
 that cost a heart, and a door out; then beetles (walk, turn, squash or hurt) and
 coins (counted, and they stay picked up). The cave's running and jumping have Super Mario Bros.' numbers (B runs, A jumps; see the README). Still to do: a jumping picture of its
 own, something to spend coins on, more kinds of creature (flying? the action
-figures?), ladders, and its own tiles (needs CHR banking).
+figures?), and ladders. It has its own set of tiles now, with room for a lot more (see "Areas" in the README).
 
 1. A door that leads to a side-on screen (a cave, the river's bridge), using
    `cartridj.platformer` and the block kinds `:solid`, `:one-way` and

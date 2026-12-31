@@ -112,13 +112,13 @@ What to know while drawing:
   one canvas, say which with `:at [x y]`, a pixel that's in it.
 - Each 16x16 block can have three colors and the grass's green. The drawing is never repainted.
 - Big plain areas and straight lines are cheap; slopes and details cost tiles. A house can have
-  at least 110 different 8x8 tiles (Brent's takes 81, Jeff's 66, Tyler's 65); the import says how many yours has.
+  about 180 different 8x8 tiles if it has its area to itself (Brent's takes 81, Jeff's 66, Tyler's 65); the import says how many yours has.
 - A screen has four palettes. Three are the same on every street (grass, trees, wood), so a house has the fourth, which it
   shares with the road: `:asphalt` (gray, white and black) at Brent's, `:cedar` (gray and two browns) at Jeff's and Tyler's.
   But a house can use the other three as well, a block at a time: `:palettes [:asphalt :wood]` is
   a gray house that can have a wooden door, if the door fills whole blocks.
-- A screen can have one kind of picture. Each has a set of 256 tiles of its own, with the 129 that every street
-  needs first (scenery, and the text box's letters), and the cartridge switches to it when the screen's drawn (`art/tile-banks`).
+- A house's tiles go with those of the area its screen is in, which has room for 256 (see "Areas"). A screen with a house gets
+  an area of its own unless it says otherwise, and two houses can share a screen or an area if they fit.
 
 **Where the art lives** (the Windows folder has the same layout, so copying
 is one-to-one):
@@ -220,7 +220,16 @@ number, so a new picture costs a few bytes of data, not code.
 
 **Palette sets:** the background has four palettes at a time, and which four can depend on the screen. `:palette-sets` in `tiles.edn` lists the sets (the world's four are the top-level `:palettes`): `:indoors` (black backdrop, flame, iron and screen palettes, for the house) and `:streets` (grass, trees and a gray palette instead of water, for roads). A screen asks for one with `:palettes :streets` in `world.cljc`, and the set is loaded when you walk in. A tile's `:palette` is a name; it's colored by the screen's set, and the game won't build with a screen that uses a tile whose palette the set doesn't have (a `R` road, the gray path, needs `:streets`; water needs the world's). `:wood` is always the fourth, so the brick, the doors and the text box look the same everywhere. A screen with gray roads can't have water in it.
 
-**Screens in the ROM:** a screen is stored as one byte a block (`poco.blocks`: 240 bytes, which kind of block), its 64 attribute bytes, and what's solid; one set of four tables says which tiles make up each kind of block, and `draw-blocks` writes them out when you walk in. (The plain way, cartridj's `pack`, is about 2,000 bytes a screen, because every block is four different tiles, which don't pack: about 530 bytes now.) The tests read video memory back (the test harness keeps what's written through `$2006`/`$2007`) to check every screen is drawn as its map says.
+**Areas:** each part of the world has its own set of 256 tiles and its own list of 256 kinds of block, so new art for one doesn't use up room in another. Say which a screen is in with `:area` in `world.cljc`, with any name you like (not `:cave`: that's the cave's):
+
+    [:dark-forest
+     {:exits {:left :field-right}
+      :area :forest
+      ...
+
+That's all there is to it: the build looks at the maps of an area's screens and gives it the tiles and blocks they use, with the 52 tiles that every set starts with (the floor, and the text box's letters and frame). Something used in two areas is in both, so screens that look alike should share one. Without an `:area`, a screen with a picture is in an area named for the picture, and any other is in `:world`. If an area needs too much, the build says so, and which screens it has. `(map (fn [[area {:keys [tiles blocks]}]] [area (count tiles) (count blocks)]) poco.world/areas)` in the REPL says how full each is. There's room for 29 areas besides the cave, which has a set of its own too, as the title and the items screen do.
+
+**Screens in the ROM:** a screen is stored as one byte a block (`poco.blocks`: 240 bytes, which kind of block, as its area numbers them), its 64 attribute bytes, and what's solid; four tables for each area say which tiles make up each kind of block, and `draw-blocks` writes them out when you walk in. (The plain way, cartridj's `pack`, is about 2,000 bytes a screen, because every block is four different tiles, which don't pack: about 530 bytes now.) The tests read video memory back (the test harness keeps what's written through `$2006`/`$2007`) to check every screen is drawn as its map says.
 
 **Checking the map:** `clojure -T:build check` (also run first by `clojure -T:build rom`), or `(poco.check/report)` in the REPL, says in words what's wrong with the map: exits with no way back, gaps that don't line up with the gap on the other side (named by rows or columns of blocks), doors that go nowhere or arrive in a wall, and pickups that aren't where the map draws them. The tests fail on the same problems.
 
@@ -291,6 +300,8 @@ cave, the letters. What the game only needs a piece of at a time is in banks of 
 - **The screens** (`poco/room.cljc`): for each, a 64-byte record of its exits, doors, sign, item,
   people and colors (`room/layout` says what's where), then its blocks, attributes and what's solid.
   26 screens fit in a bank, and more go in the next one on their own.
+- **The areas' blocks** (`poco/blocks.cljc`): for each area, which four tiles each kind of block is made of, 1 KB. They're read
+  where they are, by a routine in the last bank (`:draw-blocks`), and 16 areas fit in a bank.
 - **The words** (`poco/talk.cljc`): a byte a letter and 28 for the top of the window, at most 240 for a message and 255 messages.
 
 Arriving in a screen copies all of it to RAM (`load-screen` in `core.cljc`: `:room`, `:screen-blocks`,
@@ -299,8 +310,8 @@ screen the player's in, whichever that is. So the rules are written once, not on
 new screen takes 3 bytes of the 32 KB (where to find it). There's room for 254 screens. A screen can
 have 4 doors and 6 characters (but there are only sprites for five of them: see "More enemies").
 
-The routine that switches banks (`:copy-from-bank`) is in the last bank, so it's there while the first
-isn't, and it's why drawing a screen has to happen with the NMI off (inside `draw-screen`).
+The routines that switch banks (`:copy-from-bank` and `:draw-blocks`) are in the last bank, so they're there while the first
+isn't, and they're why drawing a screen has to happen with the NMI off (inside `draw-screen`).
 
 **To give screens something new** (music, say), add a field to `room/layout`, its value to
 `room/details`, and code that reads it with `room/at`.

@@ -33,8 +33,12 @@
 
   `:pictures` are things drawn whole, in a pixel editor (a house: see
   :pictures in tiles.edn), and where the top left block of each goes: it
-  covers whatever the rows say there. A screen can only have one kind of picture,
-  because each brings its own tiles.
+  covers whatever the rows say there.
+
+  `:area` is the part of the world a screen is in, any name you like: `:area :forest`. The screens
+  of an area share a set of 256 tiles and a list of 256 kinds of block, made from
+  what their maps use, so a new area is room for new art (see `areas`). Without one, a
+  screen with a picture is in an area named for the picture, and any other is in :world.
 
   Walk off the edge of a screen, through a gap in its border, and you're in
   the screen that's on that side: `:exits` says which. (The gaps and the
@@ -83,9 +87,6 @@
   :rows, over what's drawn there. (Where a block of a picture is empty,
   the map shows.)"
   [name {:keys [pictures rows] :as screen}]
-  (when (> (count (distinct (map :picture pictures))) 1)
-    (throw (ex-info (str "The screen " (pr-str name) " has more than one kind of picture: " (pr-str (distinct (map :picture pictures)))
-                         ". Each has its own set of tiles, and a screen can only use one") {})))
   (assoc screen :rows
          (reduce (fn [rows {:keys [picture] [c0 r0] :at}]
                    (let [{:keys [blocks] [w h] :size} (or (art/pictures picture)
@@ -525,6 +526,7 @@
    ;; the trail from the field goes into the trees, down and round, to a fire that somebody's left burning
    [:dark-forest
     {:exits {:left :field-right}
+     :area :forest
      :palettes :forest   ; its own backdrop and palettes: black, and olive
      :rows ["BBBBBBBBBBBBBBBB"
             "^^^^^^^^^^^^^^^^"
@@ -547,10 +549,42 @@
   with the pictures in the rows, and the path's edges."
   (vec (for [[name screen] drawn-screens] [name (update (with-pictures name screen) :rows with-edges)])))
 
-(defn picture-in
-  "The picture (a name from art/pictures) that's in screen `name`, or nil."
-  [name]
-  (:picture (first (:pictures (get (into {} screens) name)))))
+(def most-in-area "The most tiles, and the most kinds of block, an area can have: their numbers are a byte." 256)
+
+(defn area-of
+  "The area that `screen` (its map in `screens`) is in: its :area, or the name of its first picture, or :world."
+  [{:keys [area pictures]}]
+  (or area (:picture (first pictures)) :world))
+
+(defn blocks-in
+  "The ids of the different blocks in a map's `rows`, in order."
+  [name rows]
+  (into (sorted-set)
+        (for [row rows, ch row]
+          (or (legend ch)
+              (throw (ex-info (str "The screen " (pr-str name) " has " (pr-str ch) ", which isn't in the legend") {}))))))
+
+(defn areas-of
+  "The areas of `screens`, in the order they're first seen: [[area {:blocks [id ...] :tiles [tile ...]}] ...].
+  A block's number in the area is its place in :blocks, and a tile's is its place in :tiles."
+  [screens]
+  (let [in-area (group-by (comp area-of second) screens)]
+    (vec (for [area (distinct (map (comp area-of second) screens))
+               :let [blocks (vec (into (sorted-set) (mapcat (fn [[name {:keys [rows]}]] (blocks-in name rows))) (in-area area)))
+                     tiles (art/tile-set blocks)]]
+           (do (doseq [[what n] [["tiles" (count tiles)] ["kinds of block" (count blocks)]]]
+                 (when (> n most-in-area)
+                   (throw (ex-info (str "The area " (pr-str area) " needs " n " " what ", and there's room for " most-in-area
+                                        ". Give some of its screens another :area (it has " (pr-str (mapv first (in-area area))) ")")
+                                   {:area area}))))
+               [area {:blocks blocks :tiles tiles}])))))
+
+(def areas "The world's areas: see `areas-of`." (areas-of screens))
+
+(defn area-number
+  "The number the game keeps for an area."
+  [area]
+  (first (keep-indexed (fn [i [a _]] (when (= a area) i)) areas)))
 
 (def screen-names (mapv first screens))
 
@@ -581,14 +615,10 @@
   [name {:keys [rows] :as screen}]
   (let [set-name (:palettes screen)
         all (art/metatiles-in set-name)
-        used (distinct (for [row rows, ch row] (or (legend ch)
-                                                   (throw (ex-info (str "The screen " (pr-str name) " has " (pr-str ch) ", which isn't in the legend") {})))))]
+        used (blocks-in name rows)]
     (into {} (for [id used
                    :let [{:keys [palette palette-name] :as m} (all id)]]
-               (do (when (and (:picture (first (:pictures screen))) (some #(and (= id (:id %)) (:apart %)) (:metatiles art/background)))
-                     (throw (ex-info (str "The screen " (pr-str name) " has a picture in it, and uses " (pr-str id)
-                                          ", which is :apart in tiles.edn: the picture's tiles are in its place") {})))
-                   (when-not palette
+               (do (when-not palette
                      (throw (ex-info (str "The screen " (pr-str name) " uses " (pr-str id) ", which is in the palette "
                                           (pr-str palette-name) ", but the screen's palettes (" (pr-str (or set-name :world)) ": "
                                           (pr-str (:palettes (art/palette-set set-name))) ") don't have it.") {})))
@@ -598,9 +628,13 @@
   "Each screen drawn, as cartridj.runtime wants it (what cartridj.screen/screen
   makes), named for the screen: {:oriole-west ...}. Plus the title."
   (merge
-   (into {} (for [[name details] screens]
-              [name (screen/screen {:metatiles (metatiles-for name details) :legend legend :rows (:rows details)
-                                    :font-base (tileset/tile art/tiles :font)})]))
+   (let [numbers (into {} (map (fn [[area {:keys [tiles]}]] [area (art/block-in tiles)])) areas)]
+     (into {} (for [[name details] screens
+                    :let [block (numbers (area-of details))]]
+                [name (screen/screen {:metatiles (into {} (map (fn [[id m]] [id (assoc m :tiles (block id))]))
+                                                       (metatiles-for name details))
+                                      :legend legend :rows (:rows details)
+                                      :font-base (tileset/tile art/tiles :font)})])))
    {:title (screen/screen
             {:metatiles {:sky {:tiles [0 0 0 0] :palette 3}}
              :legend {\. :sky}
