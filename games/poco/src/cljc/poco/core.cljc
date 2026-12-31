@@ -305,7 +305,7 @@
 (def ^:private take-away-pickup
   "Inside draw-screen: if the player has already taken the item that's
   lying in this screen (see :pickup in poco.world), draw the floor over it."
-  (let [[top-left top-right bottom-left bottom-right] (art/block :void)]
+  (let [[top-left top-right bottom-left bottom-right] art/floor]
     [[:lda (room/at :pickup-bit)]
      [:and :items]
      (gen/when-flag :not-zero
@@ -365,12 +365,13 @@
 (def ^:private screen-background
   "Inside draw-screen: draw the background of the screen, from its blocks
   (see poco.blocks), and make it the screen that `solid-at` asks about.
-  If there's a picture in it, that's drawn from tiles of its own (art/tile-banks)."
-  [[:lda (room/at :tiles)]
+  It's drawn from the tiles of its area (poco.world/areas)."
+  [[:ldx (room/at :area)]
+   [:lda :area-tiles :x]
    (call mmc1/select-tiles)
    (video-address 0x2000)
-   (gen/move16 :rt/pointer [:imm :screen-blocks])
-   (call blocks/draw-blocks)
+   [:ldx (room/at :area)]
+   [:jsr :draw-blocks]
    (gen/move16 :rt/pointer [:imm :screen-attrs])
    (call blocks/draw-attributes)
    ;; (as cartridj.runtime/background does) it doesn't scroll
@@ -2122,6 +2123,7 @@
              (video-address 0x3F00)
              [[:lda [:imm 0x0F]] [:sta :ppudata]]
              (rt/follow (gen/whole16 :cave/x) 120 :cave)
+             (rt/show-tiles :cave)
              (rt/level :cave)
              (cave-palettes)
              (cave-sprite-colors))]
@@ -2188,6 +2190,14 @@
                          :w (inc (- x2 x1)) :h (inc (- y2 y1))
                          :color :red :label "stick"}]])))}])
 
+(def tile-banks
+  "The sets of 256 tiles that backgrounds are drawn from, besides `art/tiles`: {name tiles}, one for each
+  area of the world, and the cave's."
+  (let [areas (map (fn [[area {:keys [tiles]}]] [area tiles]) world/areas)]
+    (when (some #{:cave} (map first areas))
+      (throw (ex-info "An area can't be called :cave: that's the name of the cave's tiles" {})))
+    (into (array-map) (concat areas [[:cave cave/tiles]]))))
+
 (defn build
   "Build the cartridge. Returns {:rom the .nes file's bytes, :name, ...}.
   `:songs`: the music, if not poco.music/songs."
@@ -2198,11 +2208,12 @@
     :songs songs
     :tiles (:tiles art/tiles)
     :sprite-tiles (:tiles art/sprite-tiles)
-    :tile-banks art/tile-banks
+    :tile-banks tile-banks
+    :fixed (blocks/draw-blocks :screen-blocks)
     :palettes art/palettes
     :screens {:title (:title world/screen-data) :items menu/screen-data}
     ;; the screens and the words are in banks of their own: they're copied out when they're needed
-    :bank-tables (assoc (room/bank-tables enemies) :messages {:messages talk/table})
+    :bank-tables (-> (room/bank-tables enemies) (into blocks/bank-tables) (assoc :messages {:messages talk/table}))
     :tables (merge
              {:cave-things (objects/placements things cave/things)
               ;; speeds by pace (see pace-speeds), as 8.8 numbers a byte each; pace 0 is never used
@@ -2221,7 +2232,7 @@
                 :slash-pictures (vec (for [direction art/directions, left (range 16)
                                            :let [stage (- art/slash-stages (quot (dec left) slash-frames-each))]]
                                        (art/picture-number (art/slash-pieces direction (max 1 (min art/slash-stages stage))))))})
-             blocks/corner-tables
+             blocks/tables
              (room/tables)
              {:message-lo (mapv (fn [start] [:lo [:+ :messages start]]) talk/starts)
               :message-hi (mapv (fn [start] [:hi [:+ :messages start]]) talk/starts)

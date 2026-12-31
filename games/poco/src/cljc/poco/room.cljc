@@ -43,7 +43,7 @@
 (def layout
   "A record's fields, in order, and how many bytes each has. (A screen's doors are a byte
   for each in every :door- field, and its people in every :npc- one, so that X can count them.)"
-  [[:tiles 1]                    ; which 4 KB of tiles the background is drawn from
+  [[:area 1]                     ; the number of its area: whose tiles and blocks it's drawn from
    [:palettes 1]                 ; where its palette set starts in :palette-sets
    [:backdrop 1]                 ; the backdrop color
    [:guest guest-colors]         ; the guest's sprite colors (`none` in the slots it doesn't use)
@@ -125,7 +125,7 @@
     (doseq [{:keys [item price]} wares :when (not (<= 1 price 9))]
       (throw (ex-info (str "In " (pr-str name) ", " (pr-str item) " costs " (pr-str price) " coins: a price is 1 to 9") {})))
     (too-many name "people" (count npcs) most-npcs)
-    {:tiles       [(if-let [picture (world/picture-in name)] [:lo (keyword "tiles" (clojure.core/name picture))] 0)]
+    {:area        [(world/area-number (world/area-of screen))]
      :palettes    [(palettes-at palettes)]
      :backdrop    [(first (art/palettes-in palettes))]
      :guest       (if guest (vec (for [colors (art/guest-palettes guest)
@@ -187,9 +187,9 @@
   (into (array-map)
         (for [[bank names] banks]
           [bank (into {} (for [name names
-                               :let [{:keys [rows]} (get (into {} world/screens) name)]]
+                               :let [details (get (into {} world/screens) name)]]
                            [(label name) (into (record name enemies)
-                                               (blocks/screen-bytes world/legend rows (world/screen-data name)))]))])))
+                                               (blocks/screen-bytes details (world/screen-data name)))]))])))
 
 (defn tables
   "The tables that are always there: where each screen is (its bank, and its address in it),

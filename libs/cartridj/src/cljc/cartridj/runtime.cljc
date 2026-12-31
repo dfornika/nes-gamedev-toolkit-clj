@@ -910,12 +910,12 @@
           (partition 2 (concat tile-banks (repeat (- total wanted) [nil []]))))))
 
 (defn- build-cartridge
-  "The cartridge for `program`: NROM, or MMC1 (see its :mapper)."
-  [mapper args]
+  "The cartridge for `program`: NROM, or MMC1 (see its :mapper and :fixed)."
+  [mapper fixed args]
   (case mapper
     (nil :nrom) (rom/nrom args)
     :mmc1 (mmc1/mmc1 (assoc args :home true
-                            :fixed (mmc1/copy-from-bank :rt/pointer :rt/cursor)))
+                            :fixed [(mmc1/copy-from-bank :rt/pointer :rt/cursor) fixed]))
     (throw (ex-info (str ":mapper is :mmc1 or left out, not " (pr-str mapper)) {:mapper mapper}))))
 
 (defn program
@@ -956,6 +956,10 @@
                 is read with `copy-from-bank`: its label is where it is at
                 $8000 once the bank is switched in, and its bank's number
                 is the symbol :bank/bank-name
+    :fixed      code for an :mmc1 cartridge's last bank, which is always there: routines
+                (from a label to an RTS, called with JSR) that switch another bank in with
+                `cartridj.mmc1/switch-bank` to read it where it is, and switch bank 0 back in
+                before they return. They run with the NMI off, and can't call subroutines
     :mapper     nil (default: an NROM cartridge, `prg-size` as above) or
                 :mmc1: an MMC1 cartridge (see cartridj.mmc1), with the
                 program starting at $8000 in the first bank and running on
@@ -966,7 +970,7 @@
                 (NES.cljs: see nes.inspect.overlay). Passed through as they are
 
   Returns what rom/nrom returns, with :name."
-  [{:keys [name states initial variables tiles sprite-tiles palettes screens levels metatiles tables songs overlays prg-size mapper bank-tables tile-banks]}]
+  [{:keys [name states initial variables tiles sprite-tiles palettes screens levels metatiles tables songs overlays prg-size mapper bank-tables tile-banks fixed]}]
   (let [states (vec states)
         state-names (mapv first states)
         _ (when-not (some #{initial} state-names)
@@ -986,10 +990,13 @@
         _ (when (seq tile-banks)
             (when-not (= [:mmc1 true] [mapper (boolean sprite-tiles)])
               (throw (ex-info ":tile-banks need an :mmc1 cartridge, and :sprite-tiles" {}))))
+        _ (when (seq fixed)
+            (when-not (= :mmc1 mapper)
+              (throw (ex-info ":fixed needs an :mmc1 cartridge" {}))))
         levels? (boolean (seq levels))
         _ (when (and levels? (not metatiles))
             (throw (ex-info ":levels needs :metatiles too: the map the levels were made from" {})))]
-    (assoc (build-cartridge mapper
+    (assoc (build-cartridge mapper fixed
                             {:code [(reset-code initial)
                                     (main-loop (when (some #(:exit (second %)) states)   ; most games have none
                                                  (map #(state-sub :exit %) states))

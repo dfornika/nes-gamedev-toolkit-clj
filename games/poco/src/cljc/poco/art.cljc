@@ -422,11 +422,13 @@
                (str d ".......")
                "........" "........" "........"])))
 
-(def ^:private everywhere
-  "The background's graphics that any screen of the world can need: tile 0 is blank, then the blocks'
-  tiles (:blocks, each different tile once: see `block`), and the text box's font."
+(def ^:private shared
+  "The background's graphics that every set of tiles starts with, so that they have the same numbers in
+  all of them: tile 0 is blank, then the floor (what's drawn where an item was picked up), and the
+  text box's font and frame."
   [[:blank  [chr/blank]]
-   [:blocks (->> (remove #(or (:picture %) (:apart %)) (:metatiles background))
+   [:floor  (->> (:metatiles background)
+                 (filter #(= :void (:id %)))
                  (mapcat (comp chr/tiles :pixels))
                  distinct
                  (remove #{chr/blank})
@@ -434,58 +436,45 @@
    [:box-font box-font]
    [:window window]])
 
-(def ^:private not-by-houses
-  "The background's graphics that a screen with a picture in it doesn't need: the tiles of the blocks that
-  are `:apart true` in tiles.edn, and what only the title and the items screen use."
-  (into [[:apart (->> (filter :apart (:metatiles background))
-                      (mapcat (comp chr/tiles :pixels))
-                      distinct
-                      (remove (set (mapcat second everywhere)))
-                      vec)]
-         [:font font/tiles]
-         [:slot items/slot]]
-        ;; each item's picture: 2x2 tiles
-        (for [{:keys [id drawing]} items/items]
-          [(keyword "item" (name id)) drawing])))
+(def shared-tiles
+  "The tiles that every set starts with (see `shared`), without the names."
+  (vec (mapcat second shared)))
 
 (def tiles
-  "The background's graphics, with names (see cartridj.tileset): the
-  first pattern table. First what's needed `everywhere`, then what's `not-by-houses`.
-  The pictures' own tiles aren't here: see `tile-banks`."
-  (tileset/tileset (into everywhere not-by-houses)))
+  "The background's graphics on the title and the items screen, with names (see
+  cartridj.tileset): the first pattern table. The world's blocks aren't here: each
+  area of it has a set of tiles of its own (`tile-set`, poco.world/areas)."
+  (tileset/tileset (-> shared
+                       (into [[:font font/tiles]
+                              [:slot items/slot]])
+                       ;; each item's picture: 2x2 tiles
+                       (into (for [{:keys [id drawing]} items/items]
+                               [(keyword "item" (name id)) drawing])))))
 
-(def tile-banks
-  "For each picture, the background's graphics in a screen that has it:
-  {picture tiles}. They're those that `tiles` starts with (`everywhere`), with the same numbers,
-  and then the picture's own, over the ones that are `not-by-houses` (so the title and the items
-  screen have to switch back to `tiles`). The cartridge switches between them, so each picture has
-  all the room that leaves."
-  (into (sorted-map)
-        (for [picture (keys pictures)
-              :let [shared (vec (mapcat second everywhere))
-                    own (->> (filter #(= picture (:picture %)) (:metatiles background))
-                             (mapcat (comp chr/tiles :pixels))
-                             distinct
-                             (remove (set shared)))
-                    room (- 256 (count shared))]]
-          (if (> (count own) room)
-            (throw (ex-info (str "The picture " (pr-str picture) " needs " (count own) " tiles of its own, and there's room for " room
-                                 ": one with more straight, plain areas takes fewer") {}))
-            [picture (into shared own)]))))
+(def ^:private block-drawings
+  "{id [top-left top-right bottom-left bottom-right]}: the tiles each of the background's blocks is drawn with."
+  (into {} (map (juxt :id (comp vec chr/tiles :pixels))) (:metatiles background)))
 
-(def ^:private block-tiles
-  "{id [top-left top-right bottom-left bottom-right]}, the tiles of each of the
-  background's blocks. Blocks share the tiles that are the same. (A
-  picture's are numbered as in its own one of the `tile-banks`.)"
-  (let [numbers (fn [tiles] (into {} (map (fn [[i tile]] [tile i])) (reverse (map-indexed vector tiles))))
-        number (into {nil (numbers (:tiles tiles))} (map (fn [[picture tiles]] [picture (numbers tiles)])) tile-banks)]
-    (into {} (for [{:keys [id pixels picture]} (:metatiles background)]
-               [id (mapv (number picture) (chr/tiles pixels))]))))
+(defn- drawing-of [id]
+  (or (block-drawings id) (throw (ex-info (str "There's no block called " (pr-str id)) {}))))
 
-(defn block
-  "The four tiles of the background's block `id` (like cartridj.tileset/block)."
-  [id]
-  (or (block-tiles id) (throw (ex-info (str "There's no block called " (pr-str id)) {}))))
+(defn tile-set
+  "The tiles that a background made of the blocks `ids` is drawn from: the `shared-tiles`, then
+  each different tile of the blocks, once. There can be more than fit (256): see poco.world/areas."
+  [ids]
+  (into shared-tiles (comp (mapcat drawing-of) (remove (set shared-tiles)) (distinct)) ids))
+
+(defn block-in
+  "A function from a block's id to the numbers of its four tiles in `tile-set`."
+  [tile-set]
+  (let [number (into {} (map (fn [[i tile]] [tile i])) (reverse (map-indexed vector tile-set)))]
+    (fn [id]
+      (mapv #(or (number %) (throw (ex-info (str "The tiles of the block " (pr-str id) " aren't in the set") {})))
+            (drawing-of id)))))
+
+(def floor
+  "The four tiles of the floor (the block :void), whichever set of tiles is showing."
+  ((block-in shared-tiles) :void))
 
 (def heart-look
   "How the hearts are drawn: a sprite palette that has a red in it (the
@@ -594,15 +583,15 @@
 
 (defn metatiles-in
   "The 16x16 blocks that backgrounds are made of, as colored by palette set
-  `set-name` (see `palette-set`): four tiles, and which of that set's four
+  `set-name` (see `palette-set`): which of that set's four
   palettes colors them (nil if it doesn't have the tile's palette: the
   block can't be used in a screen with that set). :kind says what it's like
-  to walk into: :solid blocks the player, :empty doesn't."
+  to walk into: :solid blocks the player, :empty doesn't. (Its tiles' numbers
+  depend on the set of tiles it's drawn from: `block-in`.)"
   [set-name]
   (let [numbers (into {} (map-indexed (fn [i name] [name i])) (:palettes (palette-set set-name)))]
     (into {} (for [{:keys [id palette kind]} (:metatiles background)]
-               [id (cond-> {:tiles (block id)
-                            :palette (numbers palette)
+               [id (cond-> {:palette (numbers palette)
                             :palette-name palette}
                      kind (assoc :kind kind))]))))
 

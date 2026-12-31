@@ -20,6 +20,12 @@
   [[:sta address] [:lsr :a] [:sta address] [:lsr :a] [:sta address]
    [:lsr :a] [:sta address] [:lsr :a] [:sta address]])
 
+(def switch-bank
+  "Code that switches the program bank at $8000-$BFFF to the one numbered in A, written out where it's
+  put, for a routine in the last bank (see `mmc1`'s :fixed). As for `select-bank`, not where an
+  interrupt that uses the chip could land in the middle. A is changed."
+  (write-register 0xE000))
+
 (def select-bank
   "Subroutine: switch the program bank at $8000-$BFFF to the one numbered
   in A. A is changed. Don't call it from the NMI handler, or anywhere an
