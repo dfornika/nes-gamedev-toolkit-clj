@@ -77,7 +77,7 @@
    (call camera/look)
    (rt/draw-screen (title/show-game)
                    (rt/show-tiles :roofs :mmc3)
-                   (title/load-colors :night-colors)
+                   (rt/load-colors :night-colors)
                    (bricks/start :roofs roofs/level))
    (rt/play-song :roofs)])
 

@@ -57,6 +57,7 @@
     (transition :playing)     ask for a transition to another state
     (call random)             a random byte in A
     (sprite ...) (metasprite ...) (queue ...) (draw-screen ...)
+    (when-room 4 ...)         draw those 4 sprites only if there's room for them
     (background :title)       inside draw-screen: a whole screen from :screens
     (probe x dx y dy)         what kind of block is there? (see `solid-at`)
     (on-kinds [:solid] ...)   ...and if it's one of these, do something
@@ -204,6 +205,23 @@
       [:adc [:imm (* 4 (count pieces))]]
       [:sta :rt/oam-next]])))
 
+(defn when-room
+  "Run `body`, which draws `n` sprites, if there's room for them: so if the sprites
+  are all used, this picture isn't drawn. Without it, drawing more than 64
+  starts again from the first, and what was drawn first disappears.
+
+    (when-room 4 (metasprite :bat/x :bat/y bat))
+
+  For a game that can have a crowd on the screen: draw what matters most first, and
+  put this round the rest. It costs a few bytes each time, so a game that can't have so many needn't.
+  (It stops at 63: after the 64th, :rt/oam-next would be 0, as if there were none.) Uses A."
+  [n & body]
+  (when-not (<= 1 n 63)
+    (throw (ex-info (str "There's never room for " n " sprites: 1 to 63") {:n n})))
+  [[:lda :rt/oam-next]
+   [:cmp [:imm (- 256 (* 4 n))]]
+   (gen/when-flag :no-carry body)])
+
 (defn animated
   "Draw one of several pictures, taking turns: `frames` is a vector of
   1, 2 or 4 sets of pieces (as for `metasprite`), each shown for `:every`
@@ -307,6 +325,22 @@
    (for [run (partition-by identity (font/encode string))]
      [[:lda [:imm (first run)]]
       (repeat (count run) [:sta :ppudata])])])
+
+(defn load-colors
+  "Inside `draw-screen`: change the palettes to the colors in the table at `label`, all
+  32 of them (see cartridj.palette/palettes). `:count 16` is the background's alone, and
+  `:from` (an operand) how far into the table they start, for a table with several sets.
+  The colors a game starts with are its :palettes, and the label of those is :palettes. Uses A, X and Y."
+  ([label] (load-colors label {}))
+  ([label {:keys [from count] :or {from [:imm 0] count 32}}]
+   [(set-video-address (:palettes hw/video))
+    (gen/with-operand :ldx from)
+    [:ldy [:imm count]]
+    (gen/do-while :not-equal
+                  [:lda label :x]
+                  [:sta :ppudata]
+                  [:inx]
+                  [:dey])]))
 
 (defn clear-background
   "Inside `draw-screen`: fill the whole background with tile 0, in its
@@ -686,14 +720,23 @@
      (gen/move16 :rt/map [:imm ram])
      (gen/move16 :scroll/ids [:imm (+ ram size)])]))
 
+(defn- other-map
+  "Point :rt/cursor, which is at a block in one of a changeable level's maps, at the same block in
+  the other. (They're a whole number of 256 bytes apart, as many as the level is wide.)"
+  [from to]
+  [[:lda [:+ :rt/cursor 1]]
+   [:sec] [:sbc [:+ from 1]]
+   [:clc] [:adc [:+ to 1]]
+   [:sta [:+ :rt/cursor 1]]])
+
 (defn when-block
-  "On a `changeable-level`: run `body` if the block at the pixel `dx` right and `dy` down from
+  "On a `changeable-level` or a `banked-level`, whichever has been started: run `body` if the
+  block at the pixel `dx` right and `dy` down from
   x, y (as for `probe`) is the one numbered `number` (see cartridj.screen/metatile-number).
   At the start of `body`, `change-block` can change it. Uses A and Y, not X."
-  [{:keys [columns]} number [x dx y dy] & body]
+  [number [x dx y dy] & body]
   [(probe x dx y dy)
-   ;; the metatile numbers are after the kinds, in the same order
-   [:lda [:+ :rt/cursor 1]] [:clc] [:adc [:imm (quot columns 16)]] [:sta [:+ :rt/cursor 1]]
+   (other-map :rt/map :scroll/ids)
    [:lda [:ind :rt/cursor] :y]
    [:cmp [:imm number]]
    (gen/when-flag :equal body)])
@@ -702,9 +745,9 @@
   "First thing inside `when-block`: make the block the one numbered `number`, of `kind` (:empty,
   :solid...). The picture isn't changed until `redraw-column`. Afterwards A is which column it's in.
   (It keeps its old palette.)"
-  [{:keys [columns]} number kind]
+  [number kind]
   [[:lda [:imm number]] [:sta [:ind :rt/cursor] :y]
-   [:lda [:+ :rt/cursor 1]] [:sec] [:sbc [:imm (quot columns 16)]] [:sta [:+ :rt/cursor 1]]
+   (other-map :scroll/ids :rt/map)
    [:lda [:imm (screen/kinds kind)]] [:sta [:ind :rt/cursor] :y]
    [:lda [:+ :rt/px 1]] [:asl :a] [:asl :a] [:asl :a] [:asl :a] [:sta :rt/temp]
    [:lda :rt/px] [:lsr :a] [:lsr :a] [:lsr :a] [:lsr :a] [:ora :rt/temp]])

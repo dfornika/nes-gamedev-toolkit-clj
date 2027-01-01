@@ -282,6 +282,53 @@
         (when (= mapper :mmc3)
           (is (> (:free banked) (+ 1000 (:free at-home))) "and there's more room for the program"))))))
 
+(deftest blocks-change-however-wide-the-level-is
+  ;; the same code breaks a block on both levels, which are 48 and 80 blocks wide
+  (let [blocks {:air {:tiles [0 0 0 0]} :post {:tiles [1 2 1 2] :palette 0 :kind :solid}}
+        rows (fn [columns] (mapv (fn [row] (apply str (for [col (range columns)] (if (and (= row 9) (zero? (mod col 5))) "#" ".")))) (range 15)))
+        level (fn [columns] (assoc (screen/level {:metatiles blocks :legend {\. :air \# :post} :rows (rows columns)}) :bank :maps))
+        levels {:narrow (level 48) :wide (level 80)}
+        number #(screen/metatile-number blocks %)
+        state (fn [name & then]
+                [name {:enter [(gen/move16 :at [:imm (* 16 35)])
+                               (rt/follow (gen/wide :at) 120 name)
+                               (rt/draw-screen mmc3/turn-on-ram (rt/banked-level name (levels name) mmc3/ram))]
+                       :update [(rt/when-pressed :a
+                                  (rt/when-block (number :post) [(gen/wide :at) 3 [:imm 144] 2]
+                                    (rt/change-block (number :air) :empty)
+                                    [:sta :broken-in]
+                                    (gen/add :broken [:imm 1])))
+                                (rt/when-pressed :b (rt/redraw-column :broken-in))
+                                then]}])
+        built (rt/program (-> (dissoc game :split :fixed :tile-banks :bank-tables)
+                              (assoc :metatiles blocks :levels levels
+                                     :variables [[:at :u16] [:broken-in :u8] [:broken :u8]]
+                                     :initial :narrow
+                                     :states [(state :narrow (rt/when-pressed :start (rt/transition :wide))) (state :wide)])))
+        m (running built)
+        var-at #(ram m (get (:symbols built) %))
+        press! (fn [button] (doseq [down? [true false]] (machine/button! m 1 button down?) (dotimes [_ 3] (machine/frame! m))))
+        map-of (fn [from columns] (mapv #(machine/peek-cpu m (+ 0x6000 from %)) (range (* 16 columns))))]
+    (doseq [[name columns broken] [[:narrow 48 1] [:wide 80 2]]]
+      (testing (str name)
+        (when (= name :wide) (press! :start))
+        (dotimes [_ 10] (machine/frame! m))                ; (until it's drawn)
+        (let [kinds (map-of 0 columns), ids (map-of (* 16 columns) columns)
+              place (+ (* 16 35) 9)
+              before (vec (picture-of m))]
+          (is (= [1 (number :post)] [(nth kinds place) (nth ids place)]))
+          (press! :a)
+          (is (= [broken 35] [(var-at :broken) (var-at :broken-in)]))
+          (is (= (assoc kinds place 0) (map-of 0 columns)) "it's not solid now, and nothing else has changed")
+          (is (= (assoc ids place (number :air)) (map-of (* 16 columns) columns)))
+          (press! :a)
+          (is (= broken (var-at :broken)) "there's nothing there to break again")
+          (press! :b)
+          (let [after (picture-of m)
+                changed (for [y (range 240), x (range 256) :when (not= (aget after (+ x (* 256 y))) (nth before (+ x (* 256 y))))] [x y])]
+            (is (seq changed))
+            (is (every? (fn [[x y]] (and (<= 120 x 135) (<= 144 y 159))) changed) "only that block's gone from the picture")))))))
+
 (defn- tall-rows "No two places are alike." [n]
   (for [r (range n)] (apply str (for [c (range 16)] (if (zero? (mod (+ (* r r) (* 5 c) n) 7)) "#" ".")))))
 

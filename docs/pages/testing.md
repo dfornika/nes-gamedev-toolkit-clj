@@ -17,9 +17,9 @@ tests that what they change can affect.
 
 ## Test a game's logic
 
-[`zeropage.harness`](https://github.com/dfornika/nes-gamedev-toolkit-clj/blob/main/libs/zeropage/test/cljs/zeropage/harness.cljs)
-runs a game's program on a 6502 and lets you hold buttons and look at variables
-by name:
+[`cartridj.harness`](https://github.com/dfornika/nes-gamedev-toolkit-clj/blob/main/libs/cartridj/test/cljs/cartridj/harness.cljs)
+runs a game's program on a 6502, with just enough of an NES around it, and lets you
+hold buttons and look at variables by name:
 
 ```clojure
 (let [m (harness/boot! (harness/console (hello/build)))]
@@ -28,8 +28,21 @@ by name:
   (is (= 1 (harness/peek-at m :color))))
 ```
 
+It knows how a game keeps things, so you can ask which state it's in, move the
+player, or list the enemies:
+
+```clojure
+(harness/state m)                            ; => :playing
+(harness/place! m :player 32 208)
+(harness/where m :player)                    ; => [32 208]
+(harness/objects m :thing [:star :spike])    ; => [{:slot 0 :type :star :x 32 :y 64 ...} ...]
+```
+
 It counts processor cycles too, so a test can check that a frame's work fits in
-a frame. `run-routine` tests one piece of code by itself.
+a frame.
+
+To test one piece of code by itself, without an NES, use `run-routine` from
+[`zeropage.harness`](https://github.com/dfornika/nes-gamedev-toolkit-clj/blob/main/libs/zeropage/test/cljs/zeropage/harness.cljs).
 
 ## Test what's on screen
 

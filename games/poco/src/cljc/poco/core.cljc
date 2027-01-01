@@ -276,31 +276,16 @@
   [[:lda [:imm (bit-shift-right addr 8)]] [:sta :ppuaddr]
    [:lda [:imm (bit-and addr 0xFF)]] [:sta :ppuaddr]])
 
-(defn- copy-palettes
-  "Write the 16 bytes at `label` to the PPU's palette memory (PPUADDR is where they
-  go): from X bytes after it, if they're `indexed?`."
-  [label indexed?]
-  [(when-not indexed? [:ldx [:imm 0]])
-   [:ldy [:imm 16]]
-   (gen/do-while :not-equal
-                 [:lda label :x]
-                 [:sta :ppudata]
-                 [:inx]
-                 [:dey])])
-
 (defn- palette-set
   "Inside draw-screen: the background palettes and backdrop of a palette set (see
   :palette-sets in tiles.edn): the one that's `at` bytes into the table (an operand)."
   [at]
-  [(video-address 0x3F00)
-   (gen/with-operand :ldx at)
-   (copy-palettes :palette-sets true)])
+  (rt/load-colors :palette-sets {:from at :count 16}))
 
 (defn item-palettes
   "Inside draw-screen: the items screen's background palettes."
   []
-  [(video-address 0x3F00)
-   (copy-palettes :item-palettes false)])
+  (rt/load-colors :item-palettes {:count 16}))
 
 (def ^:private take-away-pickup
   "Inside draw-screen: if the player has already taken the item that's

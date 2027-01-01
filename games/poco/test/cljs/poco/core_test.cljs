@@ -1,6 +1,6 @@
 (ns poco.core-test
   "Plays The Legend of PoCo on the ClojureScript CPU by itself (see
-  zeropage.harness): walking, the walk cycle, the walls, and the doors
+  cartridj.harness): walking, the walk cycle, the walls, and the doors
   between screens."
   (:require [cljs.test :refer [deftest is testing]]
             [clojure.string :as str]
@@ -24,15 +24,12 @@
             [nes.cartridge :as cartridge]
             [nes.rom :as nes-rom]
             [zeropage.cpu :as cpu]
-            [zeropage.harness :as harness]))
+            [zeropage.harness :as bare]
+            [cartridj.harness :as harness]))
 
-(defn- addr [m name] (get (:symbols m) name))
-(defn- whole [m name] (harness/peek-at m (inc (addr m name))))
-(defn- where [m] [(whole m :player/x) (whole m :player/y)])
 (defn- screen [m] (nth world/screen-names (harness/peek-at m :screen)))
 (defn- facing [m] (nth art/directions (harness/peek-at m :facing)))
 (defn- pose [m] (harness/peek-at m :pose))
-(defn- state [m] (get {0 :title 1 :screen 2 :items 3 :talk 4 :cave} (harness/peek-at m :rt/state)))
 
 (defn- walk!
   "Hold `button` for `n` frames, then let go, and wait for the coast to end."
@@ -55,22 +52,18 @@
       (harness/hold! m)
       n)))
 
-(defn- tap! [m button]
-  (harness/hold! m button) (harness/frame! m)
-  (harness/hold! m) (harness/frame! m))
-
 (defn- finish-talking!
   "Press A until the text box closes (or 40 times)."
   [m]
   (loop [n 0]
-    (when (and (= :talk (state m)) (< n 40))
-      (tap! m :a) (harness/frames! m 12)
+    (when (and (= :talk (harness/state m)) (< n 40))
+      (harness/press! m :a) (harness/frames! m 12)
       (recur (inc n)))))
 
 (defn- window-rows
   "What's in the text box's window on the screen now: its three lines, and the top of its frame first."
   [m]
-  (let [top (quot (harness/peek-at m (addr m :window)) 8)
+  (let [top (quot (harness/peek-at m :window) 8)
         base (tileset/tile art/tiles :box-font)
         letter (fn [col row]
                  (let [i (- (aget (:vram m) (+ 0x2000 (* 32 row) col)) base)]
@@ -93,7 +86,7 @@
   []
   (let [m (harness/boot! (harness/console (poco/build)))]
     (harness/frames! m 2)
-    (tap! m :start)
+    (harness/press! m :start)
     (harness/frames! m 3)
     m))
 
@@ -102,10 +95,10 @@
   (the items screen and back is the way to ask)."
   [m to x y]
   (harness/poke-at! m :screen (.indexOf world/screen-names to))
-  (harness/poke-at! m (inc (addr m :player/x)) x)
-  (harness/poke-at! m (inc (addr m :player/y)) y)
-  (tap! m :start) (harness/frames! m 3)
-  (tap! m :start) (harness/frames! m 3)
+  (harness/set-whole! m :player/x x)
+  (harness/set-whole! m :player/y y)
+  (harness/press! m :start) (harness/frames! m 3)
+  (harness/press! m :start) (harness/frames! m 3)
   m)
 
 (deftest every-screen-is-drawn-as-its-map-says
@@ -130,7 +123,7 @@
             m (go-to! (game) screen-name (* 16 (+ c0 c)) (- (* 16 (+ r0 h 1)) 20))]
         (walk! m :up 40)
         (is (= screen-name (screen m)))
-        (is (<= (* 16 (+ r0 h)) (+ 26 (second (where m)))) "the feet are still below it")))
+        (is (<= (* 16 (+ r0 h)) (+ 26 (second (harness/where m :player)))) "the feet are still below it")))
     (testing "it has to fit on the screen, under the bar"
       (doseq [at [[(- 17 w) 1] [0 0] [0 (- 16 h)]]]
         (is (thrown-with-msg? js/Error #"off the screen"
@@ -160,9 +153,9 @@
     (testing "the items screen has the ones it shares with the title"
       (harness/poke-at! m :items 1)
       (go-to! m :field-right 100 100)
-      (tap! m :start) (harness/frames! m 3)
-      (is (= [:items 0] [(state m) (:tile-bank @(:mmc1 m))]))
-      (tap! m :start) (harness/frames! m 3)
+      (harness/press! m :start) (harness/frames! m 3)
+      (is (= [:items 0] [(harness/state m) (:tile-bank @(:mmc1 m))]))
+      (harness/press! m :start) (harness/frames! m 3)
       (is (= (get symbols :tiles/world) (:tile-bank @(:mmc1 m))) "back to the field's"))))
 
 (deftest areas-are-made-from-their-maps
@@ -191,7 +184,7 @@
 (deftest the-game-starts-at-the-start
   (let [m (game)]
     (is (= (:screen world/start) (screen m)))
-    (is (= [(:x world/start) (:y world/start)] (where m)))
+    (is (= [(:x world/start) (:y world/start)] (harness/where m :player)))
     (is (= :down (facing m)))
     (is (zero? (pose m)) "standing")))
 
@@ -212,8 +205,8 @@
 
 (deftest the-sprites-are-where-the-player-is
   (let [m (game)
-        oam (addr m :oam)
-        [x y] (where m)
+        oam (harness/address-of m :oam)
+        [x y] (harness/where m :player)
         sprites (for [i (range (count (art/pose-pieces :down 0)))]
                   (mapv #(harness/peek-at m (+ oam (* 4 i) %)) [0 1 2 3]))]
     (is (= (sort (map (fn [[_ _ dx dy]] [(+ y dy) (+ x dx)]) (map (fn [[t dx dy p]] [t p dx dy]) (art/pose-pieces :down 0))))
@@ -225,7 +218,7 @@
         player-pieces (count (art/pose-pieces :down 0))
         sprites-after-the-player (fn [m n]
                                    (for [i (range player-pieces (+ player-pieces n))]
-                                     (mapv #(harness/peek-at m (+ (addr m :oam) (* 4 i) %)) [0 1 2 3])))]
+                                     (harness/bytes-at m (+ (harness/address-of m :oam) (* 4 i)) 4)))]
     (testing "not in the first screen"
       (is (every? #(= 0xFF (first %)) (drop bar-sprites (sprites-after-the-player (game) (+ bar-sprites (count pieces)))))
           "(after the hearts and the coins, which come last)"))
@@ -238,7 +231,7 @@
 (deftest walls-stop-the-player
   (let [m (game)]
     (walk! m :left 80)
-    (is (<= 13 (first (where m)) 15) "the trees' edge is at x = 16, and the feet start 3 in")
+    (is (<= 13 (first (harness/where m :player)) 15) "the trees' edge is at x = 16, and the feet start 3 in")
     (is (= home (screen m)))))
 
 (deftest walking-off-an-edge-goes-to-the-next-screen
@@ -247,7 +240,7 @@
     (walk-out! m :right 300)
     (harness/frames! m 3)
     (is (= next-screen (screen m)))
-    (is (<= 0 (first (where m)) 10) "just inside the left edge")
+    (is (<= 0 (first (harness/where m :player)) 10) "just inside the left edge")
     (walk-out! m :left 300)
     (harness/frames! m 3)
     (is (= home (screen m)) "and back again")
@@ -257,7 +250,7 @@
         (is (nil? (get-in (the :prairie-centre) [:exits :down])) "(there's no way south from the middle of Prairie Avenue)")
         (walk! m :down 200)
         (is (= :prairie-centre (screen m)) "so the south of it is a wall")
-        (is (< (second (where m)) 208))))))
+        (is (< (second (harness/where m :player)) 208))))))
 
 (defn- full-speed-run
   "How far the player goes in 20 frames of holding `buttons`, once they're up to speed."
@@ -265,9 +258,9 @@
   (let [m (game)]
     (apply harness/hold! m buttons)
     (harness/frames! m 10)
-    (let [[x y] (where m)]
+    (let [[x y] (harness/where m :player)]
       (harness/frames! m 20)
-      (let [[x2 y2] (where m)] [(- x2 x) (- y2 y)]))))
+      (let [[x2 y2] (harness/where m :player)] [(- x2 x) (- y2 y)]))))
 
 (deftest diagonals-are-no-faster
   (let [[straight] (full-speed-run :right)
@@ -278,20 +271,20 @@
     (is (< (+ (* dx dx) (* dy dy)) (* 1.1 straight straight)) "about as far as a straight line")))
 
 (deftest walking-has-a-little-inertia
-  (let [m (game) x0 (first (where m))]
+  (let [m (game) x0 (first (harness/where m :player))]
     (harness/hold! m :right)
     (harness/frames! m 3)
-    (let [x3 (first (where m))]
+    (let [x3 (first (harness/where m :player))]
       (is (< (- x3 x0) (* 3 poco/walk-speed)) "getting going takes a few frames")
       (harness/frames! m 20)
       (harness/hold! m)
-      (let [x-stop (first (where m))]
+      (let [x-stop (first (harness/where m :player))]
         (harness/frames! m (inc (count poco/pace-speeds)))
-        (is (> (first (where m)) (+ x-stop 2)) "letting go, they coast a few pixels")
-        (is (< (first (where m)) (+ x-stop 8)) "and not far")
-        (let [x-end (first (where m))]
+        (is (> (first (harness/where m :player)) (+ x-stop 2)) "letting go, they coast a few pixels")
+        (is (< (first (harness/where m :player)) (+ x-stop 8)) "and not far")
+        (let [x-end (first (harness/where m :player))]
           (harness/frames! m 10)
-          (is (= x-end (first (where m))) "then they've stopped"))))))
+          (is (= x-end (first (harness/where m :player))) "then they've stopped"))))))
 
 (defn- door-block
   "The column and row of the first door block in screen `screen-name`'s map."
@@ -318,13 +311,13 @@
     (harness/frames! m 3)
     (is (= to (screen m)) "walking into the door goes inside")
     (is (= door-facing (facing m)) "facing the way the door says")
-    (is (= [x y] (where m)) "where the door says")
+    (is (= [x y] (harness/where m :player)) "where the door says")
     (testing "and out again"
       (walk-out! m :down 120)
       (harness/frames! m 3)
       (is (= home (screen m)))
       (is (= (:facing back) (facing m)))
-      (is (= [(:x back) (:y back)] (where m)) "in front of the door"))))
+      (is (= [(:x back) (:y back)] (harness/where m :player)) "in front of the door"))))
 
 (deftest every-door-leads-where-it-says
   (doseq [[name details] world/screens
@@ -338,7 +331,7 @@
     (walk-out! m (if bottom? :down :up) 80)
     (harness/frames! m 3)
     (is (= to (screen m)) (str "the door at " [c r] " of " name " goes to " to))
-    (is (= [x y] (where m)) (str "the door at " [c r] " of " name " puts you where it says"))
+    (is (= [x y] (harness/where m :player)) (str "the door at " [c r] " of " name " puts you where it says"))
     (is (= door-facing (facing m)))))
 
 (defn- inside-the-house! [m]
@@ -370,47 +363,47 @@
   (let [m (doto (game) (harness/poke-at! :items 2r1111) (harness/poke-at! :hearts 99))
         {:keys [x y]} (first (:enemies (the park)))]
     (go-to! m park 8 100)
-    (harness/poke-at! m (inc (addr m :player/x)) (- (+ x 3) gap 13))   ; feet's right edge, 12 in, is `gap` short of his
-    (harness/poke-at! m (inc (addr m :player/y)) y)
+    (harness/set-whole! m :player/x (- (+ x 3) gap 13))   ; feet's right edge, 12 in, is `gap` short of his
+    (harness/set-whole! m :player/y y)
     (harness/poke-at! m :facing (.indexOf art/directions direction))
     m))
 
-(defn- teenager-hp [m] (harness/peek-at m (addr m :enemy-hp)))
+(defn- teenager-hp [m] (harness/peek-at m :enemy-hp))
 
 (deftest the-stick-hits-the-teenager
   (testing "close enough, facing him: one hit a swing"
     (let [m (in-the-park! 4 :right)]
       (is (= 3 (teenager-hp m)))
-      (tap! m :b)
+      (harness/press! m :b)
       (harness/frames! m 16)
       (is (= 2 (teenager-hp m)) "one hit, not one for every frame")
       (harness/frames! m 20)
-      (tap! m :b)
+      (harness/press! m :b)
       (harness/frames! m 16)
       (is (= 1 (teenager-hp m)))))
   (testing "too far away"
     (let [m (in-the-park! 20 :right)]
-      (tap! m :b)
+      (harness/press! m :b)
       (harness/frames! m 16)
       (is (= 3 (teenager-hp m)))))
   (testing "facing the other way"
     (let [m (in-the-park! 4 :left)]
-      (tap! m :b)
+      (harness/press! m :b)
       (harness/frames! m 16)
       (is (= 3 (teenager-hp m)))))
   (testing "three hits and he's gone: not drawn, and not in the way"
     (let [m (in-the-park! 4 :right)
           {:keys [x]} (first (:enemies (the park)))
-          oam-y (fn [m] (harness/peek-at m (+ (addr m :oam) (* 4 (+ 2 bar-sprites (count (art/pose-pieces :down 0)))))))]   ; (his coin takes 2)
+          oam-y (fn [m] (harness/peek-at m (+ (harness/address-of m :oam) (* 4 (+ 2 bar-sprites (count (art/pose-pieces :down 0)))))))]   ; (his coin takes 2)
       (is (not= 0xFF (oam-y m)) "he's drawn")
       (dotimes [_ 3]
-        (tap! m :b)
+        (harness/press! m :b)
         (harness/frames! m 24))
       (is (zero? (teenager-hp m)))
       (harness/frames! m 25)
       (is (= 0xFF (oam-y m)) "his sprites are hidden")
       (walk! m :right 40)
-      (is (> (first (where m)) (+ x 10)) "the player walks through where he stood"))))
+      (is (> (first (harness/where m :player)) (+ x 10)) "the player walks through where he stood"))))
 
 (deftest the-swing-overlay-shows-the-box
   (let [draw (:draw (second poco/overlays))
@@ -424,16 +417,16 @@
 (deftest the-sword-reaches-further-and-hits-harder
   (testing "a stick can't reach him from 14 pixels; the sword can, and it takes two hits off"
     (let [m (in-the-park! 14 :right)]
-      (tap! m :b)
+      (harness/press! m :b)
       (harness/frames! m 16)
       (is (= 3 (teenager-hp m)) "the stick falls short"))
     (let [m (in-the-park! 14 :right)]
       (harness/poke-at! m :items (bit-or 2r1111 sword-bit))
-      (tap! m :b)
+      (harness/press! m :b)
       (harness/frames! m 16)
       (is (= 1 (teenager-hp m)) "the sword hits for two")
       (harness/frames! m 20)
-      (tap! m :b)
+      (harness/press! m :b)
       (harness/frames! m 16)
       (is (zero? (teenager-hp m)) "and doesn't count below zero"))))
 
@@ -441,7 +434,7 @@
 
 (deftest the-sword-slashes
   (let [oam (fn [m] (for [i (range 64)
-                          :let [[y tile a x] (map #(harness/peek-at m (+ (addr m :oam) (* 4 i) %)) (range 4))]
+                          :let [[y tile a x] (harness/bytes-at m (+ (harness/address-of m :oam) (* 4 i)) 4)]
                           :when (not= 0xFF y)]
                       [x y tile a]))
         slash-tiles (set (for [d art/directions s (range 1 4) [tile] (art/slash-pieces d s)] tile))
@@ -478,7 +471,7 @@
 (deftest the-sword-reaches-as-far-as-its-slash
   (doseq [[gap hit?] [[(- poco/sword-reach 2) true] [(+ poco/sword-reach 3) false]]]
     (let [m (armed! (in-the-park! gap :right))]
-      (tap! m :b) (harness/frames! m 16)
+      (harness/press! m :b) (harness/frames! m 16)
       (is (= (if hit? 1 3) (teenager-hp m)) (str gap " pixels away"))))
   (testing "and the picture agrees, to a couple of pixels"
     (let [[ox] (art/slash-places :right)]
@@ -500,15 +493,15 @@
     (walk! m :up 70)
     (harness/frames! m 4)
     (is (pos? (bit-and bit (harness/peek-at m :items))) "the item is the player's")
-    (is (= :talk (state m)) "and the game says so")
+    (is (= :talk (harness/state m)) "and the game says so")
     (is (= (talk/number [:found item]) (harness/peek-at m :message)))
     (finish-talking! m)
-    (is (= :screen (state m)) "A goes back to the game")
+    (is (= :screen (harness/state m)) "A goes back to the game")
     (testing "it stays gone"
       (walk! m :down 20)
       (walk! m :up 20)
       (is (pos? (bit-and bit (harness/peek-at m :items))))
-      (is (= :screen (state m)) "and doesn't say so again"))))
+      (is (= :screen (harness/state m)) "and doesn't say so again"))))
 
 (deftest ron-can-be-talked-to
   (let [m (below-the-pickup! (game))
@@ -516,23 +509,23 @@
     (walk! m :up 70)                                ; picks up the sword (if that's what's there)
     (finish-talking! m)
     (walk! m :up 60)                                ; ...and walks into him
-    (let [[_ y1] (where m)]
+    (let [[_ y1] (harness/where m :player)]
       (is (> y1 y) "he's in the way: the player's feet stop below his")
       (is (< y1 (+ y 40)) "but only just"))
     (is (= :up (facing m)))
     (testing "A talks to him, and A closes the box"
-      (tap! m :a)
+      (harness/press! m :a)
       (harness/frames! m 3)
-      (is (= :talk (state m)))
+      (is (= :talk (harness/state m)))
       (is (= (talk/number [:npc house :ron]) (harness/peek-at m :message)))
       (finish-talking! m)
-      (is (= :screen (state m))))
+      (is (= :screen (harness/state m))))
     (testing "from further away, A does nothing"
       (walk! m :down 20)
       (harness/hold! m :up) (harness/frame! m) (harness/hold! m)
-      (tap! m :a)
+      (harness/press! m :a)
       (harness/frames! m 3)
-      (is (= :screen (state m))))))
+      (is (= :screen (harness/state m))))))
 
 (defn- sign-block
   "The column and row of the first sign block (S) in screen `screen-name`."
@@ -545,40 +538,40 @@
 (deftest a-sign-can-be-read
   (let [m (game)
         [c r] (sign-block home)]
-    (tap! m :a)
+    (harness/press! m :a)
     (harness/frames! m 3)
-    (is (= :screen (state m)) "A with nothing in front of you does nothing")
+    (is (= :screen (harness/state m)) "A with nothing in front of you does nothing")
     ;; standing above the sign (a block up and a little more), facing down
     (go-to! m home (+ (* 16 c) 1) (- (* 16 r) 32))
     (harness/poke-at! m :facing (.indexOf art/directions :down))
-    (tap! m :a)
+    (harness/press! m :a)
     (harness/frames! m 3)
-    (is (= :talk (state m)) "facing the sign, A reads it")
+    (is (= :talk (harness/state m)) "facing the sign, A reads it")
     (is (= (talk/number [:sign home]) (harness/peek-at m :message)))
-    (let [at (where m)]
+    (let [at (harness/where m :player)]
       (walk! m :up 10)
-      (is (= at (where m)) "no walking while reading"))
-    (tap! m :b)
+      (is (= at (harness/where m :player)) "no walking while reading"))
+    (harness/press! m :b)
     (harness/frames! m 12)
-    (is (= :talk (state m)) "B finishes the words")
-    (tap! m :b)
+    (is (= :talk (harness/state m)) "B finishes the words")
+    (harness/press! m :b)
     (harness/frames! m 3)
-    (is (= :screen (state m)) "and then closes the box")
+    (is (= :screen (harness/state m)) "and then closes the box")
     (is (= home (screen m)))))
 
 (deftest swinging-the-stick
   (testing "without the stick, B does nothing"
     (let [m (game)]
-      (tap! m :b)
+      (harness/press! m :b)
       (is (zero? (pose m)))))
   (testing "with it, holding B holds the weapon up, and letting go swings it"
     (let [m (doto (game) (harness/poke-at! :items 2r1111) (harness/poke-at! :hearts 99))
-          start (where m)]
+          start (harness/where m :player)]
       (harness/hold! m :b) (harness/frames! m 2)
       (is (= 5 (pose m)) "the first picture")
       (harness/frames! m 30)
       (is (= 5 (pose m)) "still held up as long as B is")
-      (is (= start (where m)) "standing")
+      (is (= start (harness/where m :player)) "standing")
       (testing "walking while it's up: the walk's legs under the raised weapon"
         (harness/hold! m :b :right)
         (let [seen (loop [n 0 seen []]
@@ -587,24 +580,24 @@
                        (do (harness/frame! m) (recur (inc n) (conj seen (pose m))))))]
           (is (every? #{5 7 8 9 10} seen) "poses 7 to 10 (or 5, for a moment)")
           (is (<= 3 (count (set seen))) "the legs move")
-          (is (> (first (where m)) (first start)) "and it walks")))
+          (is (> (first (harness/where m :player)) (first start)) "and it walks")))
       (testing "letting go swings: the second picture, standing still"
         (harness/hold! m :right)
         (harness/frame! m)
-        (let [here (where m)
+        (let [here (harness/where m :player)
               seen (loop [n 0 seen []]
                      (if (= n (dec (quot poco/swing-frames 2)))
                        seen
                        (do (harness/frame! m) (recur (inc n) (conj seen (pose m))))))]
           (is (= [6] (distinct seen)) "the follow-through")
-          (is (= here (where m)) "it didn't walk, though right was held"))
+          (is (= here (harness/where m :player)) "it didn't walk, though right was held"))
         (harness/hold! m)
         (harness/frames! m 4)
         (is (zero? (pose m)) "standing again")
         (harness/hold! m :right)
-        (let [at (where m)]
+        (let [at (harness/where m :player)]
           (harness/frames! m 4)
-          (is (not= at (where m)) "walks again afterwards"))))))
+          (is (not= at (harness/where m :player)) "walks again afterwards"))))))
 
 (deftest screens-have-palette-sets
   (testing "a block is colored by the palettes of the screen's set"
@@ -710,13 +703,13 @@
   (let [with-house (first (for [[n s] world/screens :when (:pictures s)] n))
         m (go-to! (game) with-house 100 100)]
     (is (pos? (:tile-bank @(:mmc1 m))))
-    (tap! m :start) (harness/frames! m 3)
-    (is (= :items (state m)))
+    (harness/press! m :start) (harness/frames! m 3)
+    (is (= :items (harness/state m)))
     (is (zero? (:tile-bank @(:mmc1 m))) "the items screen")
-    (tap! m :start) (harness/frames! m 3)
+    (harness/press! m :start) (harness/frames! m 3)
     (is (pos? (:tile-bank @(:mmc1 m))) "and back")
-    (tap! m :select) (harness/frames! m 3)
-    (is (= :title (state m)))
+    (harness/press! m :select) (harness/frames! m 3)
+    (is (= :title (harness/state m)))
     (is (zero? (:tile-bank @(:mmc1 m))) "the title")))
 
 (deftest every-message-fits
@@ -742,28 +735,28 @@
   (let [{:keys [x y]} (first (:npcs (the house)))
         m (go-to! (doto (game) (harness/poke-at! :items 2r111111)) house x (+ y 8))]
     (harness/poke-at! m :facing (.indexOf art/directions :up))
-    (tap! m :a) (harness/frames! m 3)
+    (harness/press! m :a) (harness/frames! m 3)
     m))
 
 (deftest the-window
   (testing "the words are typed out, under the speaker's name"
     (let [m (talking-to-ron!)
           [title line] (do (harness/frames! m 10) (window-rows m))]
-      (is (= :talk (state m)))
+      (is (= :talk (harness/state m)))
       (is (str/starts-with? title "RON ") title)
       (is (< 2 (count line) 10) line)
       (harness/frames! m 120)
       (is (= ["IT IS DANGEROUS TO GO" "ALONE!" "TAKE THE SWORD."] (rest (window-rows m))))
-      (is (= 2 (harness/peek-at m (addr m :say-doing))) "and it waits")
+      (is (= 2 (harness/peek-at m :say-doing)) "and it waits")
       (harness/frames! m 60)
-      (is (= :talk (state m)))
-      (tap! m :a) (harness/frames! m 3)
-      (is (= :screen (state m)))))
+      (is (= :talk (harness/state m)))
+      (harness/press! m :a) (harness/frames! m 3)
+      (is (= :screen (harness/state m)))))
   (testing "A finishes the page"
     (let [m (talking-to-ron!)]
-      (tap! m :a) (harness/frames! m 10)
+      (harness/press! m :a) (harness/frames! m 10)
       (is (= "TAKE THE SWORD." (last (window-rows m))))
-      (is (= :talk (state m)))))
+      (is (= :talk (harness/state m)))))
   (testing "more than a page: it's wiped, and goes on"
     (let [m (talking-to-ron!)
           boxed talk/letters
@@ -771,32 +764,32 @@
                         (boxed "ONE") [talk/new-line] (boxed "TWO") [talk/new-line] (boxed "THREE")
                         [talk/new-page] (boxed "FOUR") [talk/the-end])]
       (doseq [[i b] (map-indexed vector words)]
-        (harness/poke-at! m (+ (addr m :screen-blocks) i) b))
+        (harness/poke-at! m (+ (harness/address-of m :screen-blocks) i) b))
       ;; (from the start again: a letter of what he really says may be there already)
-      (harness/poke-at! m (addr m :say-at) talk/frame-width)
-      (harness/poke-at! m (addr m :say-col) 0)
+      (harness/poke-at! m :say-at talk/frame-width)
+      (harness/poke-at! m :say-col 0)
       (harness/frames! m 60)
       (is (= ["ONE" "TWO" "THREE"] (map #(subs % 0 (min (count %) 5)) (rest (window-rows m)))))
-      (tap! m :a) (harness/frames! m 30)
+      (harness/press! m :a) (harness/frames! m 30)
       (is (= ["FOUR" "" ""] (rest (window-rows m))))
-      (is (= :talk (state m)))
-      (tap! m :a) (harness/frames! m 3)
-      (is (= :screen (state m))))))
+      (is (= :talk (harness/state m)))
+      (harness/press! m :a) (harness/frames! m 3)
+      (is (= :screen (harness/state m))))))
 
 (deftest nobody-disappears-while-they-talk
   (let [sprites (fn [m] (set (for [i (range 64)
-                                   :let [[y tile a x] (map #(harness/peek-at m (+ (addr m :oam) (* 4 i) %)) (range 4))]
+                                   :let [[y tile a x] (harness/bytes-at m (+ (harness/address-of m :oam) (* 4 i)) 4)]
                                    :when (not= 0xFF y)]
                                [x y tile a])))
-        rows-under (fn [m] (let [top (harness/peek-at m (addr m :window))] [top (+ top 64)]))]
+        rows-under (fn [m] (let [top (harness/peek-at m :window)] [top (+ top 64)]))]
     (doseq [[screen {:keys [npcs]}] world/screens
             {:keys [x y kind] :as npc} npcs :when (talk/talks-of npc)
             [dir dx dy] [[:up 0 8] [:down 0 -8] [:left 12 0] [:right -12 0]]
             :let [m (go-to! (doto (game) (harness/poke-at! :items 2r111111)) screen (+ x dx) (+ y dy))]]
       (harness/poke-at! m :facing (.indexOf art/directions dir))
-      (tap! m :a) (harness/frames! m 6)
-      (is (= :talk (state m)) (str kind " can be talked to facing " dir))
-      (when (= :talk (state m))
+      (harness/press! m :a) (harness/frames! m 6)
+      (is (= :talk (harness/state m)) (str kind " can be talked to facing " dir))
+      (when (= :talk (harness/state m))
         (let [[top bottom] (rows-under m)
               seen (sprites m)]
           (is (every? (fn [[tile px py attributes]] (seen [(+ x px) (+ y py) tile attributes])) (art/character-pieces kind))
@@ -824,7 +817,7 @@
     (let [m (go-to! (game) home (* 16 wall) 16)]
       (walk! m :up 120)
       (is (= home (screen m)) "walking up in the trees")
-      (is (let [y (second (where m))] (or (< y 20) (> y 240))) "...but right up to them (a little off the top of the screen)"))
+      (is (let [y (second (harness/where m :player))] (or (< y 20) (> y 240))) "...but right up to them (a little off the top of the screen)"))
     (let [m (go-to! (game) home (* 16 gap) 16)]
       (walk-out! m :up 200)
       (harness/frames! m 3)
@@ -844,22 +837,22 @@
     (is (some? c) "(this test wants a solid block with free blocks to its left and above it)")
     (go-to! m home x0 y0)
     (walk! m :right 40)
-    (let [[x y] (where m)]
+    (let [[x y] (harness/where m :player)]
       (is (> x (+ x0 20)) "slid past instead of sticking")
       (is (< y y0) "nudged up to clear it"))))
 
 (defn- selected [m] (harness/peek-at m :selected))
 
 (defn- open-items [m]
-  (tap! m :start)
+  (harness/press! m :start)
   (harness/frames! m 3)
   m)
 
 (deftest select-goes-back-to-the-title
   (let [m (game)]
-    (tap! m :select)
+    (harness/press! m :select)
     (harness/frames! m 3)
-    (is (= :title (state m)))))
+    (is (= :title (harness/state m)))))
 
 (deftest the-player-starts-with-the-starting-items
   (let [m (game)]
@@ -867,36 +860,36 @@
 
 (deftest start-opens-the-items-screen-and-closes-it-again
   (let [m (game)
-        at (where m)]
+        at (harness/where m :player)]
     (open-items m)
-    (is (= :items (state m)))
-    (tap! m :start)
+    (is (= :items (harness/state m)))
+    (harness/press! m :start)
     (harness/frames! m 3)
-    (is (= at (where m)) "the player's still where they were")
+    (is (= at (harness/where m :player)) "the player's still where they were")
     (open-items m)
-    (tap! m :b)
+    (harness/press! m :b)
     (harness/frames! m 3)
-    (is (= :screen (state m)) "B closes it too")))
+    (is (= :screen (harness/state m)) "B closes it too")))
 
 (deftest the-cursor-moves-round-the-slots
   (let [m (open-items (game))]
     (is (zero? (selected m)))
-    (tap! m :right) (is (= 1 (selected m)))
-    (tap! m :right) (tap! m :right) (is (= 3 (selected m)))
-    (tap! m :right) (is (zero? (selected m)) "round the right side to the left")
-    (tap! m :left) (is (= 3 (selected m)) "and back")
-    (tap! m :down) (is (= 7 (selected m)) "the second row")
-    (tap! m :up) (is (= 3 (selected m)))
-    (tap! m :up) (is (= 7 (selected m)) "two rows, so up wraps round too")))
+    (harness/press! m :right) (is (= 1 (selected m)))
+    (harness/press! m :right) (harness/press! m :right) (is (= 3 (selected m)))
+    (harness/press! m :right) (is (zero? (selected m)) "round the right side to the left")
+    (harness/press! m :left) (is (= 3 (selected m)) "and back")
+    (harness/press! m :down) (is (= 7 (selected m)) "the second row")
+    (harness/press! m :up) (is (= 3 (selected m)))
+    (harness/press! m :up) (is (= 7 (selected m)) "two rows, so up wraps round too")))
 
 (deftest the-cursor-is-drawn-round-the-selected-slot
   (let [m (open-items (game))
-        oam (addr m :oam)
+        oam (harness/address-of m :oam)
         corner #(mapv (fn [k] (harness/peek-at m (+ oam (* 4 %) k))) [0 3])]
     (harness/frames! m 2)                 ; (it blinks: this is in the on half)
     (is (= (let [[x y] (menu/slot-pixels 0)] [y x]) [(first (corner 0)) (second (corner 0))])
         "its top left corner is at the slot's top left")
-    (tap! m :right)
+    (harness/press! m :right)
     ;; (when it blinks off, the first sprites are the hearts)
     (is (some (fn [_] (harness/frame! m) (= (reverse (menu/slot-pixels 1)) (corner 0))) (range 40))
         "and it moves to the next")))
@@ -905,7 +898,7 @@
   "The tiles of the line of words the game last queued, from `from` in the
   queue: [address-high address-low count tile...]."
   [m from]
-  (let [q (addr m :video-queue)
+  (let [q (harness/address-of m :video-queue)
         at #(harness/peek-at m (+ q %))
         n (at (+ from 2))]
     {:address (+ (* 256 (at from)) (at (inc from)))
@@ -920,14 +913,14 @@
     (testing "the first item's name and what it says, in the two rows"
       (is (= (spelled "STICK") (:tiles (queued-line m 0))))
       (is (= (spelled "FOR POKING THINGS.") (:tiles (queued-line m 31)))))
-    (tap! m :right)
+    (harness/press! m :right)
     (is (= (spelled "BASEBALL BAT") (:tiles (queued-line m 0))))
     (is (= (spelled "SWING IT AT TEENAGERS.") (:tiles (queued-line m 31))))
     (testing "the words go to the right place on the screen"
       (is (= 0x2282 (:address (queued-line m 0))) "tile row 20, column 2 is $2000 + 20*32 + 2")
       (is (= 0x22C2 (:address (queued-line m 31)))))
     (testing "a slot with no item says ?????"
-      (tap! m :down)
+      (harness/press! m :down)
       (is (= (spelled "?????") (:tiles (queued-line m 0))))
       (is (= (spelled "") (:tiles (queued-line m 31)))))))
 
@@ -940,16 +933,16 @@
         hungry (fn [hearts selected]
                  (let [m (open-items (doto (game) (harness/poke-at! :hearts hearts)))]
                    (harness/poke-at! m :selected selected)
-                   (tap! m :a) (harness/frames! m 3)
+                   (harness/press! m :a) (harness/frames! m 3)
                    m))]
     (testing "with a heart lost, A on the pizza gives it back, and the slice is gone"
       (let [m (hungry 1 pizza)]
         (is (= 2 (harness/peek-at m :hearts)))
         (is (not (has? m)))
         (is (= 2r1010 (harness/peek-at m :items)) "and nothing else is")
-        (is (= :items (state m)) "still on the items screen")
+        (is (= :items (harness/state m)) "still on the items screen")
         (testing "so there's no eating it twice"
-          (tap! m :a) (harness/frames! m 3)
+          (harness/press! m :a) (harness/frames! m 3)
           (is (= 2 (harness/peek-at m :hearts))))))
     (testing "in good health, it's kept"
       (let [m (hungry poco/start-hearts pizza)]
@@ -971,7 +964,7 @@
       (is (there? m))
       (walk! m :up 40)
       (is (= bit (harness/peek-at m :items)) "walking onto it picks it up")
-      (is (= :talk (state m)))
+      (is (= :talk (harness/state m)))
       (finish-talking! m)
       (is (not (there? m)) "and it's off the floor"))))
 
@@ -981,25 +974,25 @@
   (let [{:keys [x y]} (first (filter #(= kind (:kind %)) (:npcs (the screen))))]
     (go-to! m screen x (+ y 8))
     (harness/poke-at! m :facing (.indexOf art/directions :up))
-    (tap! m :a) (harness/frames! m 160)
+    (harness/press! m :a) (harness/frames! m 160)
     (let [[title & words] (window-rows m)]
       [(first (str/split title #" ")) (str/join " " (remove empty? words))])))
 
 (defn- story [m] (set (for [[i fact] (map-indexed vector story/facts)
-                            :when (bit-test (harness/peek-at m (addr m :story)) i)]
+                            :when (bit-test (harness/peek-at m :story) i)]
                         fact)))
 
 (deftest the-milk-errand
   (let [m (game)
         milk (bit-shift-left 1 (item-number :milk))
         has-milk? (fn [] (not (zero? (bit-and milk (harness/peek-at m :items)))))
-        room (fn [] (harness/peek-at m (addr m :heart-room)))
+        room (fn [] (harness/peek-at m :heart-room))
         hears (fn [screen kind who words]
                 (let [[title said] (talk-to! m screen kind)]
                   (is (= who title))
                   (is (str/starts-with? said words) said))
                 (finish-talking! m)
-                (is (= :screen (state m))))]
+                (is (= :screen (harness/state m))))]
     (is (= #{} (story m)))
     (hears :dans-house :bruno "DAD" "YOUR MOM'S LOOKING FOR YOU.")
     (hears :honey-and-milk :shopkeeper "SHOPKEEPER" "PIZZA IS 3 COINS.")
@@ -1009,12 +1002,12 @@
     (hears :dans-house :bruno "DAD" "BE HOME BEFORE")
     (hears :honey-and-milk :shopkeeper "SHOPKEEPER" "MILK FOR YOUR MOM?")
     (testing "buying it, and bringing it home"
-      (harness/poke-at! m (inc (addr m :coin-digits)) 7)
+      (harness/poke-at! m (inc (harness/address-of m :coin-digits)) 7)
       (harness/poke-at! m :hearts 1)
       (let [[c r] (:at (first (filter #(= :milk (:item %)) (:wares (the :honey-and-milk)))))]
         (go-to! m :honey-and-milk (* 16 c) (- (* 16 (inc r)) 24))
         (harness/poke-at! m :facing (.indexOf art/directions :up))
-        (tap! m :a) (harness/frames! m 3)
+        (harness/press! m :a) (harness/frames! m 3)
         (finish-talking! m))
       (is (has-milk?))
       (is (= poco/start-hearts (room)))
@@ -1029,8 +1022,8 @@
       (is (= (inc poco/start-hearts) (room)))
       (hears :honey-and-milk :shopkeeper "SHOPKEEPER" "PIZZA IS 3 COINS."))
     (testing "a new game starts the story again"
-      (tap! m :select) (harness/frames! m 3)
-      (tap! m :start) (harness/frames! m 3)
+      (harness/press! m :select) (harness/frames! m 3)
+      (harness/press! m :start) (harness/frames! m 3)
       (is (= #{} (story m)))
       (is (= poco/start-hearts (room) (harness/peek-at m :hearts))))))
 
@@ -1042,20 +1035,20 @@
 (deftest honey-and-milk
   (let [{:keys [wares npcs]} (the :honey-and-milk)
         bit (fn [id] (bit-shift-left 1 (item-number id)))
-        coins (fn [m] [(harness/peek-at m (addr m :coin-digits)) (harness/peek-at m (inc (addr m :coin-digits)))])
+        coins (fn [m] [(harness/peek-at m :coin-digits) (harness/peek-at m (inc (harness/address-of m :coin-digits)))])
         ;; in the shop with `[tens ones]` coins and `items`, facing the thing for sale (just below it), and A pressed
         ask (fn [item [tens ones] items]
               (let [[c r] (:at (first (filter #(= item (:item %)) wares)))
                     m (go-to! (doto (game) (harness/poke-at! :items items)) :honey-and-milk (* 16 c) (- (* 16 (inc r)) 24))]
-                (harness/poke-at! m (addr m :coin-digits) tens)
-                (harness/poke-at! m (inc (addr m :coin-digits)) ones)
+                (harness/poke-at! m :coin-digits tens)
+                (harness/poke-at! m (inc (harness/address-of m :coin-digits)) ones)
                 (harness/poke-at! m :facing (.indexOf art/directions :up))
-                (tap! m :a) (harness/frames! m 3)
+                (harness/press! m :a) (harness/frames! m 3)
                 m))
         says (fn [m] (:id (nth talk/messages (harness/peek-at m :message))))]
     (testing "with the coins, it's theirs"
       (let [m (ask :pizza [0 5] 0)]
-        (is (= :talk (state m)))
+        (is (= :talk (harness/state m)))
         (is (= [:found :pizza] (says m)))
         (is (= (bit :pizza) (harness/peek-at m :items)))
         (is (= [0 2] (coins m)))))
@@ -1077,27 +1070,27 @@
             m (go-to! (game) :honey-and-milk x (+ y 12))]
         (harness/poke-at! m :facing (.indexOf art/directions :up))
         (walk! m :up 10)
-        (tap! m :a) (harness/frames! m 3)
+        (harness/press! m :a) (harness/frames! m 3)
         (is (= [:npc :honey-and-milk :shopkeeper 1] (says m)))
         (doseq [{:keys [price]} wares]
           (is (some #(re-find (re-pattern (str "\\b" price "\\b")) %) (:says (last (:talks (first npcs))))) (str "the price " price)))))
     (testing "milk is good for every heart"
       (let [m (open-items (doto (game) (harness/poke-at! :hearts 1) (harness/poke-at! :items (bit :milk))))]
         (harness/poke-at! m :selected (item-number :milk))
-        (tap! m :a) (harness/frames! m 3)
+        (harness/press! m :a) (harness/frames! m 3)
         (is (= poco/start-hearts (harness/peek-at m :hearts)))
         (is (zero? (harness/peek-at m :items)))))))
 
 (deftest only-items-the-player-has-have-words
   (let [m (open-items (game))]
     (harness/poke-at! m :items 2r1101)    ; no bat
-    (tap! m :right)
+    (harness/press! m :right)
     (is (= (spelled "?????") (:tiles (queued-line m 0))) "the bat isn't there")
-    (tap! m :right)
+    (harness/press! m :right)
     (is (= (spelled "PIZZA SLICE") (:tiles (queued-line m 0))))))
 
 (defn- teenager-at [m]
-  [(harness/peek-at m (addr m :enemy-x)) (harness/peek-at m (addr m :enemy-y))])
+  [(harness/peek-at m :enemy-x) (harness/peek-at m :enemy-y)])
 
 (defn- block-at
   "The character in the park's map under the pixel [x y]."
@@ -1106,16 +1099,16 @@
 
 (deftest a-beaten-teenager-leaves-a-coin
   (let [m (in-the-park! 4 :right)
-        coins (fn [] (+ (* 10 (harness/peek-at m (addr m :coin-digits))) (harness/peek-at m (inc (addr m :coin-digits)))))
+        coins (fn [] (+ (* 10 (harness/peek-at m :coin-digits)) (harness/peek-at m (inc (harness/address-of m :coin-digits)))))
         coin-sprites (fn []
                        (let [first-tile (tileset/tile art/sprite-tiles :coin)]
                          (for [i (range 64)
-                               :let [[y tile _ x] (map #(harness/peek-at m (+ (addr m :oam) (* 4 i) %)) (range 4))]
+                               :let [[y tile _ x] (harness/bytes-at m (+ (harness/address-of m :oam) (* 4 i)) 4)]
                                :when (and (not= 0xFF y) (<= first-tile tile (inc first-tile)))]
                            [x y])))
-        away (fn [] (harness/poke-at! m (inc (addr m :player/x)) 8) (harness/frames! m 2))]
+        away (fn [] (harness/set-whole! m :player/x 8) (harness/frames! m 2))]
     (is (empty? (coin-sprites)) "nothing while he's standing")
-    (dotimes [_ 3] (tap! m :b) (harness/frames! m 24))
+    (dotimes [_ 3] (harness/press! m :b) (harness/frames! m 24))
     (away)
     (harness/frames! m 20)
     (is (zero? (teenager-hp m)))
@@ -1128,8 +1121,8 @@
         (go-to! m park 8 100)
         (is (= 2 (count (coin-sprites))))
         (testing "walking onto it picks it up, once"
-          (harness/poke-at! m (inc (addr m :player/x)) x)
-          (harness/poke-at! m (inc (addr m :player/y)) y)
+          (harness/set-whole! m :player/x x)
+          (harness/set-whole! m :player/y y)
           (harness/frames! m 30)
           (is (= 1 (coins)))
           (is (empty? (coin-sprites))))))))
@@ -1156,7 +1149,7 @@
 (deftest the-teenager-is-stunned-when-hit
   (let [m (in-the-park! 4 :right)
         before (teenager-at m)]
-    (tap! m :b)
+    (harness/press! m :b)
     (harness/frames! m 14)
     (is (= 2 (teenager-hp m)))
     (let [stunned (set (for [_ (range 10)] (do (harness/frame! m) (teenager-at m))))]
@@ -1173,12 +1166,12 @@
 (deftest the-teenager-doesnt-walk-through-the-player
   (let [m (doto (game) (harness/poke-at! :items 2r1111) (harness/poke-at! :hearts 99))
         [tx ty] (do (go-to! m park 8 100) (teenager-at m))]
-    (harness/poke-at! m (inc (addr m :player/x)) (- tx 11))
-    (harness/poke-at! m (inc (addr m :player/y)) ty)
+    (harness/set-whole! m :player/x (- tx 11))
+    (harness/set-whole! m :player/y ty)
     (dotimes [_ 600]
       (harness/frame! m)
       (let [[x y] (teenager-at m)
-            [px py] (where m)]
+            [px py] (harness/where m :player)]
         (is (not (and (<= (Math/abs (- x px)) 9) (<= (Math/abs (- y py)) 5)))
             (str "feet apart: " [x y] [px py]))))))
 
@@ -1188,14 +1181,14 @@
   [dir]
   (let [m (doto (game) (harness/poke-at! :items 2r1111) (harness/poke-at! :hearts 99))
         [tx ty] (do (go-to! m park 8 100) (teenager-at m))]
-    (harness/poke-at! m (inc (addr m :player/x)) (- tx 30))
-    (harness/poke-at! m (inc (addr m :player/y)) (- ty 10))
-    (harness/poke-at! m (addr m :enemy-dir) dir)
-    (harness/poke-at! m (addr m :enemy-timer) 60)
+    (harness/set-whole! m :player/x (- tx 30))
+    (harness/set-whole! m :player/y (- ty 10))
+    (harness/poke-at! m :enemy-dir dir)
+    (harness/poke-at! m :enemy-timer 60)
     m))
 
 (defn- distance-between [m]
-  (let [[tx ty] (teenager-at m) [px py] (where m)]
+  (let [[tx ty] (teenager-at m) [px py] (harness/where m :player)]
     (+ (Math/abs (- tx px)) (Math/abs (- ty py)))))
 
 (deftest the-teenager-chases-and-flees
@@ -1211,14 +1204,14 @@
       (is (> (distance-between m) (+ before 10)))))
   (testing "when the player's close he thinks again and does one or the other; far away he wanders"
     (let [m (near-the-teenager! 4)]
-      (harness/poke-at! m (addr m :enemy-timer) 0)
+      (harness/poke-at! m :enemy-timer 0)
       (harness/frame! m)
-      (is (#{5 6} (harness/peek-at m (addr m :enemy-dir)))))
+      (is (#{5 6} (harness/peek-at m :enemy-dir))))
     (let [m (near-the-teenager! 4)]
-      (harness/poke-at! m (inc (addr m :player/x)) 8)
-      (harness/poke-at! m (addr m :enemy-timer) 0)
+      (harness/set-whole! m :player/x 8)
+      (harness/poke-at! m :enemy-timer 0)
       (harness/frame! m)
-      (is (< (harness/peek-at m (addr m :enemy-dir)) 5)))))
+      (is (< (harness/peek-at m :enemy-dir) 5)))))
 
 (defn- crowd-at
   "The park's teenager, and more like him in the park at `places`, numbered as poco.core/enemies are."
@@ -1234,14 +1227,14 @@
   "Entry `n` (from 0, in the park) of the enemies' list `k`."
   [m k n]
   (let [before (count (take-while #(not= park (:screen %)) poco/enemies))]
-    (+ (addr m k) before n)))
+    (+ (harness/address-of m k) before n)))
 
 (deftest beaten-teenagers-come-back
   (let [beaten (fn []
                  (let [m (in-the-park! 4 :right)]
-                   (dotimes [_ 3] (tap! m :b) (harness/frames! m 24))
+                   (dotimes [_ 3] (harness/press! m :b) (harness/frames! m 24))
                    (is (zero? (teenager-hp m)))
-                   (harness/poke-at! m (inc (addr m :player/x)) 8)
+                   (harness/set-whole! m :player/x 8)
                    m))
         timer (fn [m] (harness/peek-at m (crowd m :enemy-timer 0)))
         start ((juxt :x :y) (first (:enemies (the park))))]
@@ -1272,14 +1265,14 @@
   (let [with-coins (fn [tens ones]
                      (let [m (in-the-park! 4 :right)
                            [x y] (teenager-at m)
-                           digits (addr m :coin-digits)]
+                           digits (harness/address-of m :coin-digits)]
                        (harness/poke-at! m (crowd m :enemy-hp 0) 0)
                        (harness/poke-at! m (crowd m :enemy-dir 0) 7)
                        (harness/poke-at! m (crowd m :enemy-timer 0) 40)
                        (harness/poke-at! m digits tens)
                        (harness/poke-at! m (inc digits) ones)
-                       (harness/poke-at! m (inc (addr m :player/x)) x)
-                       (harness/poke-at! m (inc (addr m :player/y)) y)
+                       (harness/set-whole! m :player/x x)
+                       (harness/set-whole! m :player/y y)
                        (harness/frames! m 4)
                        (is (= 4 (harness/peek-at m (crowd m :enemy-dir 0))) "picked up")
                        [(harness/peek-at m digits) (harness/peek-at m (inc digits))]))]
@@ -1305,17 +1298,17 @@
           (is (= (take 4 places) (map at (range 4))) "the ones standing still")
           (is (= [165 112] (at 4)) "and the one walking right, 5 pixels in 10 frames"))
         (testing "a swing hits the one in front of the player, and nobody else"
-          (harness/poke-at! m (inc (addr m :player/x)) (- (first (at 2)) 12))
-          (harness/poke-at! m (inc (addr m :player/y)) 112)
+          (harness/set-whole! m :player/x (- (first (at 2)) 12))
+          (harness/set-whole! m :player/y 112)
           (harness/poke-at! m :facing (.indexOf art/directions :right))
           (harness/poke-at! m :items 1)
-          (tap! m :b)
+          (harness/press! m :b)
           (harness/frames! m 14)
           (is (= [3 3 2 3 3] (map hp (range 5)))))
         (testing "out of hits, he's gone, and the others aren't"
           (harness/poke-at! m (crowd m :enemy-hp 2) 1)
           (harness/poke-at! m (crowd m :enemy-hurt 2) 0)
-          (tap! m :b)
+          (harness/press! m :b)
           (harness/frames! m 40)
           (is (= [3 3 0 3 3] (map hp (range 5)))))))))
 
@@ -1353,13 +1346,13 @@
 
 (deftest the-teenager-explodes
   (let [m (in-the-park! 4 :right)
-        boom (fn [m] (harness/peek-at m (addr m :enemy-boom)))
+        boom (fn [m] (harness/peek-at m :enemy-boom))
         sprites-drawn (fn [m]                 ; sprites in the oam that aren't hidden
-                        (count (filter #(not= 0xFF (harness/peek-at m (+ (addr m :oam) (* 4 %)))) (range 64))))]
-    (dotimes [_ 2] (tap! m :b) (harness/frames! m 24))
+                        (count (harness/sprites m)))]
+    (dotimes [_ 2] (harness/press! m :b) (harness/frames! m 24))
     (is (= 1 (teenager-hp m)))
     (is (zero? (boom m)) "not yet")
-    (tap! m :b)
+    (harness/press! m :b)
     (harness/frames! m 1)                     ; the stick comes down as B is let go
     (is (zero? (teenager-hp m)))
     (is (pos? (boom m)) "out of hits: exploding")
@@ -1374,8 +1367,8 @@
     (is (= 0 (teenager-hp m)))
     (testing "the sprites of the explosion are drawn while it lasts, and gone after"
       (let [m (in-the-park! 4 :right)]
-        (dotimes [_ 2] (tap! m :b) (harness/frames! m 24))
-        (tap! m :b)
+        (dotimes [_ 2] (harness/press! m :b) (harness/frames! m 24))
+        (harness/press! m :b)
         (harness/frames! m 8)
         (let [during (sprites-drawn m)]
           (harness/frames! m 30)
@@ -1391,10 +1384,10 @@
   []
   (let [m (game)
         [tx ty] (do (go-to! m park 8 100) (teenager-at m))]
-    (harness/poke-at! m (addr m :enemy-dir) 4)        ; he stands still
-    (harness/poke-at! m (addr m :enemy-timer) 250)
-    (harness/poke-at! m (inc (addr m :player/x)) (- tx 10))
-    (harness/poke-at! m (inc (addr m :player/y)) ty)
+    (harness/poke-at! m :enemy-dir 4)        ; he stands still
+    (harness/poke-at! m :enemy-timer 250)
+    (harness/set-whole! m :player/x (- tx 10))
+    (harness/set-whole! m :player/y ty)
     m))
 
 (deftest the-player-starts-with-all-their-hearts
@@ -1403,7 +1396,7 @@
 (defn- heart-tiles
   "The tiles of the hearts drawn this frame (they're the sprites with a heart's tile)."
   [m]
-  (let [oam (addr m :oam)
+  (let [oam (harness/address-of m :oam)
         full (tileset/tile art/sprite-tiles :heart)
         empty (tileset/tile art/sprite-tiles :heart-empty)]
     (vec (for [i (range 64)
@@ -1432,7 +1425,7 @@
 
 (deftest the-player-flickers-when-hurt
   (let [m (touching-the-teenager!)
-        sprites-drawn #(count (for [i (range 64) :when (not= 255 (harness/peek-at m (+ (addr m :oam) (* 4 i))))] i))]
+        sprites-drawn #(count (for [i (range 64) :when (not= 255 (harness/peek-at m (+ (harness/address-of m :oam) (* 4 i))))] i))]
     (harness/frames! m 2)
     (is (= (count (art/pose-pieces :down 0))
            (apply - (let [counts (for [_ (range 16)] (do (harness/frame! m) (sprites-drawn)))]
@@ -1441,7 +1434,7 @@
 
 (deftest a-stunned-enemy-doesnt-hurt
   (let [m (touching-the-teenager!)]
-    (harness/poke-at! m (addr m :enemy-hurt) 200)
+    (harness/poke-at! m :enemy-hurt 200)
     (harness/frames! m 20)
     (is (= poco/start-hearts (hearts m)))))
 
@@ -1449,8 +1442,8 @@
   (let [m (touching-the-teenager!)]
     (harness/poke-at! m :hearts 1)
     (harness/frames! m 3)
-    (is (= :title (state m)))
-    (tap! m :start)
+    (is (= :title (harness/state m)))
+    (harness/press! m :start)
     (harness/frames! m 3)
     (is (= poco/start-hearts (hearts m)) "a new game has all the hearts again")))
 
@@ -1462,7 +1455,7 @@
     (testing "the chip starts the game: RESET to the top of the main loop"
       (let [cart (cartridge/load file)
             ram (js/Uint8Array. 0x800)
-            m (harness/machine [] 0 {:bus (fn [_]
+            m (bare/machine [] 0 {:bus (fn [_]
                                             {:read (fn [a] (cond
                                                              (< a 0x2000) (aget ram (bit-and a 0x7FF))
                                                              (= a 0x2002) 0x80   ; always in vertical blank
@@ -1471,9 +1464,9 @@
                                                                 (aset ram (bit-and a 0x7FF) v)
                                                                 (cartridge/cpu-write! cart a v)))})})]
         (cpu/jump-to-reset-vector! (:cpu m))
-        (is (= (:mmc1-reset labels) (harness/pc m)) "RESET goes to the cartridge's own routine first")
-        (harness/run-until! m (:main labels) 1000000)
-        (is (= (:main labels) (harness/pc m)) "...and on to the game's, up to the top of its main loop")
+        (is (= (:mmc1-reset labels) (bare/pc m)) "RESET goes to the cartridge's own routine first")
+        (bare/run-until! m (:main labels) 1000000)
+        (is (= (:main labels) (bare/pc m)) "...and on to the game's, up to the top of its main loop")
         (testing "copying a screen's blocks out of its bank, on the chip"
           (let [{:keys [symbols banks]} (poco/build)
                 label (first (filter #(= "room" (namespace %)) (keys (:labels (first banks)))))
@@ -1485,7 +1478,7 @@
             (poke16 (get symbols :rt/cursor) 0x0400)
             (poke16 0x01FC (dec back))                   ; (RTS adds one)
             (cpu/set-registers! cpu {:pc (:copy-from-bank labels) :a (:number (first banks)) :x 240 :sp 0xFB})
-            (harness/run-until! m back 10000)
+            (bare/run-until! m back 10000)
             (is (= (vec (take 240 (drop (+ 16 (* 0x4000 (:number (first banks))) (- from 0x8000)) rom)))
                    (vec (for [i (range 240)] (aget ram (+ 0x400 i)))))
                 "the first bytes of the screen are in RAM")))))))
@@ -1497,7 +1490,7 @@
     (let [m (game)]
       (doseq [name world/screen-names]
         (go-to! m name 100 100)
-        (let [there (vec (for [i (range room/size)] (harness/peek-at m (+ (addr m :room) i))))]
+        (let [there (vec (for [i (range room/size)] (harness/peek-at m (+ (harness/address-of m :room) i))))]
           (is (= (room/record name poco/enemies) there) (str name))))))
   (testing "there's a limit to what fits in one"
     (with-redefs [world/screens [[:crowded {:doors (repeat 5 {:to :cave})}]]
@@ -1508,12 +1501,12 @@
   (let [m (go-to! (game) park 100 100)
         hearts (harness/peek-at m :hearts)]
     ;; where the player will arrive on the next screen is where the teenager is on this one
-    (harness/poke-at! m (addr m :enemy-x) 222)
-    (harness/poke-at! m (addr m :enemy-y) 130)
-    (harness/poke-at! m (addr m :enemy-dir) 4)
-    (harness/poke-at! m (addr m :enemy-timer) 250)
-    (harness/poke-at! m (inc (addr m :player/x)) 1)
-    (harness/poke-at! m (inc (addr m :player/y)) 130)
+    (harness/poke-at! m :enemy-x 222)
+    (harness/poke-at! m :enemy-y 130)
+    (harness/poke-at! m :enemy-dir 4)
+    (harness/poke-at! m :enemy-timer 250)
+    (harness/set-whole! m :player/x 1)
+    (harness/set-whole! m :player/y 130)
     (walk-out! m :left 60)
     (is (not= park (screen m)))
     (is (= hearts (harness/peek-at m :hearts)) "he can't hurt them on the way out")))
@@ -1536,16 +1529,16 @@
 ;; ---------------------------------------------------------------------------
 ;; The cave
 
-(defn- cave-x [m] (+ (harness/peek-at m (+ (addr m :cave/x) 1)) (* 256 (harness/peek-at m (+ (addr m :cave/x) 2)))))
-(defn- cave-y [m] (harness/peek-at m (inc (addr m :cave/y))))
+(defn- cave-x [m] (+ (harness/peek-at m (+ (harness/address-of m :cave/x) 1)) (* 256 (harness/peek-at m (+ (harness/address-of m :cave/x) 2)))))
+(defn- cave-y [m] (harness/peek-at m (inc (harness/address-of m :cave/y))))
 (defn- on-ground? [m] (pos? (harness/peek-at m :cave/on-ground)))
-(defn- camera [m] (+ (harness/peek-at m :camera/x) (* 256 (harness/peek-at m (inc (addr m :camera/x))))))
+(defn- camera [m] (+ (harness/peek-at m :camera/x) (* 256 (harness/peek-at m (inc (harness/address-of m :camera/x))))))
 
 (defn- put-in-cave!
   "Put the cave's player at pixel x, y on the level."
   [m x y]
-  (harness/poke-at! m (inc (addr m :cave/x)) (bit-and x 0xFF) (bit-shift-right x 8))
-  (harness/poke-at! m (inc (addr m :cave/y)) y))
+  (harness/poke-at! m (inc (harness/address-of m :cave/x)) (bit-and x 0xFF) (bit-shift-right x 8))
+  (harness/poke-at! m (inc (harness/address-of m :cave/y)) y))
 
 (defn- in-the-cave-with-things
   "A game, started, and into the cave, with its coins and beetles."
@@ -1559,20 +1552,20 @@
   "A game, started, and into the cave, which has nothing in it: no coins, no beetles."
   []
   (let [m (in-the-cave-with-things)]
-    (doseq [i (range 24)] (harness/poke-at! m (+ (addr m :thing/type) i) 0))
+    (doseq [i (range 24)] (harness/poke-at! m (+ (harness/address-of m :thing/type) i) 0))
     m))
 
 (deftest the-hole-in-the-field-leads-to-the-cave
   (let [m (go-to! (game) :field-right 100 100)]
-    (is (= :screen (state m)))
-    (harness/poke-at! m (inc (addr m :player/x)) 18)
-    (harness/poke-at! m (inc (addr m :player/y)) 170)    ; feet in the hole
+    (is (= :screen (harness/state m)))
+    (harness/set-whole! m :player/x 18)
+    (harness/set-whole! m :player/y 170)    ; feet in the hole
     (harness/frames! m 3)
-    (is (= :cave (state m)))))
+    (is (= :cave (harness/state m)))))
 
 (deftest the-cave-starts-on-its-floor
   (let [m (in-the-cave)]
-    (is (= :cave (state m)))
+    (is (= :cave (harness/state m)))
     (is (= (get (:symbols m) :tiles/cave) (:tile-bank @(:mmc1 m))) "drawn from its own tiles")
     (is (on-ground? m) "standing")
     (is (= [(:x cave/start) (:y cave/start)] [(cave-x m) (cave-y m)]) "at the start, not sinking into the floor")
@@ -1589,7 +1582,7 @@
     (harness/frames! m 60)
     (is (pos? (camera m)) "the camera follows")
     (is (= 120 (- (cave-x m) (camera m))) "keeping the player in the middle of the screen")
-    (is (= (- (cave-x m) (camera m)) (first (where m))) "and that's where they're drawn")
+    (is (= (- (cave-x m) (camera m)) (first (harness/where m :player))) "and that's where they're drawn")
     (harness/hold! m :left)
     (harness/frames! m 20)
     (is (= :left (facing m)))))
@@ -1632,7 +1625,7 @@
     (put-in-cave! m (* 16 23) 176)                      ; over the pit in columns 22 to 24
     (harness/frames! m 60)
     (is (= (dec before) (hearts m)))
-    (is (= :cave (state m)))
+    (is (= :cave (harness/state m)))
     (is (= (:x cave/start) (cave-x m)) "the cave starts again")))
 
 (deftest the-last-heart-ends-the-game-in-a-pit
@@ -1640,26 +1633,26 @@
     (harness/poke-at! m :hearts 1)
     (put-in-cave! m (* 16 23) 176)
     (harness/frames! m 60)
-    (is (= :title (state m)))))
+    (is (= :title (harness/state m)))))
 
 (deftest the-door-at-the-end-leads-out
   (let [m (in-the-cave)]
     (put-in-cave! m (- (* 16 60) 4) 176)
     (harness/frames! m 4)
-    (is (= :screen (state m)))
+    (is (= :screen (harness/state m)))
     (is (= (:screen world/cave-mouth) (screen m)))
-    (is (= [(:x world/cave-mouth) (:y world/cave-mouth)] (where m)))
+    (is (= [(:x world/cave-mouth) (:y world/cave-mouth)] (harness/where m :player)))
     (is (= (:facing world/cave-mouth) (facing m)))))
 
 (defn- things-of [m type-number]
   (for [i (range 24)
-        :when (= type-number (harness/peek-at m (+ (addr m :thing/type) i)))]
+        :when (= type-number (harness/peek-at m (+ (harness/address-of m :thing/type) i)))]
     {:slot i
-     :x (+ (harness/peek-at m (+ (addr m :thing/x) i)) (* 256 (harness/peek-at m (+ (addr m :thing/x-hi) i))))
-     :y (harness/peek-at m (+ (addr m :thing/y) i))}))
+     :x (+ (harness/peek-at m (+ (harness/address-of m :thing/x) i)) (* 256 (harness/peek-at m (+ (harness/address-of m :thing/x-hi) i))))
+     :y (harness/peek-at m (+ (harness/address-of m :thing/y) i))}))
 (defn- coins [m] (things-of m 1))
 (defn- beetles [m] (things-of m 2))
-(defn- coin-count [m] (+ (* 10 (harness/peek-at m (addr m :coin-digits))) (harness/peek-at m (inc (addr m :coin-digits)))))
+(defn- coin-count [m] (+ (* 10 (harness/peek-at m :coin-digits)) (harness/peek-at m (inc (harness/address-of m :coin-digits)))))
 
 (deftest the-cave-has-its-coins-and-beetles
   (let [m (in-the-cave-with-things)
@@ -1688,7 +1681,7 @@
 
 (deftest coins-are-counted-in-tens
   (let [m (in-the-cave-with-things)]
-    (harness/poke-at! m (addr m :coin-digits) 0 9)
+    (harness/poke-at! m :coin-digits 0 9)
     (let [[coin] (coins m)]
       (put-in-cave! m (:x coin) (:y coin))
       (harness/frames! m 2))
@@ -1746,8 +1739,8 @@
 (defn- cave-vx
   "The player's sideways speed in the cave, pixels a frame."
   [m]
-  (let [hi (harness/peek-at m (inc (addr m :cave/vx)))]
-    (+ (if (> hi 127) (- hi 256) hi) (/ (harness/peek-at m (addr m :cave/vx)) 256))))
+  (let [hi (harness/peek-at m (inc (harness/address-of m :cave/vx)))]
+    (+ (if (> hi 127) (- hi 256) hi) (/ (harness/peek-at m :cave/vx) 256))))
 
 (defn- frames-until
   "How many frames (up to `limit`) of holding `buttons` until `done?`."
@@ -1865,7 +1858,7 @@
     (let [fastest (atom 0)]
       (dotimes [_ 20]
         (harness/frame! m)
-        (swap! fastest max (let [hi (harness/peek-at m (inc (addr m :cave/vy)))] (if (> hi 127) 0 hi))))
+        (swap! fastest max (let [hi (harness/peek-at m (inc (harness/address-of m :cave/vy)))] (if (> hi 127) 0 hi))))
       (is (= 4 @fastest) "falling at most 4 pixels a frame"))))
 
 ;; ---------------------------------------------------------------------------
@@ -1895,22 +1888,22 @@
 (deftest fighting-sounds
   (let [m (in-the-park! 4 :right)]
     (hush! m)
-    (tap! m :b)
+    (harness/press! m :b)
     (is (= #{:hit} (playing m)) "a hit cuts off the swish")
     (is (= [] (heard m 24)) "once, not every frame")
-    (tap! m :b) (harness/frames! m 24)
+    (harness/press! m :b) (harness/frames! m 24)
     (hush! m)
-    (tap! m :b)
+    (harness/press! m :b)
     (is (= #{:boom} (playing m)) "the last one")
     (harness/frames! m 60)
     (walk! m :left 30)
     (hush! m)
-    (tap! m :b)
+    (harness/press! m :b)
     (is (= #{:swing} (playing m)) "nobody there")
     (harness/frames! m 24)
     (harness/poke-at! m :items (bit-or (harness/peek-at m :items) (menu/item-bit :sword)))
     (hush! m)
-    (tap! m :b)
+    (harness/press! m :b)
     (is (= #{:slash} (playing m)))))
 
 (deftest getting-hurt-has-a-sound
@@ -1925,7 +1918,7 @@
     (harness/poke-at! m :message (talk/number [:have-one]))
     (harness/poke-at! m :rt/next 3)
     (harness/frames! m 2)
-    (is (= :talk (state m)))
+    (is (= :talk (harness/state m)))
     (let [ticks (heard m 40)]
       (is (every? #{#{:letter}} ticks))
       (is (<= 6 (count ticks) 10) "every other letter, a letter every other frame"))
@@ -1934,10 +1927,10 @@
 
 (deftest the-items-screen-ticks
   (let [m (game)]
-    (tap! m :start) (harness/frames! m 3)
+    (harness/press! m :start) (harness/frames! m 3)
     (hush! m)
     (is (= #{} (playing m)))
-    (tap! m :right)
+    (harness/press! m :right)
     (is (= #{:cursor} (playing m)))))
 
 ;; ---------------------------------------------------------------------------
@@ -1958,23 +1951,23 @@
   (let [m (harness/boot! (harness/console (poco/build :songs tunes)))]
     (harness/frames! m 5)
     (is (= :rest (triangle m)) "no tune for the title")
-    (tap! m :start) (harness/frames! m 3)
+    (harness/press! m :start) (harness/frames! m 3)
     (is (= :c4 (triangle m)))
     (testing "the next note, and round again"
       (is (= [:c4 :e4 :rest :c4] (map first (partition-by identity (repeatedly 50 #(do (harness/frame! m) (triangle m))))))))
     (testing "it carries on through the items screen, and into the next screen"
-      (let [at #(harness/peek-at m (addr m :music/at))]
+      (let [at #(harness/peek-at m :music/at)]
         (loop [n 0] (when (and (not= :e4 (triangle m)) (< n 60)) (harness/frame! m) (recur (inc n))))
         (let [before (at)]
-          (tap! m :start)
-          (is (= :items (state m)))
-          (tap! m :start) (harness/frames! m 2)
-          (is (= :screen (state m)))
+          (harness/press! m :start)
+          (is (= :items (harness/state m)))
+          (harness/press! m :start) (harness/frames! m 2)
+          (is (= :screen (harness/state m)))
           (is (= [before :e4] [(at) (triangle m)]) "the same note, not the start of the tune"))))
     (testing "the cave has its own"
       (harness/poke-at! m :rt/next 4)
       (harness/frames! m 3)
-      (is (= :cave (state m)))
+      (is (= :cave (harness/state m)))
       (is (= :a3 (triangle m))))
     (testing "and back at the title, quiet"
       (harness/poke-at! m :rt/next 0)

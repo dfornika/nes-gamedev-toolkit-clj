@@ -15,7 +15,6 @@
             [shroomie.raccoon :as raccoon]
             [shroomie.boss :as boss]
             [shroomie.title-art :as picture]
-            [zeropage.asm :as asm]
             [zeropage.gen :as gen]
             [zeropage.sub :as sub :refer [call]]))
 
@@ -72,19 +71,11 @@
 
 (def variables [[:title-clock :u16]])
 
-(defn load-colors "Inside `draw-screen`: all 32 colors, from a table." [label]
-  [[:bit :ppustatus]
-   [:lda [:imm 0x3F]] [:sta :ppuaddr]
-   [:lda [:imm 0]] [:sta :ppuaddr]
-   [:tax]
-   (let [again (asm/genlabel "color")]
-     [[:label again] [:lda label :x] [:sta :ppudata] [:inx] [:cpx [:imm 32]] [:bne again]])])
-
 (def show "Inside `draw-screen`: the title's tiles and colors, from now on."
-  [(tall/stop (mmc3/mirror :vertical)) (rt/show-tiles :title :mmc3) (load-colors :title-colors)])
+  [(tall/stop (mmc3/mirror :vertical)) (rt/show-tiles :title :mmc3) (rt/load-colors :title-colors)])
 
 (defn show-game "Inside `draw-screen`: the game's." []
-  [(tall/stop (mmc3/mirror :vertical)) (rt/show-tiles nil :mmc3) (load-colors :palettes)])
+  [(tall/stop (mmc3/mirror :vertical)) (rt/show-tiles nil :mmc3) (rt/load-colors :palettes)])
 
 (def put-raccoon
   "He's on the ledge at the right, facing left. (He's put back where he belongs when the game begins.)"

@@ -6,6 +6,7 @@
   (:require [cartridj.chr :as chr]
             [cartridj.font :as font]
             [cartridj.palette :as palette]
+            [cartridj.runtime :as rt]
             [shroomie.art :as art]
             [zeropage.gen :as gen]
             [zeropage.sub :as sub :refer [call]]))
@@ -63,7 +64,7 @@
    :draw-picture
    "Draw picture :draw/picture at :rt/sx across the screen and :draw/y down it, in
   palette :draw/palette; flipped left to right if :draw/flip is $40 and not 0: then each
-  sprite is, and the left ones and right ones change places. If nearly all the sprites are used, it's not
+  sprite is, and the left ones and right ones change places. If the sprites are all used, it's not
   drawn: so draw what matters most first. Uses A, X and Y."
    [[:lda :draw/flip]
     (gen/if-flag :zero
@@ -76,13 +77,12 @@
     [:cmp [:imm 0xEF]]
     (gen/when-flag :carry [:rts])          ; off the top or the bottom
     [:lda :draw/picture] [:asl :a] [:asl :a] [:tay]
-    [:ldx :rt/oam-next]
-    [:cpx [:imm 240]]
-    (gen/when-flag :carry [:rts])          ; there are 64 sprites, and no more
-    (for [[i [side dy]] (map-indexed vector [[:draw/left 0] [:draw/right 0] [:draw/left 8] [:draw/right 8]])
-          :let [at (fn [field] [:+ :oam (+ (* 4 i) field)])]]
-      [[:lda :draw/y] (when (pos? dy) [[:clc] [:adc [:imm dy]]]) [:sta (at 0) :x]
-       [:lda [:+ :picture-tiles i] :y] [:sta (at 1) :x]
-       [:lda [:+ :picture-flips i] :y] [:eor :draw/flip] [:ora :draw/palette] [:sta (at 2) :x]
-       [:lda side] [:sta (at 3) :x]])
-    [:txa] [:clc] [:adc [:imm 16]] [:sta :rt/oam-next]]))
+    (rt/when-room 4
+      [:ldx :rt/oam-next]
+      (for [[i [side dy]] (map-indexed vector [[:draw/left 0] [:draw/right 0] [:draw/left 8] [:draw/right 8]])
+            :let [at (fn [field] [:+ :oam (+ (* 4 i) field)])]]
+        [[:lda :draw/y] (when (pos? dy) [[:clc] [:adc [:imm dy]]]) [:sta (at 0) :x]
+         [:lda [:+ :picture-tiles i] :y] [:sta (at 1) :x]
+         [:lda [:+ :picture-flips i] :y] [:eor :draw/flip] [:ora :draw/palette] [:sta (at 2) :x]
+         [:lda side] [:sta (at 3) :x]])
+      [:txa] [:clc] [:adc [:imm 16]] [:sta :rt/oam-next])]))
