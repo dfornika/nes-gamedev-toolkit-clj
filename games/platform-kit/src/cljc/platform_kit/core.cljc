@@ -232,20 +232,6 @@
               (rt/restart)
               (call start-level)))])
 
-        ;; Inside `each`, for a walker: turn it round (to face `new-dir`) if
-        ;; there's a wall `ahead` pixels along from its left edge, or (for
-        ;; walkers that don't fall) no floor under that point.
-        ;; (probe leaves X, the object's slot, alone)
-        turn-if
-        (fn [ahead new-dir]
-          (let [turn (gen/move (field :dir) [:imm new-dir])]
-            [(rt/probe x16 ahead (field :y) 8)            ; a wall at chest height?
-             (rt/on-kinds [:solid]
-               turn
-               (when-not (:falls? walker)
-                 [(rt/probe x16 ahead (field :y) 16)      ; floor to walk onto?
-                  (rt/on-kinds rt/landable nil turn)]))]))
-
         walk
         (sub/sub
          :walk
@@ -257,12 +243,8 @@
          (let [step [[:lda :rt/frame]
                      [:and [:imm 1]]
                      (gen/when-flag :zero
-                       (gen/with-operand :lda (field :dir))
-                       (gen/if-flag :zero
-                         [(gen/inc16 x16)
-                          (turn-if 16 1)]
-                         [(gen/dec16 x16)
-                          (turn-if -1 0)]))]]
+                       (platformer/walk {:x x16 :y (field :y) :dir (field :dir)
+                                         :floor (when-not (:falls? walker) 16)}))]]
            (if (:falls? walker)
              [(rt/probe x16 8 (field :y) 16)           ; under the middle of its feet
               (rt/on-kinds rt/landable

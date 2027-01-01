@@ -427,7 +427,7 @@
 ;; Landing on things
 
 (defn throw-up "Send the mushroom in :player up at `speed`, having landed on something." [speed]
-  [(gen/move16 :player/vy [:imm (gen/fixed (- speed))])
+  [(platformer/bounce {:vy :player/vy} speed)
    (gen/move :player/late [:imm 0])
    (gen/move :player/thrown [:imm 1])])
 
@@ -445,14 +445,4 @@
 (defn when-landing-on
   "Run `then` if the mushroom in :player is coming down on something at height `y` that he's touching, otherwise `else`."
   [y then else]
-  (let [no (asm/genlabel "not-on") done (asm/genlabel "landed-on")]
-    [[:lda :player/on-ground] [:bne no]
-     [:lda (gen/hi :player/vy)] [:bmi no]
-     (gen/with-operand :lda y) [:sec] [:sbc (gen/whole :player/y)]
-     [:bcc no]                             ; he's the lower
-     [:cmp [:imm 5]] [:bcc no]
-     then
-     [:jmp done]
-     [:label no]
-     else
-     [:label done]]))
+  (platformer/when-landing-on {:y :player/y :vy :player/vy :on-ground :player/on-ground} y 5 then else))
