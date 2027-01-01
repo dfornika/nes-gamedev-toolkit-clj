@@ -59,7 +59,7 @@
    :hollow-x (mapv #(+ 8 (* 16 (:in %))) forest/rooms)
    :hollow-door (mapv #(or (:door %) 0) forest/rooms)
    :hollow-top (mapv #(* 15 %) (range (count forest/rooms)))
-   :hollow-dark (vec (concat (take last-room (cycle [0x0F 0x0C 0x04 0x0B 0x03])) [0x01]))})
+   :hollow-dark (vec (concat (take last-room (cycle [0x0F 0x0C 0x04 0x0A 0x03])) [0x01]))})
 
 ;; ---------------------------------------------------------------------------
 ;; The room
