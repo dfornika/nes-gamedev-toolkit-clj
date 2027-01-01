@@ -1,4 +1,8 @@
-# Run the tests on every push and pull request.
+# Run the tests: on a pull request, those that what it changes can affect; on
+# main, all of them. (To run all of them on another branch: Actions -> CI -> Run workflow.)
+#
+# First, `changes` works out which those are, from what each project's deps.edn
+# says it uses: see .github/affected.py. Then:
 #
 # 1. zeropage: its portable (.cljc) tests on the JVM, then all of its tests
 #    in Node (npm run test:node). The Node tests run generated 6502 code on
@@ -8,13 +12,14 @@
 # 2. cartridj: its portable (.cljc) tests on the JVM. These also build the
 #    catch and hello games, to check ROM output. Then asset-tools' tests.
 # 3. games: each game builds its ROM and names file, its ClojureScript
-#    tests run in Node (all in one build: see games/deps.edn), and
+#    tests run in Node (all in one build: see games/run-tests.sh), and
 #    alienscape's importer test runs on the JVM.
 
 name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -27,7 +32,33 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      zeropage: ${{ steps.affected.outputs.zeropage }}
+      cartridj: ${{ steps.affected.outputs.cartridj }}
+      games: ${{ steps.affected.outputs.games }}
+      tests: ${{ steps.affected.outputs.tests }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      # A pull request is checked out as it'd be once merged, so what it
+      # changes is the difference from that commit's first parent: main
+      - name: What does this affect?
+        id: affected
+        run: |
+          set -o pipefail
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            git diff --name-only --no-renames HEAD^1 HEAD | tee /dev/stderr | .github/affected.py | tee -a "$GITHUB_OUTPUT"
+          else
+            .github/affected.py --all | tee -a "$GITHUB_OUTPUT"
+          fi
+
   zeropage:
+    needs: changes
+    if: needs.changes.outputs.zeropage == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -81,6 +112,8 @@ jobs:
         run: npm run test:node-nes
 
   cartridj:
+    needs: changes
+    if: needs.changes.outputs.cartridj == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -116,7 +149,12 @@ jobs:
         run: clojure -M:test
 
   games:
+    needs: changes
+    if: needs.changes.outputs.tests != ''
     runs-on: ubuntu-latest
+    env:
+      GAMES: ${{ needs.changes.outputs.games }}
+      TESTS: ${{ needs.changes.outputs.tests }}
     defaults:
       run:
         working-directory: games
@@ -157,7 +195,7 @@ jobs:
       - run: npm ci
 
       - name: Unit tests (Node)
-        run: npm run test:node
+        run: ./run-tests.sh $TESTS
 
       # The :live build (npm run live: nes-cljs's app with every game and
       # cartridj.live's save-and-swap watcher) compiles
@@ -165,18 +203,20 @@ jobs:
         run: clojure -M:live -m shadow.cljs.devtools.cli compile live
 
       - name: Alienscape importer test (JVM)
+        if: contains(format(' {0} ', env.GAMES), ' alienscape ')
         working-directory: games/alienscape
         run: clojure -M:test-jvm
 
       # Catch's overlay, through nes-cljs's overlay machinery
       - name: Catch overlay test (JVM)
+        if: contains(format(' {0} ', env.GAMES), ' catch ')
         working-directory: games/catch
         run: clojure -M:test-jvm
 
-      # Every game builds a ROM and its names file
+      # Each game builds a ROM and its names file
       - name: Build the ROMs
         run: |
-          for game in catch hello hopper tower star-run shroomie ladder alienscape poco; do
+          for game in $GAMES; do
             (cd "$game" && clojure -T:build rom)
           done
 
@@ -194,14 +234,16 @@ jobs:
               status=1
             fi
           }
-          for game in catch hello hopper tower star-run alienscape; do
+          for game in $GAMES; do
             for ext in nes debug.edn; do
-              check "$game/target/roms/$game-alpha.$ext" "$game.$ext"
-            done
-          done
-          for rung in nil color pulse pad sprite; do
-            for ext in nes debug.edn; do
-              check "ladder/target/roms/ladder-$rung.$ext" "ladder-$rung.$ext"
+              case $game in
+                poco|shroomie) ;; # not in nes-cljs
+                ladder)
+                  for rung in nil color pulse pad sprite; do
+                    check "ladder/target/roms/ladder-$rung.$ext" "ladder-$rung.$ext"
+                  done ;;
+                *) check "$game/target/roms/$game-alpha.$ext" "$game.$ext" ;;
+              esac
             done
           done
           exit $status

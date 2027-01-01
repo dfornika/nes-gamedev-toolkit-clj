@@ -11,6 +11,10 @@ npm install
 npm run test:node
 ```
 
+`./run-tests.sh shroomie` runs one game's tests (or several games'), and with no
+names it runs them all, a few at a time, which is quicker. Pull requests only run the
+tests that what they change can affect.
+
 ## Test a game's logic
 
 [`zeropage.harness`](https://github.com/dfornika/nes-gamedev-toolkit-clj/blob/main/libs/zeropage/test/cljs/zeropage/harness.cljs)
