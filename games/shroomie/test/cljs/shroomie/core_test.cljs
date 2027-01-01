@@ -3,6 +3,7 @@
   in it, the sky that scrolls by itself, is done by the cartridge and the
   PPU between them: what counts is the picture."
   (:require [cljs.test :refer [deftest is testing]]
+            [nes.cartridge :as cartridge]
             [nes.machine :as machine]
             [cartridj.frames :as frames]
             [cartridj.runtime :as rt]
@@ -101,7 +102,7 @@
     (frames/run! m [[2 #{:start}] [30 #{}]])
     (is (= :playing (state m)))
     (is (= [(:x forest/start) (:y forest/start)] [(x-of m) (y-of m)]))
-    (is (= 22 (count forest/acorns) (count (things-of m :acorn))))))
+    (is (= 24 (count forest/acorns) (count (things-of m :acorn))))))
 
 (deftest the-sky-scrolls-at-half-speed
   ;; lines of the picture with no sprites on them: the sky and the treetops (40 to 63), the top of
@@ -332,7 +333,7 @@
     (frames/run! m [[130 #{}]])
     (is (= :playing (state m)))
     (is (= [(:x forest/start) (:y forest/start)] [(x-of m) (y-of m)]) "back to the start")
-    (is (= [1 21] [(found m) (count (things-of m :acorn))]) "with the acorn he had")))
+    (is (= [1 23] [(found m) (count (things-of m :acorn))]) "with the acorn he had")))
 
 (deftest every-acorn
   (let [m (no-foes! (playing))]
@@ -354,7 +355,7 @@
     (frames/run! m [[2 #{:start}] [20 #{}]])
     (is (= :title (state m)) "and then there's the choice again")
     (frames/run! m [[2 #{:start}] [20 #{}]])
-    (is (= [:playing 0 22] [(state m) (found m) (count (things-of m :acorn))]))))
+    (is (= [:playing 0 24] [(state m) (found m) (count (things-of m :acorn))]))))
 
 (deftest the-wide-pit-needs-his-cap
   ;; the first pit past column 64: jump at its edge, and hold A or don't
@@ -543,7 +544,7 @@
     (is (= :hurt (mode m :player)))
     (go! m 200 #{} #{})
     (is (= [:playing (:x forest/start) (:y forest/start)] [(mode m :player) (x-of m) (y-of m)]) "back to the start")
-    (is (= [1 21] [(found m) (count (things-of m :acorn))]) "with the acorn he had")
+    (is (= [1 23] [(found m) (count (things-of m :acorn))]) "with the acorn he had")
     (is (= (count forest/foes) (foes)) "and the enemies are all back")))
 
 (deftest enemies-stay-where-they-belong
@@ -564,6 +565,157 @@
             (is (< -1 (apply min xs) (apply max xs) (- forest/level-width 15))))
         (do (is (<= 46 (- (apply max xs) (apply min xs)) 50))
             (is (<= 6 (- (apply max ys) (apply min ys)) 9)))))))
+
+;; ---------------------------------------------------------------------------
+;; Rolling
+
+(defn- rolling [m who] (mushroom/rolls (peek-at m (keyword (name who) "rolling"))))
+
+(defn- speed [m who] (let [v (word m (keyword (name who) "vx"))] (/ (if (> v 32767) (- v 65536) v) 256)))
+
+(defn- roll!
+  "Down and A, for the first player."
+  [m]
+  (go! m 1 #{:down} #{}) (go! m 1 #{:down :a} #{}))
+
+(def ^:private kind-of-byte (into {} (map (fn [[k n]] [n k])) screen/kinds))
+
+(defn- cartridge-ram [m] (:prg-ram (cartridge/writable (:cart m))))
+
+(defn- block-at [m col row] (kind-of-byte (aget ^js (cartridge-ram m) (+ (* 16 col) row))))
+
+(deftest rolling-along
+  (doseq [[facing sign] [[:right 1] [:left -1]]]
+    (testing (name facing)
+      (let [m (no-foes! (playing)), poses (atom []), xs (atom [])]
+        (put! m 130 176) (go! m 20 #{} #{}) (go! m 1 #{facing} #{}) (go! m 20 #{} #{})
+        (let [x (x-of m)]
+          (roll! m)
+          (is (= :rolling (rolling m :player)))
+          (go! m 60 #{} #{} #(when (= :rolling (rolling m :player)) (swap! poses conj (pose m)) (swap! xs conj (x-of m))))
+          (is (= :no (rolling m :player)))
+          (is (< 70 (* sign (- (x-of m) x)) 120) "about five blocks")
+          (is (every? #(<= 2 (* sign %) 3) (map - (rest @xs) @xs)))
+          (is (= (set (range (:roll mushroom/pose) (+ 4 (:roll mushroom/pose)))) (set @poses)) "round and round")
+          (is (= 176 (y-of m)))
+          (is (zero? (speed m :player)))))))
+  (testing "Down by itself crouches, and A by itself jumps"
+    (let [m (no-foes! (playing))]
+      (put! m 130 176) (go! m 20 #{} #{}) (go! m 5 #{:down} #{})
+      (is (= :no (rolling m :player)))
+      (go! m 2 #{} #{}) (go! m 5 #{:a} #{})
+      (is (= :no (rolling m :player)))
+      (is (< (y-of m) 170))))
+  (testing "he keeps his cap on, and needs it"
+    (let [m (no-foes! (playing))]
+      (put! m 60 176) (go! m 20 #{} #{}) (roll! m) (go! m 2 #{:b} #{}) (go! m 20 #{} #{})
+      (is (= [:on 0] [(cap-of m :player) (peek-at m :player/throwing)]))
+      (go! m 40 #{} #{}) (go! m 2 #{:b} #{}) (go! m 14 #{} #{})
+      (is (= :out (cap-of m :player)))
+      (roll! m)
+      (is (= :no (rolling m :player)))))
+  (testing "off an edge, he falls, still rolling, and doesn't float till A's pressed again"
+    (let [m (no-foes! (playing))]
+      (put! m 130 176) (go! m 20 #{} #{}) (roll! m)
+      (poke! m :player/y 0 60) (go! m 20 #{:down :a} #{})
+      (is (= [:rolling false] [(rolling m :player) (gliding? m :player)]))
+      (go! m 1 #{} #{}) (go! m 12 #{:a} #{})
+      (is (= [:leaping true] [(rolling m :player) (gliding? m :player)])))))
+
+(deftest leaping-out-of-a-roll
+  (let [jump (fn [start held]
+               (let [m (no-foes! (playing)), top (atom 255)]
+                 (put! m 130 176) (go! m 20 #{} #{}) (start m)
+                 (let [x (x-of m)]
+                   (go! m 1 #{:right} #{}) (go! m 24 #{:right :a} #{} #(swap! top min (y-of m)))
+                   (loop [n 0] (when (and (< n 200) (zero? (peek-at m :player/on-ground))) (go! m 1 held #{} #(swap! top min (y-of m))) (recur (inc n))))
+                   {:far (- (x-of m) x) :high (- 176 @top) :after (do (go! m 40 #{:right} #{}) [(rolling m :player) (speed m :player)])})))
+        run (jump #(go! % 20 #{:right} #{}) #{:right})
+        leap (jump #(do (roll! %) (go! % 4 #{} #{})) #{})
+        floating (jump #(do (roll! %) (go! % 4 #{} #{})) #{:a})]
+    (is (> (:far leap) (* 1.25 (:far run))) (str "further than a running jump " run leap))
+    (is (< 20 (:high leap) (- (:high run) 10)) "and lower")
+    (is (> (:far floating) (+ 15 (:far leap))) (str "his cap takes him further still " floating))
+    (is (= [:no 1.5] (:after leap)) "and then he's only running")))
+
+(deftest rolling-into-things
+  (testing "beetles"
+    (let [m (playing), slot (first (things-of m :beetle)), [x y] (thing-at m slot), hit (atom false)]
+      (look-at! m x) (put! m (- x 50) y) (poke! m :player/on-ground 1) (go! m 3 #{} #{}) (roll! m)
+      (go! m 50 #{} #{} #(when (pos? (peek-at m :thing/timer slot)) (reset! hit true)))
+      (is @hit)
+      (is (= :playing (mode m :player)))
+      (is (empty? (filter #{slot} (things-of m :beetle))))))
+  (testing "the raccoon: he bounces off, and neither's hurt"
+    (let [m (at-the-raccoon)]
+      (put! m (+ forest/arena 140) 176) (go! m 3 #{:right} #{}) (roll! m)
+      (is (until! m #(= :leaping (rolling m :player))))
+      (is (neg? (speed m :player)))
+      (go! m 20 #{} #{})
+      (is (= [:playing 0] [(mode m :player) (peek-at m :boss/hits)]))))
+  (testing "a wall stops him"
+    (let [m (no-foes! (playing)), x (* 16 40)]          ; (the end of the tunnel in the hill)
+      (look-at! m x) (put! m (- x 40) 176) (go! m 10 #{} #{}) (go! m 1 #{:right} #{}) (roll! m) (go! m 20 #{} #{})
+      (is (= :no (rolling m :player)))
+      (is (<= (- x 16) (x-of m) (- x 12)))))
+  (testing "the edge of the screen too"
+    (let [m (no-foes! (playing))]
+      (put! m 30 176) (go! m 10 #{} #{}) (go! m 1 #{:left} #{}) (roll! m) (go! m 15 #{} #{})
+      (is (= :no (rolling m :player)))
+      (is (<= 0 (x-of m) 4))))
+  (testing "a pit, and he's not rolling when he's back"
+    (let [m (no-foes! (playing))]
+      (put! m (+ 4 (* 21 16)) 190) (poke! m :player/rolling 1) (poke! m :player/roll-time 200)
+      (go! m 130 #{} #{})
+      (is (= [:playing :no] [(mode m :player) (rolling m :player)])))))
+
+(deftest rolling-into-each-other
+  (let [m (no-foes! (both)), top (atom 255)]
+    (put! m 60 176) (put-partner! m 110 176) (go! m 70 #{} #{})
+    (roll! m)
+    (go! m 50 #{} #{} #(swap! top min (second (partner-at m))))
+    (is (< 20 (- 176 @top) 50) "up he goes")
+    (is (> (first (partner-at m)) 190) "and along")
+    (is (= [:playing :playing] [(mode m :player) (mode m :partner)]))
+    (is (= [:no :no] [(rolling m :player) (rolling m :partner)]))))
+
+(deftest cracked-bricks
+  (let [cracked (for [r (range 15) c (range (count (first art/rows))) :when (= \$ (get-in art/rows [r c]))] [c r])
+        at-hut (fn [] (let [m (no-foes! (playing))]
+                        (look-at! m (* 16 56)) (put! m (* 16 57) 176)
+                        ;; (the forest's drawn a column a frame as the camera comes)
+                        (go! m 250 #{} #{}) m))]
+    (is (= [[34 11] [60 11] [62 11]] cracked))
+    (testing "are walls, if you walk"
+      (let [m (at-hut)]
+        (go! m 60 #{:right} #{})
+        (is (= (- (* 16 60) 13) (x-of m)))
+        (is (= :solid (block-at m 60 11)))))
+    (testing "and a cap bounces off them"
+      (let [m (at-hut)] (go! m 2 #{:right} #{}) (throw! m #{}) (is (= [:solid 0] [(block-at m 60 11) (found m)]))))
+    (testing "but not if you roll"
+      (let [m (at-hut), pictured (fn [] (let [pic (frames/picture m), x0 (- (* 16 60) (word m :camera/x))]
+                                          (when (<= 0 x0 240) (vec (for [y (range 177 191) x (range (+ x0 1) (+ x0 15))] (aget pic (+ x (* 256 y))))))))
+            late (atom 0), before (pictured)]
+        (is (< 1 (count (set before))) "it's drawn")
+        (roll! m)
+        (go! m 60 #{} #{} #(when (zero? (peek-at m :rt/ready)) (swap! late inc)))
+        (is (= [:empty :solid] [(block-at m 60 11) (block-at m 60 10)]) "only the cracked one")
+        (is (= 1 (found m)) "there's an acorn in there")
+        (is (= 0 @late))
+        (go! m 60 #{:left} #{})
+        (go! m 30 #{} #{})
+        (is (= 1 (count (set (pictured)))) "and it's gone from the picture")
+        (testing "until he starts again"
+          (put! m (+ 4 (* 69 16)) 190) (go! m 130 #{} #{})
+          (is (= :playing (mode m :player)))
+          (is (= :solid (block-at m 60 11))))))
+    (testing "two of them one after the other, the other way too"
+      (let [m (at-hut)]
+        (put! m (* 16 64) 176) (go! m 3 #{:left} #{}) (go! m 20 #{} #{})
+        (roll! m) (go! m 40 #{} #{}) (roll! m) (go! m 40 #{} #{})
+        (is (= [:empty :empty] [(block-at m 60 11) (block-at m 62 11)]))
+        (is (= [0 0] [(peek-at m :mend) (peek-at m :mend 1)]) "both drawn")))))
 
 (deftest the-title-picture
   (is (<= (count title/tiles) 256))
@@ -693,15 +845,19 @@
     (is (= :playing (state m)))
     (is (= 0 @late)))
   (testing "with two playing, and throwing, all through the forest"
-    (let [m (both) late (atom 0) furthest (atom 0)
-          ;; (drawing the whole level, after both fall in a pit, takes several frames: the picture's off)
+    (let [m (both) late (atom 0) furthest (atom 0) drawing (atom 0)
+          ;; (drawing the whole level, after both fall in a pit, takes several frames: the picture's off,
+          ;; and the frame it comes back on in began with that)
           check #(do (swap! furthest max (x-of m))
-                     (when (and (zero? (peek-at m :rt/ready)) (pos? (peek-at m :rt/ctrl))) (swap! late inc)))]
+                     (if (zero? (peek-at m :rt/ctrl)) (reset! drawing 2) (swap! drawing dec))
+                     (when (and (zero? (peek-at m :rt/ready)) (neg? @drawing)) (swap! late inc)))]
       (dotimes [_ 22]
         (poke! m :player/safe 200) (poke! m :partner/safe 200)
         (go! m 2 #{:right :b} #{:right :b} check)
         (go! m 24 #{:right :a} #{:right} check)
-        (go! m 20 #{:right} #{:right :a} check))
+        (go! m 20 #{:right} #{:right :a} check)
+        (go! m 1 #{:right} #{:right :down} check)                 ; and rolling
+        (go! m 20 #{:right :down :a} #{:right :down :a} check))
       (is (> @furthest 600))
       (is (= 0 @late)))))
 

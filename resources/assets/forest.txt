@@ -10,16 +10,17 @@ palette sky 61A2FF 49A269 FFFFFF
 ; A character for each 16x16 cell of the sheet, a row at a time (_ is unused):
 ; grass and dirt (left end, middle, right end), bricks; a tree's top, trunk and foot;
 ; the treeline; a bush, a cloud; a fern, sky, far trunks; the treeline's underside;
+; a cracked brick (Shroomie can roll through it);
 ; a mushroom house's cap (the top half, the bottom half), its stem (the same), a signpost
 sheet [=](#)Bb
 sheet 123|wxyz
 sheet 456Aopcd
 sheet 789,siI_
-sheet WXYZ____
+sheet WXYZ$___
 sheet KLMNQHSU
 sheet TVEFG___
 
 ; What can be stood on, and the characters in level.txt that are things, not blocks:
 ; the start, acorns, beetles and bees; where they start again once they've met the raccoon, and he
-solid [=](#)Bb
+solid [=](#)Bb$
 things P*%&CR

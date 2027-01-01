@@ -8,6 +8,7 @@
             [cartridj.platformer :as platformer]
             [cartridj.runtime :as rt]
             [cartridj.sound :as sound]
+            [shroomie.bricks :as bricks]
             [shroomie.forest :as forest]
             [shroomie.pictures :as pictures]
             [shroomie.sounds :refer [sounds]]
@@ -24,7 +25,12 @@
    :short-jump 1.5                                ; rising this fast at most, once A is let go
    :stomp-speed 3 :trampoline-speed 5.25          ; thrown up by an enemy, and by the other mushroom
    :hurt-speed 3.5
-   :glide-speed 1})                               ; falling, with his cap open
+   :glide-speed 1                                 ; falling, with his cap open
+   :roll-speed 2.75                               ; (the camera can do 3)
+   :leap-speed 3.6                                ; up, out of a roll: lower than a jump, but it goes far
+   :air-drag 0.04                                 ; on that speed, once his cap's open, till it's 2
+   :punt-speed 3.5                                ; up, for the other mushroom, rolled into
+   :bump-speed 2.5})                              ; up, off the raccoon
 
 (def body
   "Shroomie, as cartridj.platformer wants a body described. He's a bit
@@ -44,6 +50,9 @@
 (def caps "Where his cap is. See shroomie.cap." {0 :on 1 :out 2 :back})
 (def cap (into {} (map (fn [[n k]] [k [:imm n]])) caps))
 
+(def rolls {0 :no 1 :rolling 2 :leaping})
+(def roll (into {} (map (fn [[n k]] [k [:imm n]])) rolls))
+
 (def ^:private player-fields
   (array-map :x :u16.8 :y :u8.8 :vx :s8.8 :vy :s8.8
              :on-ground :bool
@@ -57,10 +66,12 @@
              :gliding :bool                ; falling slowly, under his cap
              :cap [:enum caps]             ; thrown: on its way out, or back
              :cap-x :u16.8 :cap-y :u8 :cap-vx :s8.8
+             :rolling [:enum rolls]        ; rolled up, or jumping out of it
+             :roll-time :u8                ; until he stops
              :throwing :u8                 ; counts down through a throw
              :palette :u8))
 
-(def ^:private player-size 27)             ; bytes
+(def ^:private player-size 29)             ; bytes
 
 (def variables
   [[:player player-fields {:doc "The mushroom whose turn it is: the first, except during the second's turn"}]
@@ -70,6 +81,9 @@
 (def player-x (gen/whole16 :player/x))
 
 (def partner-x (gen/whole16 :partner/x))
+
+(defn when-rolling "Run `then` if the mushroom in :player is rolled up." [& then]
+  [[:lda :player/rolling] [:cmp (roll :rolling)] (apply gen/when-flag :equal then)])
 
 (def swap-players
   (sub/sub
@@ -93,17 +107,19 @@
   "Shroomie's pictures."
   (into {:stand (pictures/picture :mushroom :idle 0) :walk (pictures/picture :mushroom :walk 0)
          :glide (pictures/picture :mushroom :glide 0)
+         :roll (pictures/picture :mushroom :roll 0)
          :wind-up (pictures/picture :mushroom :throw 0) :whip (pictures/picture :mushroom :throw 1)}
         (map-indexed (fn [i p] [p (pictures/picture :mushroom :jump i)])
                      [:crouch :spring :rise :float :fall :splat :rebound :settle])))
 
 (def ^:private bareheaded
-  "From a picture to the same one without his cap. (There are none of these for gliding, or throwing.)"
+  "From a picture to the same one without his cap. (There are none of these for gliding, throwing or rolling.)"
   (- (pictures/picture :mushroom :bare 0) (pictures/picture :mushroom :idle 0)))
 
 (def throw-frames "How long a throw takes." 18)
 (def whip-frames "How much of that is after he's let go." 8)
 (def splat-frames 16)
+(def roll-frames "How long a roll lasts: about 5 blocks." 32)
 (def ^:private soft-landing-frames 10)      ; down from a glide: not flat, just a wobble
 
 (def pick-pose
@@ -116,6 +132,11 @@
          throwing (asm/genlabel "throwing")
          show (fn [p] [[:lda [:imm (pose p)]] [:jmp chosen]])]
      [(mode= :player/mode :hurt (show :splat))
+      (when-rolling
+        (gen/move :player/landed [:imm 0])
+        [:lda :player/roll-time] (repeat 2 [:lsr :a]) [:and [:imm 3]] [:eor [:imm 3]]     ; (it counts down)
+        [:clc] [:adc [:imm (pose :roll)]]
+        [:jmp throwing])
       [:lda :player/throwing]
       (gen/when-flag :not-zero
         [:cmp [:imm (inc whip-frames)]]
@@ -221,7 +242,7 @@
                (gen/move16 :player/vy [:imm 0])
                [:lda [:imm 0]]
                [:sta :player/facing] [:sta :player/landed] [:sta :player/timer] [:sta :player/thrown]
-               [:sta :player/cap] [:sta :player/throwing]
+               [:sta :player/cap] [:sta :player/throwing] [:sta :player/rolling]
                (gen/move :player/on-ground [:imm 1])
                (gen/move :player/safe [:imm 60])])]
      [(call swap-players)
@@ -242,6 +263,7 @@
         no (asm/genlabel "not-gliding")
         done (asm/genlabel "glided")]
     [[:lda :player/on-ground] [:bne no]
+     (when-rolling [:jmp no])
      [:lda :player/cap] [:ora :player/throwing] [:bne no]
      [:lda :pad/held] [:and [:imm (hw/buttons :a)]] [:beq no]
      [:lda (gen/hi :player/vy)] [:bmi no]             ; still going up
@@ -255,32 +277,88 @@
      (gen/move :player/gliding [:imm 0])
      [:label done]]))
 
+(defn- steer
+  "Left or Right is held (`sign` is -1 or 1). He speeds up to a run; or if he's going faster
+  than that, from a roll, he keeps it up in the air, and slows down on the ground."
+  [sign]
+  (let [{:keys [run-speed accel friction]} physics]
+    [(gen/compare16-signed :player/vx [:imm (+ (gen/fixed (* sign run-speed)) (if (pos? sign) 1 0))])
+     (gen/if-flag (if (pos? sign) :positive :negative)
+       [[:lda :player/on-ground]
+        (gen/when-flag :not-zero (platformer/slow-down :player/vx friction))]
+       (platformer/speed-up :player/vx (* sign accel) (* sign run-speed)))
+     (gen/move :player/facing [:imm (if (pos? sign) 0 1)])]))
+
+(def ^:private start-roll
+  "Off he goes, whichever way he's facing."
+  [(gen/move :player/rolling (roll :rolling))
+   (gen/move :player/roll-time [:imm roll-frames])
+   [:lda :player/facing]
+   (gen/if-flag :zero
+     (gen/move16 :player/vx [:imm (gen/fixed (:roll-speed physics))])
+     (gen/move16 :player/vx [:imm (gen/fixed (- (:roll-speed physics)))]))
+   (sound/play (:roll sounds))])
+
+(def ^:private press-a
+  "A jumps. With Down, it's a roll, if he's on the ground and has his cap to roll up in. And in
+  a roll it's a leap, which keeps the roll's speed; or if he's rolled off an edge, he unrolls."
+  (let [{:keys [jump-speed leap-speed]} physics
+        done (asm/genlabel "pressed")
+        jump (asm/genlabel "jump")]
+    (rt/when-pressed :a
+      (when-rolling
+        (gen/move :player/rolling (roll :leaping))
+        (platformer/jump body leap-speed (sound/play (:jump sounds)))
+        [:jmp done])
+      [:lda :pad/held] [:and [:imm (hw/buttons :down)]] [:beq jump]
+      [:lda :player/on-ground] [:beq jump]
+      [:lda :player/cap] [:ora :player/throwing] [:bne jump]
+      start-roll
+      [:jmp done]
+      [:label jump]
+      (platformer/jump body jump-speed (sound/play (:jump sounds)))
+      [:label done])))
+
+(def ^:private keep-rolling
+  "Before he moves: a roll ends when its time's up, or if something's in the way (shroomie.bricks
+  has broken what it can already)."
+  (when-rolling
+    [:dec :player/roll-time]
+    (gen/when-flag :zero (gen/move :player/rolling (roll :no)))
+    (let [stop (fn [dx] [(rt/probe player-x dx (gen/whole :player/y) 8)
+                         [:cmp [:imm 1]]                 ; (solid)
+                         (gen/when-flag :equal (gen/move16 :player/vx [:imm 0]))])]
+      [[:lda :player/facing]
+       (gen/if-flag :zero (stop 15) (stop 0))])
+    [:lda (gen/lo :player/vx)] [:ora (gen/hi :player/vx)]
+    (gen/when-flag :zero (gen/move :player/rolling (roll :no)))))
+
 (def move-shroomie
   (sub/sub
    :move-shroomie
-   "Left and Right run, A jumps, and glides; platformer/move-body does the rest."
-   (let [{:keys [run-speed accel friction jump-speed short-jump]} physics
+   "Left and Right run, A jumps, glides, and with Down, rolls; platformer/move-body does the rest."
+   (let [{:keys [friction short-jump air-drag]} physics
+         moving (asm/genlabel "moving")
          stop (fn [going c at]
                 ;; at the side of the screen (or the map's end), going further: don't
                 [[:lda (gen/hi :player/vx)]
                  (gen/when-flag going
                    (gen/compare16 player-x at)
                    (gen/when-flag c (gen/move16 :player/vx [:imm 0])))])]
-     [(rt/when-held :right
-        (platformer/speed-up :player/vx accel run-speed)
-        (gen/move :player/facing [:imm 0]))
-      (rt/when-held :left
-        (platformer/speed-up :player/vx (- accel) (- run-speed))
-        (gen/move :player/facing [:imm 1]))
+     [(when-rolling [:jmp moving])            ; (there's no steering a roll)
+      (rt/when-held :right (steer 1))
+      (rt/when-held :left (steer -1))
+      [:lda :player/rolling] [:bne moving]    ; nor does a leap need holding
       [:lda :pad/held]
       [:and [:imm (bit-or (hw/buttons :left) (hw/buttons :right))]]
       (gen/when-flag :zero
         (platformer/slow-down :player/vx friction))
+      [:label moving]
       (stop :negative :no-carry :edge/left)
       (stop :positive :carry :edge/right)
-      (rt/when-pressed :a
-        (platformer/jump body jump-speed
-          (sound/play (:jump sounds))))
+      press-a
+      (call bricks/smash)
+      keep-rolling
       ;; letting go of A cuts a jump short, but not being thrown
       [:lda :pad/held]
       [:and [:imm (hw/buttons :a)]]
@@ -288,9 +366,19 @@
       (gen/when-flag :zero
         (platformer/cut-jump body short-jump))
       glide
+      [:lda :player/gliding]
+      (gen/when-flag :not-zero
+        [:lda :player/rolling]
+        (gen/when-flag :not-zero
+          ;; down to 2 pixels a frame: the whole part of his speed is -2 to 1 by then
+          [:lda (gen/hi :player/vx)] [:clc] [:adc [:imm 2]] [:cmp [:imm 4]]
+          (gen/when-flag :carry (platformer/slow-down :player/vx air-drag))))
       (platformer/move-body body)
       [:lda :player/on-ground]
-      (gen/when-flag :not-zero (gen/move :player/thrown [:imm 0]))
+      (gen/when-flag :not-zero
+        (gen/move :player/thrown [:imm 0])
+        [:lda :player/rolling] [:cmp (roll :leaping)]
+        (gen/when-flag :equal (gen/move :player/rolling (roll :no))))
       ;; in a pit: below the bottom row of blocks
       [:lda (gen/whole :player/y)]
       [:cmp [:imm 224]]
@@ -313,6 +401,7 @@
    [[:lda :player/safe]
     (gen/when-flag :zero
       (gen/move :player/mode (mode :hurt))
+      (gen/move :player/rolling (roll :no))
       (gen/move16 :player/vy [:imm (gen/fixed (- (:hurt-speed physics)))])
       (sound/play (:hurt sounds)))]))
 
