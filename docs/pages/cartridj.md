@@ -168,7 +168,11 @@ In an `:mmc3` game, write `(rt/show-tiles :cave :mmc3)` to change tile sets.
 stay one byte, counted from the top of a window that moves up the level a block at a time, and
 your game adds 16 to its heights when it does. `cartridj.tall` explains how, and Shroomie's
 second level (`shroomie.climb`) uses it. For several, make them with `cartridj.tall/stack`:
-they share 256 rows, and each takes one more than its height. Shroomie's third level
+they share 256 rows, and each takes one more than its height. Or give each of them a `:bank`
+instead, and start them with `rt/banked-tall-level`: like `rt/banked-level`, it copies the level to
+the cartridge's RAM. Then each can be up to 203 high, however many there are, and none
+of them takes any of the program's 32 KB. In its bank each takes 40 bytes for every row of the highest one, plus
+40. Shroomie's third level
 (`shroomie.hollow`) is a stack of rooms, and moves the picture a whole screen at a time. A game can have both kinds of level on an `:mmc3`
 cartridge. On the others it can have one kind.
 

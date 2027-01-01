@@ -186,7 +186,8 @@
     (title/show-game)
     (rt/show-tiles :tree :mmc3)
     [:ldx :climb/reached] [:lda :climb-start-top :x] [:sta :climb/row]
-    (tall/start forest/climb :climb/row (mmc3/mirror :horizontal))
+    mmc3/turn-on-ram
+    (rt/banked-tall-level :climb forest/climb :climb/row (mmc3/mirror :horizontal))
     (gen/move :climb/sky [:imm 0xFF]))
    (rt/play-song :climb)])
 

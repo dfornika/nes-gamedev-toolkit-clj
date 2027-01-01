@@ -46,7 +46,7 @@
                     (rt/when-block forest/level cracked [(gen/wide :smash/at) 0 (gen/whole :player/y) dy]
                       (rt/change-block forest/level nothing :empty)
                       body))]
-     [[:lda :scroll/on]                    ; (there are none on the second map, which isn't in RAM)
+     [[:lda :scroll/on]                    ; (there are none on the other maps, which are in the RAM now)
       (gen/when-flag :zero [:rts])
       [:lda :player/rolling] [:cmp [:imm 1]]
       (gen/when-flag :equal

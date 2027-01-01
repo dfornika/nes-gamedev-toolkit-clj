@@ -23,7 +23,10 @@
 
   Make one with `level`, and name it in cartridj.runtime/program's :tall-levels. With `start`
   inside draw-screen, and then `follow` every frame. A game with :levels too needs a chip that can
-  change the mirroring: see `start`."
+  change the mirroring: see `start`.
+
+  A level takes 40 bytes for each of its rows. With a :bank (any name), it's kept in that bank of the cartridge
+  instead of with the program, and copied to the cartridge's RAM when it starts: see cartridj.runtime/banked-tall-level."
   (:require [cartridj.screen :as screen]
             [zeropage.asm :as asm]
             [zeropage.gen :as gen]
@@ -104,6 +107,38 @@
        [[:label (column-label c)]
         (for [{:keys [height kinds]} levels] [:db (nth (partition (inc height) kinds) c)])])
      [:label :tall-level/palettes] (for [{:keys [palettes]} levels] [[:db palettes] [:db (repeat 8 0)]])]))
+
+;; In a bank, each level has the same shape as that table, as if it were the only one: so the code that
+;; reads them only has to have the labels' addresses in RAM instead.
+
+(def ^:private ram "Where the levels from banks are copied to: the start of the cartridge's RAM, on any chip." 0x6000)
+
+(defn table-rows
+  "For the :tall-levels that are in banks: how many rows the table in RAM has, a row more than the highest of them."
+  [levels]
+  (when-not (every? :bank (vals levels))
+    (throw (ex-info "If one of the :tall-levels has a :bank, they all need one" {:without (keys (remove (comp :bank val) levels))})))
+  (when-not (every? (comp zero? :base) (vals levels))
+    (throw (ex-info "Tall levels with a :bank have a table each, so they aren't to be made with cartridj.tall/stack" {})))
+  (let [rows (inc (apply max (map :height (vals levels))))]
+    (when (> (* 40 rows) 8192)
+      (throw (ex-info (str "A tall level of " (dec rows) " rows is too high to keep in 8 KB of RAM: 203 at most") {:height (dec rows)})))
+    rows))
+
+(defn banked-bytes
+  "What's in the bank for a level: the table, `rows` high, with only this level in it."
+  [rows {:keys [height ids kinds palettes]}]
+  (let [fill (fn [n value bytes] (take n (concat bytes (repeat value))))]
+    (vec (concat (fill (* 16 rows) 0 ids)
+                 (mapcat #(fill rows 1 %) (partition (inc height) kinds))
+                 (fill (* 8 rows) 0 palettes)))))
+
+(defn ram-symbols "Where the parts of that table are in RAM, and how many times 256 bytes it is." [rows]
+  (into {:tall-level/ram ram
+         :tall-level/pages (quot (+ (* 40 rows) 255) 256)
+         :tall-level/ids ram
+         :tall-level/palettes (+ ram (* 32 rows))}
+        (for [c (range 16)] [(column-label c) (+ ram (* rows (+ 16 c)))])))
 
 ;; ---------------------------------------------------------------------------
 ;; Drawing a row

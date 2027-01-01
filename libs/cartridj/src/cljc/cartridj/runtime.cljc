@@ -621,6 +621,19 @@
   (let [n (clojure.core/name name)]
     (level-from name (keyword "level-ids" n) (keyword "level-attrs" n) (keyword "level-kinds" n))))
 
+(defn- bank-to-ram
+  "Copy `pages` times 256 bytes from `label`, in the bank numbered by the symbol `bank`, to RAM at `ram`."
+  [label bank ram pages]
+  [(gen/move16 :rt/pointer [:imm label])
+   (gen/move16 :rt/cursor [:imm ram])
+   (gen/move :rt/temp [:imm pages])
+   (gen/do-while :not-zero
+     [:ldx [:imm 0]]                       ; 256 bytes
+     [:lda [:imm bank]]
+     [:jsr :copy-from-bank]
+     [:inc [:+ :rt/pointer 1]] [:inc [:+ :rt/cursor 1]]
+     [:dec :rt/temp])])
+
 (defn banked-level
   "Inside `draw-screen`: what `level` does, for a level with a :bank (see `program`). The whole of it
   is copied to RAM at address `ram` and used from there, so `change-block` can change it, as with
@@ -633,16 +646,18 @@
         pages (quot (+ (* 36 columns) 255) 256)]
     (when (> pages 32)
       (throw (ex-info (str "The level " n " is too wide to keep in 8 KB of RAM: " columns " columns") {:columns columns})))
-    [(gen/move16 :rt/pointer [:imm (keyword "banked-level" n)])
-     (gen/move16 :rt/cursor [:imm ram])
-     (gen/move :rt/temp [:imm pages])
-     (gen/do-while :not-zero
-       [:ldx [:imm 0]]                     ; 256 bytes
-       [:lda [:imm (keyword "level-bank" n)]]
-       [:jsr :copy-from-bank]
-       [:inc [:+ :rt/pointer 1]] [:inc [:+ :rt/cursor 1]]
-       [:dec :rt/temp])
+    [(bank-to-ram (keyword "banked-level" n) (keyword "level-bank" n) ram pages)
      (level-from name (+ ram size) (+ ram (* 2 size)) ram)]))
+
+(defn banked-tall-level
+  "Inside `draw-screen`: what cartridj.tall/start does (which see, for `top` and `mirror`), for the one of the :tall-levels
+  called `name`, which has a :bank (see `program`). `a-level` is the level itself. It's copied to the start of the cartridge's
+  RAM, which has to be on already (cartridj.mmc3/turn-on-ram), and used from there: 40 bytes for each row of the
+  highest of them, rounded up to 256. Uses A, X and Y."
+  [name {:keys [height] :as a-level} top & mirror]
+  (let [n (clojure.core/name name)]
+    [(bank-to-ram (keyword "banked-tall-level" n) (keyword "tall-bank" n) :tall-level/ram :tall-level/pages)
+     (apply tall/start a-level top mirror)]))
 
 (defn changeable-level
   "Inside `draw-screen`, right after (level name): copy the level's map from the ROM to RAM
@@ -1195,7 +1210,8 @@
                 Line `line` - 1 should be all one color, as it's drawn partly each way
     :tall-levels {name level}: a level taller than the screen (see cartridj.tall, which says how
                 to start it). It needs :metatiles too. With :levels as well, the cartridge has to be an
-                :mmc3 one, to change the mirroring between them
+                :mmc3 one, to change the mirroring between them. They can have a :bank too, if they all do,
+                and then they're started with `banked-tall-level`
     :controllers 1 (default) or 2: with 2, :pad2/held and :pad2/pressed are the second
                 controller's buttons, and see `swap-controllers`
     :overlays   [{:name :doc :draw (fn [variables] shapes)} ...]: things for a
@@ -1226,10 +1242,14 @@
         _ (when (seq fixed)
             (when-not (contains? #{:mmc1 :mmc3} mapper)
               (throw (ex-info ":fixed needs an :mmc1 or :mmc3 cartridge" {}))))
+        ;; (rows of the table in RAM, if they're in banks)
+        tall-rows (when (some :bank (vals tall-levels)) (tall/table-rows tall-levels))
         banked (concat (for [[n s] screens :when (:bank s)]
                          [(:bank s) (keyword "banked-screen" (clojure.core/name n)) (screen/pack (screen/nametable s))])
                        (for [[n l] levels :when (:bank l)]
-                         [(:bank l) (keyword "banked-level" (clojure.core/name n)) (concat (:kinds l) (:ids l) (:attributes l))]))
+                         [(:bank l) (keyword "banked-level" (clojure.core/name n)) (concat (:kinds l) (:ids l) (:attributes l))])
+                       (for [[n l] tall-levels :when tall-rows]
+                         [(:bank l) (keyword "banked-tall-level" (clojure.core/name n)) (tall/banked-bytes tall-rows l)]))
         _ (when (seq banked)
             (when-not (contains? #{:mmc1 :mmc3} mapper)
               (throw (ex-info "Screens and levels with a :bank need an :mmc1 or :mmc3 cartridge" {}))))
@@ -1303,7 +1323,7 @@
                                       [[:label (keyword "level-ids" n)] [:db (:ids l)]
                                        [:label (keyword "level-kinds" n)] [:db (:kinds l)]
                                        [:label (keyword "level-attrs" n)] [:db (:attributes l)]])
-                                    (when tall? (tall/code tall-levels))
+                                    (when tall? (when-not tall-rows (tall/code tall-levels)))
                                     (for [[label bytes] tables]
                                       [[:label label] [:db bytes]])
                                     (for [[song-name notes] songs]
@@ -1318,6 +1338,8 @@
                                              {:ctrl-base (if sprite-tiles 0x88 0x80)}
                                              (bank-symbols "screen-bank" screens)
                                              (bank-symbols "level-bank" levels)
+                                             (bank-symbols "tall-bank" tall-levels)
+                                             (when tall-rows (tall/ram-symbols tall-rows))
                                              (into {} (for [[n s] screens :when (not (:solid s))]
                                                         [(keyword "solid" (clojure.core/name n)) 0]))
                              ;; the first 8 KB of tiles is banks 0 and 1

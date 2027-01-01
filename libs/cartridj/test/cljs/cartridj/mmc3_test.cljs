@@ -11,7 +11,8 @@
             [cartridj.hardware :as hw]
             [cartridj.mmc3 :as mmc3]
             [cartridj.runtime :as rt]
-            [cartridj.screen :as screen]))
+            [cartridj.screen :as screen]
+            [cartridj.tall :as tall]))
 
 (def program
   "Asks for an interrupt 100 lines down, and turns the picture, which is all red, gray there."
@@ -280,6 +281,57 @@
         (is (nil? (:level-ids/posts (:labels banked))))
         (when (= mapper :mmc3)
           (is (> (:free banked) (+ 1000 (:free at-home))) "and there's more room for the program"))))))
+
+(defn- tall-rows "No two places are alike." [n]
+  (for [r (range n)] (apply str (for [c (range 16)] (if (zero? (mod (+ (* r r) (* 5 c) n) 7)) "#" ".")))))
+
+(defn- two-tall
+  "Two tall levels, the second when Start's pressed; kept in `bank` if there is one. The camera follows :at."
+  [mapper bank]
+  (let [level #(tall/level {:metatiles metatiles :legend {\. :air \# :post} :rows (tall-rows %)})
+        [low high] (if bank (map #(assoc (level %) :bank bank) [34 90]) (tall/stack (level 34) (level 90)))
+        state (fn [name a-level top & then]
+                {:enter [(gen/move :at [:imm 120])
+                         (rt/draw-screen
+                          (when (and bank (= mapper :mmc3)) mmc3/turn-on-ram)
+                          (if bank (rt/banked-tall-level name a-level [:imm top]) (tall/start a-level [:imm top])))]
+                 :update [(tall/follow a-level :at {:above 100 :below 140 :most 6
+                                                    :up (gen/add :at [:imm 16]) :down (gen/subtract :at [:imm 16])})
+                          then]})]
+    (rt/program
+     (-> (dissoc game :split :fixed :tile-banks :levels)
+         (assoc :mapper mapper
+                :variables [[:at :u8]]
+                :tall-levels {:low low :high high}
+                :initial :low
+                :states [[:low (state :low low 10 (rt/when-pressed :start (rt/transition :high)))]
+                         [:high (state :high high 70)]])))))
+
+(deftest tall-levels-in-banks
+  (doseq [mapper [:mmc3 :mmc1]]
+    (testing (str mapper)
+      (let [at-home (two-tall mapper nil), banked (two-tall mapper :maps)
+            pictures (fn [built]
+                       (let [m (running built)
+                             at (:at (:symbols built))
+                             look (fn [y frames] (dotimes [_ frames] (aset ^js (:ram m) at y) (machine/frame! m)) (hash (vec (picture-of m))))
+                             low [(look 120 20) (look 60 30) (look 200 60)]]
+                         (machine/button! m 1 :start true)
+                         (into low [(look 120 20) (look 40 60) (look 40 60) (look 200 70) (look 200 200)
+                                    (hash (for [i (range 256)] (ram m (+ i (:tall-kinds (:symbols built))))))])))
+            wanted (pictures at-home)]
+        (is (< 6 (count (set wanted))) "they're different pictures")
+        (is (= wanted (pictures banked)) "the same as if they weren't in a bank, and so's what's solid")
+        (is (nil? (:tall-level/ids (:labels banked))))
+        (when (= mapper :mmc3)
+          (is (> (:free banked) (+ 4500 (:free at-home))))))))
+  (testing "they go in a bank together or not at all, and have to fit in RAM"
+    (let [level (fn [n] (tall/level {:metatiles metatiles :legend {\. :air \# :post} :rows (tall-rows n)}))
+          in-bank #(assoc % :bank :maps)]
+      (is (= 204 (tall/table-rows {:a (in-bank (level 30)) :b (in-bank (level 203))})))
+      (is (thrown-with-msg? js/Error #"204 rows is too high" (tall/table-rows {:a (in-bank (level 204))})))
+      (is (thrown-with-msg? js/Error #"they all need one" (tall/table-rows {:a (in-bank (level 30)) :b (level 30)})))
+      (is (thrown-with-msg? js/Error #"aren't to be made with" (tall/table-rows (zipmap [:a :b] (map in-bank (tall/stack (level 30) (level 30))))))))))
 
 (deftest game-mistakes
   (is (thrown-with-msg? js/Error #"with a :bank need an :mmc1 or :mmc3" (two-pictures :nrom :one)))
