@@ -74,6 +74,13 @@
            (gen/move16 :player/vy [:imm (gen/fixed (- (:hurt-speed mushroom/physics)))])
            (sound/play (:hurt sounds)))]))]))
 
+(defn- collect "Pick up the acorn in slot X." []
+  [(objects/remove-it pool)
+   (sound/play (:acorn sounds))
+   (gen/inc-decimal :found 2)
+   [:dec :acorns-left]
+   (gen/when-flag :zero (rt/transition :won))])
+
 (def meet-things
   (sub/sub
    :meet-things
@@ -83,13 +90,30 @@
       (mushroom/mode= :player/mode :playing           ; (still)
         (gen/when-close [mushroom/player-x (gen/whole :player/y)] [thing-x (thing :y)] 13
           (objects/by-type pool
-            {:acorn [(objects/remove-it pool)
-                     (sound/play (:acorn sounds))
-                     (gen/inc-decimal :found 2)
-                     [:dec :acorns-left]
-                     (gen/when-flag :zero (rt/transition :won))]
+            {:acorn (collect)
              :beetle (call meet-foe)
              :bee (call meet-foe)}))))]))
+
+(def ^:private knock-out
+  (sub/sub
+   :knock-out
+   "A cap has hit the enemy in slot X."
+   [(gen/with-operand :lda (thing :timer))
+    (gen/when-flag :zero
+      (gen/move (thing :timer) [:imm 24])
+      (sound/play (:stomp sounds)))]))
+
+(def meet-cap
+  (sub/sub
+   :meet-cap
+   "What the cap of the mushroom in :player touches as it flies (shroomie.cap): it
+  squashes enemies and picks up acorns."
+   [(objects/each pool
+      (gen/when-close [(gen/whole16 :player/cap-x) :player/cap-y] [thing-x (thing :y)] 13
+        (objects/by-type pool
+          {:acorn (collect)
+           :beetle (call knock-out)
+           :bee (call knock-out)})))]))
 
 ;; ---------------------------------------------------------------------------
 ;; What the enemies do

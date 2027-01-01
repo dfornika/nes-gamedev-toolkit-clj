@@ -40,6 +40,8 @@
         (gen/move16 :player/vx [:imm 0])
         (gen/move16 :player/vy [:imm 0])
         (gen/move :player/thrown [:imm 0])
+        (gen/move :player/cap (mushroom/cap :on))
+        (gen/move :player/throwing [:imm 0])
         (gen/move :player/safe [:imm 120])
         (gen/move :player/mode (mushroom/mode :playing))
         [:jmp done])

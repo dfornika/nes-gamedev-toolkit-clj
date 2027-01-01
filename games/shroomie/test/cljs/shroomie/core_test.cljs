@@ -201,6 +201,107 @@
         (go! m 70 #{} #{:a} #(when (pos? (peek-at m :partner/thrown)) (reset! thrown true)))
         (is @thrown)))))
 
+(defn- cap-of [m who] (mushroom/caps (peek-at m (keyword (name who) "cap"))))
+
+(defn- cap-at [m] (let [a (addr :player/cap-x) ram (:ram m)] [(+ (aget ram (+ 1 a)) (* 256 (aget ram (+ 2 a)))) (peek-at m :player/cap-y)]))
+
+(defn- throw!
+  "Press B, and then `buttons` until his cap's back, calling `f` each frame. How many frames that took, or nil."
+  ([m buttons] (throw! m buttons (fn [])))
+  ([m buttons f]
+   (go! m 2 (conj buttons :b) #{} f)
+   (loop [n 2]
+     (cond (and (> n 20) (= :on (cap-of m :player))) n
+           (> n 400) nil
+           :else (do (go! m 1 buttons #{} f) (recur (inc n)))))))
+
+(deftest his-cap-is-a-boomerang
+  (doseq [[facing sign] [[:right 1] [:left -1]]]
+    (testing (name facing)
+      (let [m (no-foes! (playing)), path (atom []), poses (atom [])]
+        (put! m 120 176) (go! m 20 #{} #{}) (go! m 2 #{facing} #{}) (go! m 20 #{} #{})
+        (let [from (x-of m)
+              time (throw! m #{} #(do (swap! poses conj (pose m))
+                                      (when (not= :on (cap-of m :player)) (swap! path conj (* sign (- (first (cap-at m)) from))))))
+              steps (map - (rest @path) @path)
+              far (apply max @path)
+              [out back] (split-with #(< % far) @path)]
+          (is (< 60 time 120) "there and back")
+          (is (<= 55 far 75) "about four blocks")
+          (is (>= (first steps) 4) "fast")
+          (is (every? #(<= -1 % 1) (take 8 (drop (- (count out) 4) steps))) "slow at the far end")
+          (is (<= (apply min steps) -3) "and fast again")
+          (is (= from (x-of m)) "he hasn't moved")
+          (is (= [(:wind-up mushroom/pose) (:whip mushroom/pose)]
+                 (filter (set (vals (select-keys mushroom/pose [:wind-up :whip]))) (dedupe @poses))))
+          (is (some #(<= 20 % 35) @poses) "bareheaded")
+          (is (< (pose m) 4) "and it's on again"))))))
+
+(deftest it-always-comes-back
+  (testing "however he moves"
+    (doseq [buttons [#{:right} #{:left} #{:down}]]
+      (let [m (no-foes! (playing))]
+        (put! m 120 176) (go! m 20 #{} #{})
+        (let [x (x-of m)]
+          (is (some? (throw! m buttons)) (str buttons))
+          (when-not (buttons :down) (is (< 30 (abs (- (x-of m) x))) "he can walk while it's away"))))))
+  (testing "jumping, with A held: he can't glide without it, and can again after"
+    (let [m (no-foes! (playing))]
+      (put! m 120 176) (go! m 20 #{} #{}) (go! m 1 #{:a} #{})
+      (is (some? (throw! m #{:a} #(when (not= :on (cap-of m :player)) (is (not (gliding? m :player)))))))
+      (go! m 40 #{} #{}) (go! m 50 #{:a} #{})
+      (is (gliding? m :player))))
+  (testing "from both ends of the map"
+    (doseq [[x button] [[6 :left] [(- forest/level-width 24) :right]]]
+      (let [m (no-foes! (playing))]
+        (go! m 2 #{button} #{})
+        (put! m x 120)
+        (dotimes [i 200] (poke! m :player/vy 0 0) (go! m 1 #{} #{}))    ; (the camera gets there)
+        (put! m x 120)
+        (is (some? (throw! m #{} #(is (<= 0 (first (cap-at m)) (- forest/level-width 16))))) (str x)))))
+  (testing "one cap, one throw: pressing B again does nothing until it's back"
+    (let [m (no-foes! (playing))]
+      (put! m 120 176) (go! m 20 #{} #{}) (go! m 2 #{:b} #{}) (go! m 25 #{} #{})
+      (let [[x _] (cap-at m)]
+        (go! m 2 #{:b} #{}) (go! m 8 #{} #{})
+        (is (zero? (peek-at m :player/throwing)))
+        (is (> (first (cap-at m)) (dec x))))))
+  (testing "and if he's hurt, he has it when he's back"
+    (let [m (no-foes! (playing))]
+      (put! m 120 176) (go! m 20 #{} #{}) (go! m 2 #{:b} #{}) (go! m 15 #{} #{})
+      (is (= :out (cap-of m :player)))
+      (put! m (+ 4 (* 21 16)) 190) (go! m 130 #{} #{})
+      (is (= [:playing :on] [(mode m :player) (cap-of m :player)])))))
+
+(deftest a-wall-turns-it-round
+  (let [wall (first (for [y (range 4 12) x (range 1 60)
+                          :let [solid? #(= :solid (:kind (forest/metatiles (forest/legend (get-in art/rows [%1 %2])))))]
+                          :when (and (solid? y x) (solid? (inc y) (dec x)) (not-any? #(solid? y %) (range (max 0 (- x 4)) x)))] [x y]))]
+    (is (some? wall) "the map has one")
+    (let [[bx by] wall, m (no-foes! (playing)), furthest (atom 0)]
+      (put! m (- (* 16 bx) 40) (* 16 by)) (go! m 150 #{} #{})
+      (is (some? (throw! m #{} #(when (= :out (cap-of m :player)) (swap! furthest max (first (cap-at m)))))))
+      (is (<= (- (* 16 bx) 16) @furthest (+ 2 (* 16 bx)))))))
+
+(deftest hitting-things-with-it
+  (doseq [type [:beetle :bee]]
+    (let [m (playing) slot (first (things-of m type)), hit (atom false)]
+      (poke! m :player/safe 200)
+      ;; (in the air beside it, held there)
+      (throw! m #{} #(let [[x y] (thing-at m slot)]
+                       (when (= :on (cap-of m :player)) (put! m (- x 40) y))
+                       (when (pos? (peek-at m :thing/timer slot)) (reset! hit true))))
+      (is @hit (str type))
+      (is (empty? (filter #{slot} (things-of m type))))))
+  (testing "it fetches acorns"
+    (let [m (no-foes! (playing))
+          ;; the first along the ground, by itself
+          [_ x y] (apply min-key second (filter #(= 176 (nth % 2)) forest/acorns))]
+      (put! m (- x 40) y) (go! m 10 #{} #{})
+      (is (= 0 (found m)))
+      (throw! m #{})
+      (is (= 1 (found m))))))
+
 (deftest the-ends-of-the-map
   (let [m (no-foes! (playing))]
     (frames/run! m [[60 #{:left}]])
@@ -365,6 +466,17 @@
       (is (= [:playing :playing] [(mode m :player) (mode m :partner)]))
       (is (= [(:x forest/start) (- (:x forest/start) 12)] [(x-of m) (first (partner-at m))])))))
 
+(deftest two-caps
+  (let [m (no-foes! (both))]
+    (put! m 120 176) (put-partner! m 180 176) (go! m 20 #{} #{})
+    (go! m 2 #{} #{:b}) (go! m 15 #{} #{})
+    (is (= [:on :out] [(cap-of m :player) (cap-of m :partner)]))
+    (go! m 2 #{:b} #{}) (go! m 15 #{} #{})
+    (is (= :out (cap-of m :player)))
+    (is (not= :on (cap-of m :partner)))
+    (go! m 120 #{} #{})
+    (is (= [:on :on] [(cap-of m :player) (cap-of m :partner)]) "each gets his own")))
+
 (deftest a-mushroom-is-a-trampoline
   (let [m (no-foes! (both)) top (atom 255) poses (atom #{})]
     (poke! m :player/safe 0)
@@ -381,14 +493,15 @@
                  (fn [_] (when (zero? (peek-at m :rt/ready)) (swap! late inc))))
     (is (= :playing (state m)))
     (is (= 0 @late)))
-  (testing "with two playing, all through the forest"
+  (testing "with two playing, and throwing, all through the forest"
     (let [m (both) late (atom 0) furthest (atom 0)
           ;; (drawing the whole level, after both fall in a pit, takes several frames: the picture's off)
           check #(do (swap! furthest max (x-of m))
                      (when (and (zero? (peek-at m :rt/ready)) (pos? (peek-at m :rt/ctrl))) (swap! late inc)))]
       (dotimes [_ 22]
         (poke! m :player/safe 200) (poke! m :partner/safe 200)
-        (go! m 26 #{:right :a} #{:right} check)
+        (go! m 2 #{:right :b} #{:right :b} check)
+        (go! m 24 #{:right :a} #{:right} check)
         (go! m 20 #{:right} #{:right :a} check))
       (is (> @furthest 600))
       (is (= 0 @late)))))

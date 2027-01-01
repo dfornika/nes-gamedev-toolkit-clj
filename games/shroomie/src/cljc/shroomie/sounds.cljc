@@ -6,6 +6,9 @@
            :sweep {:period 1 :shift 3 :up? true}}       ; boing
    :open  {:channel :pulse1 :hz 260 :duty 1 :decay 3
            :sweep {:period 2 :shift 4 :up? true}}       ; his cap, like an umbrella
+   :throw {:channel :pulse1 :hz 700 :duty 0 :decay 5
+           :sweep {:period 1 :shift 4 :up? false}}      ; whoosh
+   :catch {:channel :pulse1 :hz 520 :duty 2 :decay 1}
    :acorn {:channel :pulse2 :hz 1180 :duty 1 :decay 2}
    :stomp {:channel :pulse1 :hz 420 :duty 2 :decay 3
            :sweep {:period 1 :shift 2 :up? false}}
