@@ -8,6 +8,7 @@
             [cartridj.frames :as frames]
             [cartridj.runtime :as rt]
             [cartridj.screen :as screen]
+            [cartridj.tall :as tall]
             [shroomie.core :as shroomie]
             [shroomie.art :as art]
             [shroomie.forest :as forest]
@@ -26,7 +27,7 @@
 (defn- word [m name & [i]] (+ (peek-at m name i) (* 256 (peek-at m name (inc (or i 0))))))
 (defn- x-of [m] (word m :player/x 1))
 (defn- y-of [m] (peek-at m :player/y 1))
-(defn- state [m] (get {0 :title 1 :playing 2 :won} (peek-at m :rt/state)))
+(defn- state [m] (get {0 :title 1 :playing 2 :card 3 :climbing 4 :won} (peek-at m :rt/state)))
 (defn- found [m] (+ (* 10 (peek-at m :found)) (peek-at m :found 1)))
 (defn- pose [m] (peek-at m :player/pose))
 
@@ -343,6 +344,20 @@
       (is (= (inc i) (found m))))
     (is (= :playing (state m)) "that isn't the end: he has to get home")))
 
+(defn- at-home!
+  "In the tree: at the top, by his own door."
+  [m]
+  (let [[column row] forest/climb-door]
+    (poke! m :climb/reached (dec (count forest/climb-starts)))
+    (poke! m :rt/state 0xFF)                       ; (arrive again, at the highest start)
+    (go! m 20 #{} #{})
+    (loop [n 0]                                     ; the camera goes up as he does
+      (when (and (< n 400) (or (pos? (peek-at m :tall/top)) (pos? (peek-at m :tall/fine))))
+        (poke! m :player/y 0 90) (poke! m :player/vy 0 0) (poke! m :player/safe 2)
+        (go! m 1 #{} #{}) (recur (inc n))))
+    (put! m (* 16 column) (* 16 row))
+    (go! m 20 #{} #{})))
+
 (deftest home
   (let [m (no-foes! (playing))]
     (poke! m :boss/state (raccoon-state :gone))
@@ -351,7 +366,11 @@
     (go! m 10 #{} #{})
     (is (= :playing (state m)))
     (go! m 60 #{:right} #{})
-    (is (= :won (state m)) "at the door of his house")
+    (is (= :card (state m)) "at the door of his house")
+    (go! m 170 #{} #{})
+    (is (= :climbing (state m)) "but there's more")
+    (at-home! m)
+    (is (= :won (state m)) "and now he's home")
     (frames/run! m [[2 #{:start}] [20 #{}]])
     (is (= :title (state m)) "and then there's the choice again")
     (frames/run! m [[2 #{:start}] [20 #{}]])
@@ -483,7 +502,8 @@
   (testing "a new game begins at the start"
     (let [m (at-the-raccoon)]
       (poke! m :boss/state (raccoon-state :gone))
-      (put! m forest/door 176) (go! m 40 #{} #{})
+      (put! m forest/door 176) (go! m 200 #{} #{})
+      (at-home! m)
       (is (= :won (state m)))
       (frames/run! m [[2 #{:start}] [20 #{}] [2 #{:start}] [20 #{}]])
       (is (= [:playing (:x forest/start)] [(state m) (x-of m)])))))
@@ -717,6 +737,201 @@
         (is (= [:empty :empty] [(block-at m 60 11) (block-at m 62 11)]))
         (is (= [0 0] [(peek-at m :mend) (peek-at m :mend 1)]) "both drawn")))))
 
+;; ---------------------------------------------------------------------------
+;; Up the great tree
+
+(defn- in-tree
+  "On the second map, from the `reached`th start, with one playing or two."
+  ([] (in-tree 0))
+  ([reached] (in-tree reached (playing)))
+  ([reached m]
+   (poke! m :boss/state (raccoon-state :gone))
+   (look-at! m (- forest/door 20))
+   (put! m forest/door 176)
+   (until! m #(= :climbing (state m)))
+   (poke! m :climb/reached reached)
+   (poke! m :rt/state 0xFF)
+   (go! m 20 #{} #{})
+   m))
+
+(defn- height "How far down the map, in pixels, something at `y` in the window is." [m y]
+  (+ y (* 16 (peek-at m :tall/top))))
+
+(defn- thing-height [m slot]
+  (let [y (+ (peek-at m :thing/y slot) (* 256 (peek-at m :thing/y-hi slot)))]
+    (height m (if (> y 32767) (- y 65536) y))))
+
+(defn- carry!
+  "Take him up or down, `speed` pixels a frame, till the window's top is `top`."
+  ([m speed top] (carry! m speed top (fn [])))
+  ([m speed top f]
+   (loop [n 0]
+     (when (and (not= top (peek-at m :tall/top)) (< n 1500))
+       (let [v (bit-and 0xFFFF (* 256 speed))] (poke! m :player/vy (bit-and v 0xFF) (bit-shift-right v 8)))
+       (poke! m :player/safe 0)                     ; (the camera's on him, if there's another)
+       (go! m 1 #{} #{} f)
+       (recur (inc n))))))
+
+(defn- wrong-colors
+  "The picture should be the map, drawn from :tall/top and :tall/fine: each color on it comes out as one
+  color in the picture. Those that don't. (The third of the screen he's in, and the count's corner, are left out.)"
+  [m]
+  (let [pic (frames/picture m), top (peek-at m :tall/top), fine (peek-at m :tall/fine)
+        names (screen/metatile-order forest/metatiles)
+        color (fn [x y]
+                (let [row (quot y 16), {:keys [tiles palette]} (forest/metatiles (names (nth (:ids forest/climb) (+ (* 16 row) (quot x 16)))))
+                      tile (nth forest/tree-tiles (nth tiles (+ (* 2 (quot (mod y 16) 8)) (quot (mod x 16) 8))))
+                      bit #(bit-and 1 (bit-shift-right (nth tile (+ % (mod y 8))) (- 7 (mod x 8))))
+                      n (+ (bit 0) (* 2 (bit 8)))]
+                  (if (zero? n) :sky (nth pictures/palettes (+ n (* 4 palette))))))
+        seen (reduce (fn [acc [x y]]
+                       (update acc (color x (+ (* 16 top) fine y)) (fnil conj #{}) (aget pic (+ x (* 256 y)))))
+                     {} (for [y (range 30 240 3), x (range 81 256 5)] [x y]))]
+    (into {} (filter #(not= 1 (count (val %))) seen))))
+
+(defn- nothing-there! [m] (dotimes [slot (:size things/pool)] (aset ^js (:ram m) (+ (addr :thing/type) slot) 0)))
+
+(deftest the-tree-scrolls
+  (let [m (in-tree), steps (atom #{}), wrong (atom []), late (atom 0), last-top (- forest/climb-height 15)
+        place #(+ (* 16 (peek-at m :tall/top)) (peek-at m :tall/fine))
+        was (atom (place))
+        check #(do (swap! steps conj (- (place) @was)) (reset! was (place))
+                   (when (zero? (peek-at m :rt/ready)) (swap! late inc)))
+        ;; (what's shown is what was worked out the frame before, so look when it's standing still)
+        look #(do (poke! m :player/vy 0 0)
+                  (dotimes [_ 3] (poke! m :player/vy 0 0) (go! m 1 #{} #{}))
+                  (when (seq (wrong-colors m)) (swap! wrong conj [(place) (wrong-colors m)])))]
+    (nothing-there! m)
+    (go! m 3 #{} #{})
+    (is (= last-top (peek-at m :tall/top)))
+    (is (= {} (wrong-colors m)))
+    (doseq [top [40 36 29 22 14 15 8 3 0]] (carry! m (if (> top (peek-at m :tall/top)) 3 -4) top check) (look) (reset! was (place)))
+    (doseq [top [6 13 20 27 28 34 41 last-top]] (carry! m 3.5 top check) (look) (reset! was (place)))
+    (is (= [] (take 2 @wrong)) "going up and coming down")
+    (is (every? #(<= -5 % 5) @steps))
+    (is (= 0 @late))))
+
+(deftest everything-stays-put-as-it-scrolls
+  (let [m (no-foes! (in-tree)), acorns (things-of m :acorn)
+        where (fn [] (into {} (for [slot acorns] [slot [(first (thing-at m slot)) (thing-height m slot)]])))
+        before (where)]
+    (is (= (count forest/climb-acorns) (count acorns)))
+    (is (= (set (for [[_ c r] forest/climb-acorns] [(* 16 c) (* 16 r)])) (set (vals before))))
+    (poke! m :player/x 0 238 0)
+    (doseq [[speed top] [[-4 20] [3 30] [-3 0]]]
+      (carry! m speed top #(poke! m :player/x 0 238 0))
+      (is (= before (where))))))
+
+(deftest a-fall-only-costs-height
+  (let [m (no-foes! (in-tree 2))]
+    (put! m 238 100)                               ; (past the ends of all the branches)
+    (is (until! m #(= (- forest/climb-height 15) (peek-at m :tall/top))) "the camera comes down with him")
+    (until! m #(pos? (peek-at m :player/on-ground)))
+    (is (= [:climbing :playing (* 16 56)] [(state m) (mode m :player) (height m (y-of m))]))))
+
+(defn- branch "The first and last columns of the branch at `row`, `column`." [row column]
+  (let [there? #(#{:one-way :solid} (:kind (forest/metatiles (forest/legend (get-in art/climb-rows [row %] \.)))))]
+    [(last (take-while there? (iterate dec column))) (last (take-while there? (iterate inc column)))]))
+
+(defn- hop!
+  "As a player would: from where he's standing to the branch at [column row], off the fungus in column `spring` if
+  that's given. Is he there?"
+  [m [column row] spring]
+  (let [standing (fn [] (quot (height m (y-of m)) 16))
+        [left right] (branch row column)
+        target (* 8 (+ left right))
+        here (standing)
+        [l r] (branch (inc here) (quot (+ 8 (x-of m)) 16))
+        aim (if spring (* 16 spring) target)
+        toward (fn [x] (cond (> (- x (x-of m)) 3) #{:right} (< (- x (x-of m)) -3) #{:left} :else #{}))
+        ready? #(or (< (abs (- aim (x-of m))) 40)
+                    (if (> aim (x-of m)) (> (x-of m) (- (* 16 r) 2)) (< (x-of m) (+ 2 (* 16 l)))))
+        thrown (atom false)]
+    (loop [n 0] (when (and (< n 200) (not (ready?))) (go! m 1 (toward aim) #{}) (recur (inc n))))
+    (go! m 1 (toward aim) #{})
+    (loop [n 0]
+      (when (pos? (peek-at m :player/thrown)) (reset! thrown true))
+      (let [x (if (and spring (not @thrown)) aim target)]
+        (when (and (< n 240) (or (< n 4) (zero? (peek-at m :player/on-ground))))
+          (go! m 1 (if (and (< n 26) (not @thrown)) (conj (toward x) :a) (toward x)) #{})
+          (recur (inc n)))))
+    (= (dec row) (standing))))
+
+(deftest it-can-be-climbed
+  (let [m (no-foes! (in-tree))]
+    (doseq [slot (range (:size things/pool))
+            :when (#{(get-in things/pool [:types :beetle]) (get-in things/pool [:types :bee])} (peek-at m :thing/type slot))]
+      (aset ^js (:ram m) (+ (addr :thing/type) slot) 0))
+    (doseq [[to spring] [[[2 54]] [[7 51]] [[12 48]] [[8 45]] [[3 36] 3] [[9 33]] [[12 24] 13]
+                         [[7 21]] [[3 18]] [[6 15]] [[10 12]] [[11 8] 12]]]
+      (is (or (hop! m to spring) (hop! m to spring)) (str "to the branch at " to ", from x " (x-of m))))
+    (is (= 2 (peek-at m :climb/reached)))
+    (go! m 200 #{:left} #{})
+    (is (= :won (state m)) "home")
+    (is (pos? (found m)))))
+
+(deftest springy-fungus
+  (let [m (in-tree), slot (first (sort-by #(- (thing-height m %)) (things-of m :fungus)))
+        [x _] (thing-at m slot), top (atom 9999), at (thing-height m slot), sprung (atom false)]
+    (no-foes! m)
+    (carry! m -2 34)
+    (put! m x (- (second (thing-at m slot)) 30))
+    (go! m 80 #{} #{} #(do (when (pos? (peek-at m :thing/timer slot)) (reset! sprung true))
+                           (when @sprung (swap! top min (height m (y-of m))))))
+    (is @sprung)
+    (is (< 90 (- at @top) 115) "about six blocks")
+    (is (some #{slot} (things-of m :fungus)) "and it's still there")
+    (is (= :playing (mode m :player)))))
+
+(deftest starting-again-in-the-tree
+  (let [m (no-foes! (in-tree)), [column row] (second forest/climb-starts)
+        acorn (first (filter #(= (* 16 53) (thing-height m %)) (things-of m :acorn)))
+        [x y] (thing-at m acorn)]
+    (put! m x y) (go! m 3 #{} #{})
+    (is (= 1 (found m)))
+    (carry! m -3 (- row 7))
+    (put! m (* 16 column) (- (* 16 (- row (peek-at m :tall/top))) 4))
+    (go! m 20 #{} #{})
+    (is (= 1 (peek-at m :climb/reached)))
+    (let [acorns #(set (for [slot (things-of m :acorn)] [(first (thing-at m slot)) (thing-height m slot)])), before (acorns)]
+      (carry! m 3 45)
+      (poke! m :player/mode 2) (poke! m :player/vy 0 0)
+      (go! m 200 #{} #{})
+      (is (= [:climbing :playing] [(state m) (mode m :player)]))
+      (is (= [(* 16 column) (* 16 row)] [(x-of m) (height m (y-of m))]) "where he'd got to")
+      (is (= before (acorns)) "and the acorns are where they were")
+      (is (= (count forest/climb-foes) (count (mapcat (partial things-of m) [:beetle :bee :fungus])))))))
+
+(deftest two-in-the-tree
+  (let [m (no-foes! (in-tree 0 (both))), tops (atom []), late (atom 0)
+        check #(do (swap! tops conj (+ (* 16 (peek-at m :tall/top)) (peek-at m :tall/fine)))
+                   (when (zero? (peek-at m :rt/ready)) (swap! late inc)))]
+    (is (= [:playing :playing] [(mode m :player) (mode m :partner)]))
+    (put-partner! m 200 176)
+    (testing "one goes up, and the other, left behind, drops in beside"
+      (let [away (atom false)]
+        (carry! m -2 20 #(do (check) (when (= :away (mode m :partner)) (reset! away true))))
+        (is @away)
+        (dotimes [_ 90] (poke! m :player/vy 0 0) (go! m 1 #{} #{} check))
+        (is (= :playing (mode m :partner)))
+        (is (< (abs (- (first (partner-at m)) (x-of m))) 20))))
+    (testing "the camera never jumps, and there's time enough"
+      (dotimes [i 300]
+        (go! m 1 (if (even? (quot i 9)) #{:b :right} #{:a :left}) (if (odd? (quot i 7)) #{:b :left} #{:a :right}) check))
+      (is (every? #(<= -5 % 5) (map - (rest @tops) @tops)))
+      (is (= 0 @late)))))
+
+(deftest what-a-tall-level-has-to-be
+  (let [rows (:rows {:rows (repeat 30 "................")})
+        level #(tall/level {:metatiles forest/metatiles :legend forest/legend :rows %})]
+    (is (= 30 (:height (level rows))))
+    (is (thrown-with-msg? js/Error #"30 to 240 rows of 16" (level (rest rows))))
+    (is (thrown-with-msg? js/Error #"30 to 240 rows of 16" (level (cons "..." rows))))
+    (is (thrown-with-msg? js/Error #"isn't in the :legend" (level (cons "!..............." rows))))
+    (is (thrown-with-msg? js/Error #":tall-levels and :levels together need an :mmc3"
+                          (rt/program {:name "x" :initial :a :states [[:a {}]] :tiles forest/tiles :palettes pictures/palettes
+                                       :metatiles forest/metatiles :levels {:l forest/level} :tall-levels {:t forest/climb}})))))
+
 (deftest the-title-picture
   (is (<= (count title/tiles) 256))
   (let [m (frames/machine (:rom built))
@@ -733,7 +948,8 @@
       (testing "the game has its own tiles and colors back, after the last screen too"
         (let [before (vec (take (* 256 40) (frames/picture m)))]
             (poke! m :boss/state (raccoon-state :gone))
-            (put! m forest/door 176) (go! m 40 #{} #{})
+            (put! m forest/door 176) (go! m 200 #{} #{})
+            (at-home! m)
             (is (= :won (state m)))
             (go! m 2 #{:start} #{}) (go! m 30 #{} #{})
             (is (= :title (state m)))

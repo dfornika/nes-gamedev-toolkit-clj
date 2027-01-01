@@ -11,7 +11,9 @@ palette sky 61A2FF 49A269 FFFFFF
 ; grass and dirt (left end, middle, right end), bricks; a tree's top, trunk and foot;
 ; the treeline; a bush, a cloud; a fern, sky, far trunks; the treeline's underside;
 ; a cracked brick (Shroomie can roll through it);
-; a mushroom house's cap (the top half, the bottom half), its stem (the same), a signpost
+; a mushroom house's cap (the top half, the bottom half), its stem (the same), a signpost; the great tree's
+; bark (left edge, middle, right edge, a knothole), and its branches (left end, middle, right
+; end, and across the bark); a wisp of cloud, and the clouds to stand on
 sheet [=](#)Bb
 sheet 123|wxyz
 sheet 456Aopcd
@@ -19,8 +21,11 @@ sheet 789,siI_
 sheet WXYZ$___
 sheet KLMNQHSU
 sheet TVEFG___
+sheet ltrk<m>+
+sheet vhjn____
 
 ; What can be stood on, and the characters in level.txt that are things, not blocks:
-; the start, acorns, beetles and bees; where they start again once they've met the raccoon, and he
+; the start, acorns, beetles, bees and springy fungus; where they start again once they've met the raccoon (or got that far up), and he
 solid [=](#)Bb$
-things P*%&CR
+one-way <m>+hjn
+things P*%&CR^

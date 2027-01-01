@@ -71,6 +71,13 @@
       (update :enter conj title/put-raccoon)
       (update :update #(into [raccoon/show-tiles] %))))
 
+(def card
+  "Between the two maps, for two seconds and a bit."
+  (-> (idle-screen :card (title/show-game) [120 98]
+                   [:dec :player/timer]
+                   (gen/when-flag :zero (rt/transition :climbing)))
+      (update :enter conj (gen/move :player/timer [:imm 150]))))
+
 (def won
   (update (idle-screen :won (title/show-game) [120 98]
                        (rt/sprite-text 120 95 (for [i [0 1]] [[:lda [:+ :found i]]]) 2)

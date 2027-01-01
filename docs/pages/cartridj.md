@@ -158,6 +158,12 @@ columns, and the build tells you if they don't.
 
 In an `:mmc3` game, write `(rt/show-tiles :cave :mmc3)` to change tile sets.
 
+`:tall-levels` are for going up instead of along: 16 blocks wide, and up to 240 high. Heights
+stay one byte, counted from the top of a window that moves up the level a block at a time, and
+your game adds 16 to its heights when it does. `cartridj.tall` explains how, and Shroomie's
+second level (`shroomie.climb`) uses it. A game can have both kinds of level on an `:mmc3`
+cartridge. On the others it can have one kind.
+
 Most MMC3 boards also have 8 KB of RAM. A level up to 240 columns wide can be copied there
 when it starts, and then it can change as you play: `rt/changeable-level`, `rt/when-block`,
 `rt/change-block` and `rt/redraw-column`. Shroomie's cracked bricks (`shroomie.bricks`)

@@ -12,6 +12,8 @@
    :acorn {:channel :pulse2 :hz 1180 :duty 1 :decay 2}
    :stomp {:channel :pulse1 :hz 420 :duty 2 :decay 3
            :sweep {:period 1 :shift 2 :up? false}}
+   :spring {:channel :pulse1 :hz 140 :duty 2 :decay 7
+            :sweep {:period 1 :shift 3 :up? true}}      ; boi-oi-oing
    :roll  {:channel :pulse1 :hz 240 :duty 0 :decay 5
            :sweep {:period 1 :shift 5 :up? true}}       ; off he goes
    :smash {:channel :noise :pitch 11 :decay 4}
@@ -20,6 +22,14 @@
    :join  {:channel :pulse2 :hz 660 :duty 2 :decay 5}
    :fall  {:channel :pulse1 :hz 500 :duty 1 :decay 9
            :sweep {:period 3 :shift 4 :up? false}}})
+
+(def climb-tune
+  "A waltz, for going up."
+  (let [beat 13]
+    (for [[note beats] [[:c3 1] [:e3 1] [:g3 1]  [:d3 1] [:f3 1] [:a3 1]  [:e3 1] [:g3 1] [:b3 1]  [:f3 1] [:a3 1] [:c4 1]
+                        [:g3 1] [:b3 1] [:d4 1]  [:a3 1] [:c4 1] [:e4 1]  [:f4 1] [:d4 1] [:b3 1]  [:c4 2] [:rest 1]]
+          part [[note (- (* beat beats) 3)] [:rest 3]]]
+      part)))
 
 (def tune
   (let [beat 15]

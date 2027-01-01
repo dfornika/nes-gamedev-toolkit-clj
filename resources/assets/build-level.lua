@@ -3,11 +3,14 @@
 --
 --   aseprite -b --script-param dir=resources/assets --script resources/assets/build-level.lua
 --
+-- or, with --script-param map=climb before the --script, climb.aseprite from climb.txt.
+--
 -- Each character of the map is one 16x16 block, named in forest.txt.
 -- See-through pixels show the backdrop. Nothing is saved if a block's colors
 -- don't fit one of its palettes, or there are over 256 different 8x8 tiles.
 
 local dir = app.params.dir or "."
+local map = app.params.map or "level"
 
 -- forest.txt says what's on the sheet and what colors there are
 local sheet, palettes, things, backdrop = {}, {}, "", nil
@@ -37,11 +40,11 @@ local problems = {}
 local function problem(...) problems[#problems + 1] = string.format(...) end
 
 local rows = {}
-for line in io.lines(dir .. "/level.txt") do
+for line in io.lines(dir .. "/" .. map .. ".txt") do
   line = line:gsub("\r$", "")
   if line ~= "" then rows[#rows + 1] = line end
 end
-assert(#rows > 0, "level.txt is empty")
+assert(#rows > 0, map .. ".txt is empty")
 for r, row in ipairs(rows) do
   if #row ~= #rows[1] then problem("row %d is %d blocks wide, not %d", r, #row, #rows[1]) end
 end
@@ -86,6 +89,11 @@ local tiles, count = {}, 0
 for r, row in ipairs(rows) do
   for c = 1, #row do
     local name = row:sub(c, c)
+    -- what's between two pieces of the great tree's bark has bark behind it
+    if #things > 0 and things:find(name, 1, true) then
+      local left, right = row:sub(1, c - 1):match("[ltk]$"), row:sub(c + 1):match("^[tkr]")
+      if left and right then name = "t" end
+    end
     local block = blocks[name]
     if not block then
       problem("unknown block '%s' at column %d, row %d of the map", name, c, r)
@@ -117,6 +125,6 @@ else
   s.layers[1].name = "background"
   s:newCel(s.layers[1], 1, out, Point(0, 0))
   s.gridBounds = Rectangle(0, 0, 16, 16)
-  s:saveAs(dir .. "/level.aseprite")
-  print(string.format("level.aseprite: %dx%d blocks, %d of 256 tiles", #rows[1], #rows, count))
+  s:saveAs(dir .. "/" .. map .. ".aseprite")
+  print(string.format("%s.aseprite: %dx%d blocks, %d of 256 tiles", map, #rows[1], #rows, count))
 end

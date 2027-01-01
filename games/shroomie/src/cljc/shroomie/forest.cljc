@@ -5,6 +5,7 @@
             [cartridj.font :as font]
             [cartridj.objects :as objects]
             [cartridj.screen :as screen]
+            [cartridj.tall :as tall]
             [shroomie.art :as art]))
 
 ;; ---------------------------------------------------------------------------
@@ -26,23 +27,44 @@
 
 (def ^:private block-name #(keyword (str "block-" %)))
 
-(def ^:private made
-  "{:tiles [...] :metatiles {...}} (the font's first tile is blank, and so is the forest's)"
-  (reduce (fn [acc [ch {:keys [palette kind pixels]}]]
-            (let [[tiles numbers] (add-tiles (:tiles acc) pixels)]
+(defn- add-blocks
+  "Add the tiles of the blocks `chars` to `made`, {:tiles [...] :metatiles {...}}."
+  [made chars]
+  (reduce (fn [acc ch]
+            (let [{:keys [palette kind pixels]} (art/blocks ch)
+                  [tiles numbers] (add-tiles (:tiles acc) pixels)]
               (-> (assoc acc :tiles tiles)
                   (assoc-in [:metatiles (block-name ch)]
                             {:tiles numbers :palette (palette-number palette) :kind kind}))))
-          {:tiles (vec font/tiles)
-           :metatiles {:nothing {:tiles [0 0 0 0] :palette (palette-number :leaves)}}}
-          (sort-by key art/blocks)))
+          made
+          chars))
 
-(def tiles (:tiles made))
+(def ^:private tree-only
+  "The blocks that are only on the second map."
+  (let [in (fn [rows] (set (apply concat rows)))]
+    (vec (sort (remove (in art/rows) (filter (in art/climb-rows) (keys art/blocks)))))))
 
-(def metatiles (:metatiles made))
+(def ^:private shared "(The font's first tile is blank, and so is the forest's.)"
+  (let [both (set (apply concat art/climb-rows))]
+    (add-blocks {:tiles (vec font/tiles)
+                 :metatiles {:nothing {:tiles [0 0 0 0] :palette (palette-number :leaves)}}}
+                (sort (filter both (remove (set tree-only) (keys art/blocks)))))))
+
+(def ^:private in-forest
+  (add-blocks shared (sort (remove (into (set tree-only) (apply concat art/climb-rows)) (keys art/blocks)))))
+
+(def ^:private in-tree (add-blocks shared tree-only))
+
+(def tiles "For the first map and the screens." (:tiles in-forest))
+
+(def tree-tiles
+  "For the second map: what they share has the same numbers in both, and the rest is instead of the first's."
+  (:tiles in-tree))
+
+(def metatiles (merge (:metatiles in-forest) (:metatiles in-tree)))
 
 (def legend
-  (into {\. :nothing \P :nothing \* :nothing \% :nothing \& :nothing \C :nothing \R :nothing}
+  (into {\. :nothing \P :nothing \* :nothing \% :nothing \& :nothing \C :nothing \R :nothing \^ :nothing}
         (for [ch (keys art/blocks)] [ch (block-name ch)])))
 
 ;; ---------------------------------------------------------------------------
@@ -77,6 +99,40 @@
 (def door (:x (the-one \E "the door of his house")))
 
 ;; ---------------------------------------------------------------------------
+;; The second map: up the great tree
+
+(def ^:private bark (set "ltkr"))
+
+(defn- bark-behind
+  "A thing between two pieces of bark has bark behind it."
+  [row]
+  (apply str (map-indexed (fn [i ch]
+                            (if (and (= :nothing (legend ch)) (not= ch \.)
+                                     (contains? (disj bark \r) (get row (dec i))) (contains? (disj bark \l) (get row (inc i))))
+                              \t
+                              ch))
+                          row)))
+
+(def climb (tall/level {:metatiles metatiles :legend legend :rows (mapv bark-behind art/climb-rows)}))
+
+(def climb-height "In blocks." (:height climb))
+
+(defn- on-climb
+  "Where the second map has these: [[type column row] ...], in blocks."
+  [legend]
+  (vec (for [[type x y] (objects/in-drawing art/climb-rows legend)] [type (quot x 16) (quot y 16)])))
+
+(def climb-acorns (on-climb {\* :acorn}))
+
+(def climb-foes "And the springy fungus." (on-climb {\% :beetle \& :bee \^ :fungus}))
+
+(def climb-starts
+  "Where they start, and start again once they've got that high: [column row], the lowest first."
+  (vec (sort-by (comp - second) (map rest (on-climb {\P :it \C :it})))))
+
+(def climb-door (rest (first (on-climb {\E :it}))))
+
+;; ---------------------------------------------------------------------------
 ;; Screens that stand still
 
 (defn- clearing
@@ -102,4 +158,5 @@
            "################"]}))
 
 (def screens
-  {:won   (clearing [[9 9 "HOME AT LAST!"] [8 12 "ACORNS"] [18 12 (str "OF " (count acorns))] [11 16 "PRESS START"]])})
+  {:won   (clearing [[9 9 "HOME AT LAST!"] [8 12 "ACORNS"] [18 12 (str "OF " (+ (count acorns) (count climb-acorns)))] [11 16 "PRESS START"]])
+   :card  (clearing [[7 9 "HOME AT LAST? NO:"] [5 12 "HIS BED IS UP THE TREE"]])})
