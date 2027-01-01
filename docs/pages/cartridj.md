@@ -151,6 +151,12 @@ NES games had:
 | Background tile sets (`:tile-banks`) | Yes | Yes, or 1 or 2 KB at a time with `cartridj.mmc3/switch-tiles` |
 | A sky that scrolls by itself (`:split`) | No | Yes |
 
+Screens and levels can go in banks too, which leaves the program's 32 KB for code. Give one a
+`:bank` (`(assoc a-screen :bank :pictures)`: any name, and several can share one until it's full). Then
+draw the screen with `rt/banked-background`, or start the level with `rt/banked-level`, which copies it to
+the cartridge's RAM and runs it from there. For an `:mmc3` cartridge, `:free` in what `rt/program` returns is
+how many of the program's bytes are left.
+
 With `:split {:line 64 :x :far/x}`, the lines of a level above line 64 scroll to
 your own variable `:far/x` instead of the camera. Set it to half the camera's x
 and the sky looks further away. The level's rows up there have to repeat every 32
@@ -168,7 +174,8 @@ cartridge. On the others it can have one kind.
 
 Most MMC3 boards also have 8 KB of RAM. A level up to 240 columns wide can be copied there
 when it starts, and then it can change as you play: `rt/changeable-level`, `rt/when-block`,
-`rt/change-block` and `rt/redraw-column`. Shroomie's cracked bricks (`shroomie.bricks`)
+`rt/change-block` and `rt/redraw-column`. (A level from a bank is there already, so leave out
+`rt/changeable-level`. It can be up to 227 columns wide.) Shroomie's cracked bricks (`shroomie.bricks`)
 work this way.
 
 Battery saves aren't supported on either chip yet.

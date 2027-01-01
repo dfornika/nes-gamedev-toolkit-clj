@@ -5,6 +5,7 @@
             [nes.machine :as machine]
             [nes.cartridge :as cartridge]
             [nes.ppu.memory :as memory]
+            [zeropage.gen :as gen]
             [zeropage.sub :as sub]
             [cartridj.chr :as chr]
             [cartridj.hardware :as hw]
@@ -232,7 +233,57 @@
       (machine/frame! m)
       (is (= (bit-and 0xFF (inc frame)) (ram m (at :rt/frame))) "and it's still running"))))
 
+;; ---------------------------------------------------------------------------
+;; Screens and levels in banks
+
+(defn- two-pictures
+  "A screen, and then a level when Start's pressed; kept in `bank` if there is one. Or `in-ram?`, the
+  level's copied there from the program."
+  [mapper bank & [in-ram?]]
+  (let [legend {\. :air \# :post}
+        in-bank #(if bank (assoc % :bank bank) %)
+        level (in-bank (screen/level {:metatiles metatiles :legend legend :rows level-rows}))]
+    (rt/program
+     (-> (dissoc game :split :fixed :tile-banks)
+         (assoc :mapper mapper
+                :levels {:posts level}
+                :screens {:still (in-bank (screen/screen {:metatiles metatiles :legend legend :rows (mapv #(subs % 0 16) level-rows)}))}
+                :initial :still
+                :states [[:still {:enter [(rt/draw-screen (if bank (rt/banked-background :still) (rt/background :still)))]
+                                  :update [(rt/when-pressed :start (rt/transition :level))]}]
+                         [:level {:enter [(rt/draw-screen
+                                           (when (and (or bank in-ram?) (= mapper :mmc3)) mmc3/turn-on-ram)
+                                           (if bank (rt/banked-level :posts level mmc3/ram) (rt/level :posts))
+                                           (when in-ram? (rt/changeable-level :posts level mmc3/ram)))]
+                                  :update [(rt/follow (gen/wide :far/x) 0 :posts)]}]])))))
+
+(deftest screens-and-levels-in-banks
+  (doseq [mapper [:mmc3 :mmc1], bank [:one :pictures]]       ; (:one has a table in it too)
+    (testing (str mapper " " bank)
+      (let [pictures (fn [built]
+                       (let [m (running built)
+                             poke! (fn [v] (let [a (get (:symbols built) :far/x)]
+                                             (aset ^js (:ram m) a (bit-and v 0xFF)) (aset ^js (:ram m) (inc a) (bit-shift-right v 8))))
+                             still (vec (picture-of m))]
+                         (poke! 0)
+                         (machine/button! m 1 :start true)
+                         (dotimes [_ 20] (machine/frame! m))
+                         (into [still] (for [x [0 300 700 200]]
+                                         (do (poke! x) (dotimes [_ 40] (machine/frame! m)) (vec (picture-of m)))))))
+            at-home (two-pictures mapper nil)
+            banked (two-pictures mapper bank)
+            wanted (pictures at-home)]
+        (is (< 3 (count (set wanted))) "they're different pictures")
+        (is (= (map hash wanted) (map hash (pictures banked))) "the same as if they weren't in a bank")
+        (is (= (map hash wanted) (map hash (pictures (two-pictures mapper nil true)))) "nor if the level's copied to RAM")
+        (is (nil? (:screen/still (:labels banked))))
+        (is (nil? (:level-ids/posts (:labels banked))))
+        (when (= mapper :mmc3)
+          (is (> (:free banked) (+ 1000 (:free at-home))) "and there's more room for the program"))))))
+
 (deftest game-mistakes
+  (is (thrown-with-msg? js/Error #"with a :bank need an :mmc1 or :mmc3" (two-pictures :nrom :one)))
+  (is (thrown-with-msg? js/Error #"too wide to keep in 8 KB of RAM: 240 columns" (rt/banked-level :wide {:columns 240} mmc3/ram)))
   (is (thrown-with-msg? js/Error #":split needs an :mmc3" (rt/program (assoc game :mapper :mmc1))))
   (is (thrown-with-msg? js/Error #"multiple of 8" (rt/program (assoc-in game [:split :line] 60))))
   (is (thrown-with-msg? js/Error #"repeat every 32 columns: row 1 doesn't at column 40"

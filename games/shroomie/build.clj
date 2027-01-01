@@ -25,7 +25,10 @@
     (with-open [out (io/output-stream (str path ".nes"))]
       (.write out (byte-array (map unchecked-byte (:rom built)))))
     (spit (str path ".debug.edn") (debug-info/edn built))
-    (println "Wrote" (str path ".nes"))))
+    (println "Wrote" (str path ".nes"))
+    (println " " (:free built) "of the program's 32768 bytes left")
+    (doseq [{:keys [name size]} (:banks built)]
+      (println " " (- 8192 size) "of 8192 left in the bank" name))))
 
 (defn rom
   "The .nes file, and beside it the names an emulator's inspectors can
