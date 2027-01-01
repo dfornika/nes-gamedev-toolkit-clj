@@ -1,6 +1,6 @@
 (ns cartridj.platformer
   "The physics of a platform game: falling, landing, jumping, walls,
-  one-way platforms and ladders.
+  one-way platforms and ladders; and enemies that walk to and fro, and being landed on.
 
   A *body* is something with a position and a speed, both 8.8 fixed point
   (see zeropage.gen), that the background's blocks stop. Each frame:
@@ -221,6 +221,81 @@
                 [(gen/sub16 v [:imm (gen/fixed amount)])
                  [:lda (gen/hi v)]
                  (gen/when-flag :negative (gen/move16 v [:imm 0]))])])
+
+;; ---------------------------------------------------------------------------
+;; Landing on things
+
+(defn bounce
+  "Send the body up at `speed` pixels a frame, whether or not it's on the ground: it landed on an
+  enemy, or a spring. If it has an :on-ground it isn't now, until it lands again. Uses A."
+  [{:keys [vy on-ground]} speed]
+  [(gen/move16 vy [:imm (gen/fixed (- speed))])
+   (when on-ground (gen/move on-ground [:imm 0]))])
+
+(defn when-landing-on
+  "For a body touching something (see gen/when-close) whose y is the one-byte operand `thing-y`:
+  run `then` if it's coming down on it, and `else` if it isn't, so bumped into it. It's coming down if it's in the
+  air, not rising, and at least `above` pixels higher (so for things of different
+  heights, allow for that). Uses A."
+  [{:keys [y vy on-ground]} thing-y above then else]
+  (let [no (asm/genlabel "not-on")
+        done (asm/genlabel "landed-on")]
+    [[:lda on-ground] [:bne no]
+     [:lda (gen/hi vy)] [:bmi no]
+     (gen/with-operand :lda thing-y) [:sec] [:sbc (gen/whole y)]
+     [:bcc no]                             ; the body's the lower
+     [:cmp [:imm above]] [:bcc no]
+     then
+     [:jmp done]
+     [:label no]
+     else
+     [:label done]]))
+
+;; ---------------------------------------------------------------------------
+;; Walking to and fro
+
+(defn walk
+  "For an enemy that walks to and fro: a step of one pixel, and if it's now at a wall, or the end of
+  what it's walking on, it turns round. (Every other frame is a good speed.) Its
+  variables, as operands, so they can be fields of an object in a pool:
+
+    :x      two bytes, in whole pixels: cartridj.objects/field16, say
+    :y      one byte
+    :dir    one byte: 0 when it's going right, and 1 left
+
+  and its shape, in pixels from its x and y. These are for a picture of 16x16:
+
+    :left :right   just past its sides (-1 and 16)
+    :wall          how far down to look for a wall (8)
+    :floor         how far down the floor is (16). nil, if it doesn't mind walking off the end
+    :toes          [left right], where to look for the floor: it turns when there's none under
+                   those going that way (just past its sides, so all of it stays on)
+    :end           a variable of two bytes: the furthest right it can go. It then turns at 0 too. (A level
+                   with walls at its ends doesn't need it)
+
+  Uses A and Y, not X."
+  [{:keys [x y dir left right wall floor toes end] :or {left -1 right 16 wall 8 floor 16}}]
+  (let [[left-toe right-toe] (or toes [left right])
+        look (fn [side toe new-dir]
+               (let [turn (gen/move dir [:imm new-dir])]
+                 [(rt/probe x side y wall)
+                  (rt/on-kinds [:solid]
+                    turn
+                    (when floor
+                      [(rt/probe x toe y floor)
+                       (rt/on-kinds rt/landable nil turn)]))]))]
+    [(gen/with-operand :lda dir)
+     (gen/if-flag :zero
+       [(gen/inc16 x)
+        (if end
+          [(gen/compare16 x end)
+           (gen/if-flag :carry (gen/move dir [:imm 1]) (look right right-toe 1))]
+          (look right right-toe 1))]
+       [(gen/dec16 x)
+        (if end
+          [(gen/with-operand :lda (gen/lo x)) (gen/with-operand :ora (gen/hi x))
+           (gen/if-flag :zero (gen/move dir [:imm 0]) (look left left-toe 0))]
+          (look left left-toe 0))])]))
 
 ;; ---------------------------------------------------------------------------
 ;; Ladders

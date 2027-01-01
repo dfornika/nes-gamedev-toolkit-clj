@@ -2,15 +2,14 @@
   "What's lying, walking and flying about in the forest: acorns and enemies. They move,
   meet the mushroom in :player, and are drawn."
   (:require [cartridj.objects :as objects]
+            [cartridj.platformer :as platformer]
             [cartridj.runtime :as rt]
-            [cartridj.screen :as screen]
             [cartridj.sound :as sound]
             [shroomie.forest :as forest]
             [shroomie.mushroom :as mushroom]
             [shroomie.pictures :as pictures]
             [shroomie.roofs :as roofs]
             [shroomie.sounds :refer [sounds]]
-            [zeropage.asm :as asm]
             [zeropage.gen :as gen]
             [zeropage.sub :as sub :refer [call]]))
 
@@ -158,28 +157,8 @@
    (gen/if-flag :zero (gen/inc16 thing-x) (gen/dec16 thing-x))])
 
 (def ^:private walk
-  "A beetle's step: on, unless there's a wall there, or no ground, or the map ends."
-  (let [blocked (asm/genlabel "blocked")
-        on (asm/genlabel "on")
-        done (asm/genlabel "walked")
-        ahead (fn [side foot]
-                [(rt/probe thing-x side (thing :y) 8)
-                 [:cmp [:imm (screen/kinds :solid)]] (gen/when-flag :equal [:jmp blocked])
-                 (rt/probe thing-x foot (thing :y) 16)
-                 (rt/on-kinds rt/landable [[:jmp on]])
-                 [:jmp blocked]])]
-    [(gen/with-operand :lda (thing :dir))
-     (gen/if-flag :zero
-       [[(gen/inc16 thing-x) (gen/compare16 thing-x :world/end) [:php] (gen/dec16 thing-x) [:plp]] (gen/when-flag :carry [:jmp blocked])
-        (ahead 16 12)]
-       [(gen/with-operand :lda (gen/lo thing-x)) (gen/with-operand :ora (gen/hi thing-x)) (gen/when-flag :equal [:jmp blocked])
-        (ahead -1 3)])
-     [:label blocked]
-     turn-round
-     [:jmp done]
-     [:label on]
-     (step-on)
-     [:label done]]))
+  "A beetle's step. Its toes are a little way in, so it goes a little way over an edge."
+  (platformer/walk {:x thing-x :y (thing :y) :dir (thing :dir) :toes [3 12] :end :world/end}))
 
 (def update-foes
   (sub/sub

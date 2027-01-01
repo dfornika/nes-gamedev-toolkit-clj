@@ -66,7 +66,8 @@ coins, bullets or enemies you'll have at once, and reuses it.
 
 [`cartridj.platformer`](reference/cartridj.platformer.html) does falling,
 landing, jumping, walls, one-way platforms and ladders, using the kinds of
-block in your screens.
+block in your screens. It has enemies that walk to and fro too (`walk`), and landing on
+them (`when-landing-on` and `bounce`).
 
 ## Sound and music
 

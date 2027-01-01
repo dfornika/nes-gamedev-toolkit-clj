@@ -1880,20 +1880,11 @@
      :walk-beetle
      "The beetle in slot X takes a step, a pixel every other frame, and turns
   round at a wall or at the edge of what it's walking on."
-     (let [turn-if (fn [ahead new-dir]
-                     (let [turn (gen/move (field :dir) [:imm new-dir])]
-                       [(rt/probe x16 ahead (field :y) 16)          ; a wall, level with its middle?
-                        (rt/on-kinds [:solid]
-                                     turn
-                                     [(rt/probe x16 ahead (field :y) 24)    ; floor to walk onto?
-                                      (rt/on-kinds rt/landable nil turn)])]))]
-       [[:lda :rt/frame]
-        [:and [:imm 1]]
-        (gen/when-flag :zero
-                       (gen/with-operand :lda (field :dir))
-                       (gen/if-flag :zero
-                                    [(gen/inc16 x16) (turn-if 17 1)]
-                                    [(gen/dec16 x16) (turn-if -1 0)]))])))
+     [[:lda :rt/frame]
+      [:and [:imm 1]]
+      (gen/when-flag :zero
+        ;; (its picture is drawn 12 below its y: its middle's at 16, and what it's on at 24)
+        (platformer/walk {:x x16 :y (field :y) :dir (field :dir) :right 17 :wall 16 :floor 24}))]))
 
   (def hurt-by-beetle
     (sub/sub
@@ -1938,8 +1929,7 @@
                               (gen/if-flag :carry
                                            [(play-sound :hit)
                                             (objects/remove-it things)
-                                            (gen/move16 :cave/vy [:imm (gen/fixed (- cave-bounce))])
-                                            (gen/move :cave/on-ground [:imm 0])]
+                                            (platformer/bounce {:vy :cave/vy :on-ground :cave/on-ground} cave-bounce)]
                                            (call hurt-by-beetle)))))]}))])))
 
   (def draw-cave-things
