@@ -9,8 +9,8 @@
             [cartridj.runtime :as rt]
             [cartridj.sound :as sound]
             [shroomie.bricks :as bricks]
-            [shroomie.forest :as forest]
             [shroomie.pictures :as pictures]
+            [shroomie.roofs :as roofs]
             [shroomie.sounds :refer [sounds]]
             [zeropage.asm :as asm]
             [zeropage.gen :as gen]
@@ -81,7 +81,7 @@
 (def variables
   [[:player player-fields {:doc "The mushroom whose turn it is: the first, except during the second's turn"}]
    [:partner player-fields {:doc "The other one"}]
-   [:checkpoint :bool {:doc "They've got as far as the raccoon, and start again near him"}]])
+   [:checkpoint :u8 {:doc "Where they start again: 0 the forest, 1 near the raccoon, and then the rooftops' (shroomie.roofs)"}]])
 
 (def player-x (gen/whole16 :player/x))
 
@@ -233,13 +233,13 @@
 (def put-one
   (sub/sub
    :put-one
-   "Put the mushroom in :player at the start, standing still with his cap on. Uses A."
+   "Put the mushroom in :player at the start, standing still with his cap on. Uses A and X."
    [(gen/move :player/x [:imm 0])
-    [:lda :checkpoint]
-    (gen/if-flag :zero
-      (gen/move16 player-x [:imm (:x forest/start)])
-      (gen/move16 player-x [:imm (:x forest/checkpoint)]))
-    (gen/move16 :player/y [:imm (gen/fixed (:y forest/start))])
+    (gen/move (gen/lo :player/y) [:imm 0])
+    [:ldx :checkpoint]
+    [:lda :start-x :x] [:sta (gen/lo player-x)]
+    [:lda :start-x-hi :x] [:sta (gen/hi player-x)]
+    [:lda :start-y :x] [:sta (gen/whole :player/y)]
     (gen/move16 :player/vx [:imm 0])
     (gen/move16 :player/vy [:imm 0])
     [:lda [:imm 0]]
@@ -411,13 +411,17 @@
         (gen/move :player/bounced [:imm 0])
         [:lda :player/rolling] [:cmp (roll :leaping)]
         (gen/when-flag :equal (gen/move :player/rolling (roll :no))))
-      ;; in a pit: below the bottom row of blocks
+      ;; in a pit: below the bottom row of blocks. Or if he's going up, he's gone off the top, which is as high as he gets
       [:lda (gen/whole :player/y)]
       [:cmp [:imm 224]]
       (gen/when-flag :carry
-        (sound/play (:fall sounds))
-        (gen/move :player/timer [:imm 45])
-        (gen/move :player/mode (mode :away)))])))
+        [:lda (gen/hi :player/vy)]
+        (gen/if-flag :negative
+          [(gen/move16 :player/y [:imm 0])
+           (gen/move16 :player/vy [:imm 0])]
+          [(sound/play (:fall sounds))
+           (gen/move :player/timer [:imm 45])
+           (gen/move :player/mode (mode :away))]))])))
 
 ;; ---------------------------------------------------------------------------
 ;; Landing on things

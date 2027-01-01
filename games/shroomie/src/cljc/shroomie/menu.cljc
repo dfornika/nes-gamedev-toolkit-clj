@@ -7,6 +7,7 @@
             [shroomie.mushroom :as mushroom]
             [shroomie.pictures :as pictures]
             [shroomie.boss :as boss]
+            [shroomie.roofs :as roofs]
             [shroomie.sounds :refer [sounds]]
             [shroomie.things :as things]
             [shroomie.title :as title]
@@ -34,6 +35,9 @@
   it, colors and all, and `update` is what else happens there."
   [name draw [x x2] & update]
   {:enter [(call mushroom/put-at-start)
+           ;; (on the ground here, however high the roof was that they last started from)
+           (gen/move (gen/whole :player/y) [:imm (:y forest/start)])
+           (gen/move (gen/whole :partner/y) [:imm (:y forest/start)])
            (gen/move :player/safe [:imm 0])
            (gen/move :partner/safe [:imm 0])
            (rt/draw-screen draw)]
@@ -76,10 +80,13 @@
       (update :enter conj title/put-raccoon)
       (update :update #(into [boss/show-tiles] %))))
 
+(def all-acorns "How many there are." (count (concat forest/acorns forest/climb-acorns forest/hollow-acorns roofs/acorns)))
+
 (def tables
   {:words-card (words/table [[7 9 "HOME AT LAST? NO:"] [5 12 "HIS BED IS UP THE TREE"]])
    :words-downstairs (words/table [[6 9 "THIS IS THE ATTIC!"] [5 12 "THE BED IS DOWNSTAIRS"]])
-   :words-won (words/table [[9 9 "HOME AT LAST!"] [8 12 "ACORNS"] [18 12 (str "OF " forest/all-acorns)] [11 16 "PRESS START"]])})
+   :words-stolen (words/table [[9 9 "BUT THAT NIGHT"] [6 12 "HE TOOK IT AND RAN!"]])
+   :words-won (words/table [[9 9 "BED AT LAST!"] [8 12 "ACORNS"] [18 12 (str "OF " all-acorns)] [11 16 "PRESS START"]])})
 
 (defn- clearing "The clearing, with the words in this table." [label]
   [(title/show-game) (rt/banked-background :clearing) (words/write label)])

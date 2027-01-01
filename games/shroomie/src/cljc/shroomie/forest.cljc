@@ -180,5 +180,3 @@
                           "################"]})
                  (dissoc :solid)
                  (assoc :bank :pictures))})
-
-(def all-acorns "How many there are." (count (concat acorns climb-acorns hollow-acorns)))

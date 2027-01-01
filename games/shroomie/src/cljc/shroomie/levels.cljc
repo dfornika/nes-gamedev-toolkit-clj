@@ -8,11 +8,13 @@
             [cartridj.runtime :as rt]
             [cartridj.sound :as sound]
             [shroomie.boss :as boss]
+            [shroomie.chase :as chase]
             [shroomie.climb :as climb]
             [shroomie.forest :as forest]
             [shroomie.menu :as menu]
             [shroomie.pictures :as pictures]
             [shroomie.raccoon :as raccoon]
+            [shroomie.roofs :as roofs]
             [shroomie.sounds :refer [sounds]]
             [shroomie.things :as things]
             [shroomie.title :as title]
@@ -28,9 +30,11 @@
         (for [i (range (count forest/climb-starts))]
           [(if (zero? i) "2 TREE" (str "  PART " (inc i))) :climbing i])
         (for [i (range (count forest/rooms))]
-          [(cond (zero? i) "3 HOLLOW" (= i (dec (count forest/rooms))) "  BEDROOM" :else (str "  ROOM " (inc i))) :hollow i]))))
+          [(cond (zero? i) "3 HOLLOW" (= i (dec (count forest/rooms))) "  BEDROOM" :else (str "  ROOM " (inc i))) :hollow i])
+        (for [i (range (count roofs/starts))]
+          [(if (zero? i) "4 ROOFTOPS" (str "  PART " (inc i))) :roofs (+ roofs/here i)]))))
 
-(def ^:private first-row 10)
+(def ^:private first-row 7)
 
 (when (> (+ first-row (count places)) 22)
   (throw (ex-info (str "The level select has room for " (- 22 first-row) " places, and there are " (count places)) {})))
@@ -39,7 +43,7 @@
 
 (def tables
   {:levels-part (mapv last places)
-   :words-levels (words/table (into [[10 7 "LEVEL SELECT"]]
+   :words-levels (words/table (into [[10 4 "LEVEL SELECT"]]
                                     (map-indexed (fn [i [text]] [6 (+ first-row i) text]) places)))})
 
 (def ^:private picture
@@ -93,8 +97,13 @@
           [(climb/set-out)
            (part :climb/reached)
            (rt/transition :climbing)]
-          [(part :hollow/room)
-           (rt/transition :hollow)])]))])
+          [[:lda :levels/choice] [:cmp [:imm (first-of :roofs)]]
+           (gen/if-flag :no-carry
+             [(part :hollow/room)
+              (rt/transition :hollow)]
+             [(chase/set-out)
+              (part :checkpoint)
+              (rt/transition :roofs)])])]))])
 
 (def state
   (-> (menu/idle-screen :levels picture [206 184]

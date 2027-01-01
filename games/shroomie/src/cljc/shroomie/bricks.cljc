@@ -10,6 +10,7 @@
             [cartridj.sound :as sound]
             [shroomie.forest :as forest]
             [shroomie.pictures :as pictures]
+            [shroomie.roofs :as roofs]
             [shroomie.sounds :refer [sounds]]
             [zeropage.gen :as gen]
             [zeropage.sub :as sub :refer [call]]))
@@ -21,8 +22,8 @@
             :column :u8}]
    [:mend [:array 2 :u8] {:doc "Columns to draw again, plus 1, or 0. (Two mushrooms could smash one each)"}]])
 
-(def ^:private cracked (screen/metatile-number forest/metatiles (forest/legend \$)))
-(def ^:private nothing (screen/metatile-number forest/metatiles :nothing))
+(def ^:private cracked (screen/metatile-number roofs/metatiles (forest/legend \$)))
+(def ^:private nothing (screen/metatile-number roofs/metatiles :nothing))
 
 (def ^:private pieces-frames 24)
 
@@ -31,10 +32,12 @@
   {:smash-rise (vec (reverse (for [t (range pieces-frames)]
                                (bit-and 0xFF (Math/round (double (- (* 3 t) (* 0.16 t t))))))))})
 
-(def start
-  "Inside draw-screen: draw the forest, with all its bricks."
+(defn start
+  "Inside draw-screen: draw this level, with all its bricks. (It's the forest or the rooftops, which are as wide as each
+  other: so they're at the same places in the RAM, and everything here does for both.)"
+  [name level]
   [mmc3/turn-on-ram
-   (rt/banked-level :forest forest/level mmc3/ram)
+   (rt/banked-level name level mmc3/ram)
    (gen/move :smash/timer [:imm 0])
    (gen/fill :mend 2 [:imm 0])])
 

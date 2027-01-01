@@ -1,0 +1,24 @@
+; What's on roofs.aseprite, for the rooftops: as forest.txt is for the forest.
+
+; Night. The palettes are in the forest's order: a cracked brick is the same block in both, so it has the same
+; number, and has to have a palette with the same place
+backdrop 2000B2
+palette caps A23000 E35100 FFCBBA
+palette walls 797979 B2B2B2 EBD320
+palette stone 000000 797979 B2B2B2
+palette night 000000 EBD320 FFF392
+
+; A mushroom house's cap (the top: middle, with a spot, left end, right end; underneath: middle, left end, right
+; end) and its walls (middle, left, right, a window with somebody up, a window); a washing line, with a shirt on, with
+; socks on; sky, with a star, with two small ones; the moon; a house far away (4 blocks),
+; a small one, a hill and a chimney; a cracked brick and a whole one
+sheet =o()-[]m
+sheet lrwdhijs
+sheet tu1234EF
+sheet GHJKL$B_
+
+; The start, acorns, beetles, bats, springy fungus; where they start again; where the squirrel stops, and where he
+; leaves the bed
+solid =o()-[]mlrwd$B
+one-way hij
+things P*%&^CR@

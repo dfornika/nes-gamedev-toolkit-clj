@@ -3,9 +3,10 @@
   aseprite-live watches it) into the data in shroomie.art:
 
     forest.aseprite, forest.txt   the background's blocks, and what each one is
-    level.txt, climb.txt, hollow.txt   the maps
+    roofs.aseprite, roofs.txt     the same for the rooftops, at night
+    level.txt, climb.txt, hollow.txt, chase.txt   the maps
     mushroom.aseprite             Shroomie, and his animations
-    acorn, beetle, bee, fungus, key.aseprite
+    acorn, beetle, bee, fungus, key, bat, bed.aseprite
     raccoon.aseprite              the raccoon, made from detailed/raccoon.aseprite
                                   (detailed/finish-raccoon.lua says how)
     squirrel.aseprite             the squirrel, from detailed/squirrel.aseprite likewise
@@ -37,10 +38,10 @@
       (throw (ex-info (str where ": #" hex " isn't a color in Aseprite's NES palette") {})))
     n))
 
-(defn- forest
-  "forest.txt: {:backdrop hex :palettes [[name [hex hex hex]] ...] :sheet [row ...]
+(defn- about-sheet
+  "forest.txt or roofs.txt: {:backdrop hex :palettes [[name [hex hex hex]] ...] :sheet [row ...]
   :solid #{char} :one-way #{char} :things #{char}}"
-  []
+  [file]
   (reduce (fn [acc line]
             (let [[what & [x :as more]] (str/split (str/trim line) #"\s+")]
               (case what
@@ -51,10 +52,10 @@
                 "one-way" (assoc acc :one-way (set x))
                 "hazard" (assoc acc :hazard (set x))
                 "things" (assoc acc :things (set x))
-                (throw (ex-info (str "forest.txt: what's " (pr-str what) "?") {})))))
-          {:palettes [] :sheet []}
+                (throw (ex-info (str file ": what's " (pr-str what) "?") {})))))
+          {:palettes [] :sheet [] :hazard #{}}
           (remove #(or (str/blank? %) (str/starts-with? % ";"))
-                  (str/split-lines (slurp (str assets "forest.txt"))))))
+                  (str/split-lines (slurp (str assets file))))))
 
 (defn- cell
   "The 16x16 pixels at column `c`, row `r` of an image, as hex colors, nil where see-through."
@@ -77,7 +78,7 @@
   (let [used (disj (set (flatten pixels)) nil backdrop)
         [name colors] (first (filter #(every? (set (second %)) used) palettes))]
     (when-not name
-      (throw (ex-info (str "forest.aseprite: the block " char " fits none of the palettes: it has " (str/join " " used)) {})))
+      (throw (ex-info (str "the block " char " fits none of the palettes: it has " (str/join " " used)) {})))
     {:palette name
      :kind (cond (solid char) :solid (one-way char) :one-way (hazard char) :hazard :else :empty)
      :pixels (drawing pixels colors backdrop)}))
@@ -126,20 +127,31 @@
                "(def tiles\n  [" (lines 3 tiles) "])\n"))
     (println "Wrote" title-output "-" (count tiles) "tiles")))
 
+(defn- blocks-of "Everything on the sheet `file`, by its character: see `block`." [file {:keys [sheet] :as about}]
+  (let [picture (ase/read-image (str assets file))]
+    (into (sorted-map)
+          (for [[r row] (map-indexed vector sheet)
+                [c ch] (map-indexed vector row)
+                :when (not= ch \_)]
+            [ch (block ch (cell picture c r (str file ", block " ch)) about)]))))
+
+(defn- written-blocks [blocks]
+  (str/join "\n   " (for [[ch {:keys [palette kind pixels]}] blocks]
+                      (str (pr-str ch) " {:palette " palette " :kind " kind
+                           "\n      :pixels [" (lines 16 pixels) "]}"))))
+
 (defn import! []
   (import-title!)
-  (let [{:keys [palettes backdrop sheet things] :as about} (forest)
-        picture (ase/read-image (str assets "forest.aseprite"))
-        blocks (into (sorted-map)
-                     (for [[r row] (map-indexed vector sheet)
-                           [c ch] (map-indexed vector row)
-                           :when (not= ch \_)]
-                       [ch (block ch (cell picture c r (str "forest.aseprite, block " ch)) about)]))
-        [rows climb hollow] (for [file ["level.txt" "climb.txt" "hollow.txt"]]
-                       (remove str/blank? (str/split-lines (slurp (str assets file)))))
-        unknown (remove (into (conj things \.) (keys blocks)) (set (apply concat (concat rows climb hollow))))
+  (let [{:keys [palettes backdrop things] :as about} (about-sheet "forest.txt")
+        blocks (blocks-of "forest.aseprite" about)
+        roofs (about-sheet "roofs.txt")
+        roof-blocks (blocks-of "roofs.aseprite" roofs)
+        [rows climb hollow chase] (for [file ["level.txt" "climb.txt" "hollow.txt" "chase.txt"]]
+                                    (remove str/blank? (str/split-lines (slurp (str assets file)))))
+        unknown (concat (remove (into (conj things \.) (keys blocks)) (set (apply concat (concat rows climb hollow))))
+                        (remove (into (conj (:things roofs) \.) (keys roof-blocks)) (set (apply concat chase))))
         sprites (animations/characters
-                 (for [[name palette] [[:mushroom :mushroom] [:acorn :acorn] [:beetle :beetle] [:bee :acorn] [:fungus :acorn] [:key :acorn]]]
+                 (for [[name palette] [[:mushroom :mushroom] [:acorn :acorn] [:beetle :beetle] [:bee :acorn] [:fungus :acorn] [:key :acorn] [:bat :bat] [:bed :bed]]]
                    {:name name :palette palette :file (str assets (clojure.core/name name) ".aseprite")}))
         ;; the sprite palettes, by number, as he finds them: see shroomie.pictures
         [red nut] (map (:palettes sprites) [:mushroom :acorn])
@@ -149,7 +161,7 @@
                                     :palettes [red (assoc red 1 0x11) nut squirrel-palette]})
         numbers (fn [colors where] (mapv #(nes-color % where) colors))]
     (when (seq unknown)
-      (throw (ex-info (str "level.txt, climb.txt or hollow.txt has characters that aren't in forest.txt: " (str/join " " unknown)) {})))
+      (throw (ex-info (str "A map has characters that aren't in forest.txt, or for chase.txt, roofs.txt: " (str/join " " unknown)) {})))
     (spit output
           (str "(ns shroomie.art\n"
                "  \"Shroomie's art and map, as data.\n\n"
@@ -160,13 +172,18 @@
                (lines 3 (for [[n colors] palettes] [n (numbers colors "forest.txt")])) "])\n\n"
                "(def sprite-palettes\n  {" (str/join "\n   " (for [[n colors] (:palettes sprites)] (str n " " colors))) "})\n\n"
                "(def blocks\n  \"The 16x16 blocks, by their character in the map.\"\n  {"
-               (str/join "\n   " (for [[ch {:keys [palette kind pixels]}] blocks]
-                                   (str (pr-str ch) " {:palette " palette " :kind " kind
-                                        "\n      :pixels [" (lines 16 pixels) "]}")))
+               (written-blocks blocks)
+               "})\n\n"
+               "(def roofs-backdrop " (nes-color (:backdrop roofs) "roofs.txt") ")\n\n"
+               "(def roofs-palettes\n  ["
+               (lines 3 (for [[n colors] (:palettes roofs)] [n (numbers colors "roofs.txt")])) "])\n\n"
+               "(def roofs-blocks\n  \"The blocks of the fourth map.\"\n  {"
+               (written-blocks roof-blocks)
                "})\n\n"
                "(def rows\n  \"The map: P is where Shroomie starts, * an acorn, % a beetle, & a bee, C the later start,\n  R the raccoon, ^ springy fungus, . nothing.\"\n  [" (lines 3 rows) "])\n\n"
                "(def climb-rows\n  \"The second map, up the great tree. (C: later starts, as many as you like.)\"\n  [" (lines 3 climb) "])\n\n"
                "(def hollow-rows\n  \"The third map, down inside it: a room is 15 rows. (!: its key.)\"\n  [" (lines 3 hollow) "])\n\n"
+               "(def chase-rows\n  \"The fourth map, over the rooftops. (& a bat, C: later starts, R: where the squirrel stops, @ where he leaves the bed.)\"\n  [" (lines 3 chase) "])\n\n"
                "(def sprite-tiles\n  [" (lines 3 (:tiles sprites)) "])\n\n"
                "(def characters\n  \"As asset-tools.animations gives them: each picture's tiles, and which are flipped.\"\n  {"
                (str/join "\n\n   " (for [[n {:keys [tags frames]}] (:characters sprites)]

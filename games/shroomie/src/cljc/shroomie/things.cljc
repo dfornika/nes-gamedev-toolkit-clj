@@ -8,6 +8,7 @@
             [shroomie.forest :as forest]
             [shroomie.mushroom :as mushroom]
             [shroomie.pictures :as pictures]
+            [shroomie.roofs :as roofs]
             [shroomie.sounds :refer [sounds]]
             [zeropage.asm :as asm]
             [zeropage.gen :as gen]
@@ -15,9 +16,9 @@
 
 (def pool
   "Acorns, enemies, springy fungus and keys. An enemy's :timer is how long it'll still be lying there squashed,
-  0 if it isn't; :phase and :bob are for bees (`update-foes`). On the second map, which is taller than
+  0 if it isn't; :phase and :bob are for bees and bats (`update-foes`). On the second map, which is taller than
   the screen, :y-hi isn't 0 if it's out of reach, above or below (see cartridj.tall)."
-  (objects/pool :thing 32 [:acorn :beetle :bee :fungus :key]
+  (objects/pool :thing 32 [:acorn :beetle :bee :fungus :key :bat]
                 (array-map :x :u8 :x-hi :u8 :y :u8 :y-hi :u8 :dir :u8 :timer :u8 :phase :u8 :bob :u8)))
 
 (def variables
@@ -28,7 +29,10 @@
 (def tables
   {:acorn-places (objects/placements pool forest/acorns)
    :foe-places (objects/placements pool forest/foes)
-   :bee-wave [0 1 3 4 6 7 8 8 8 8 7 6 4 3 1 0]})
+   :roofs-acorn-places (objects/placements pool roofs/acorns)
+   :roofs-foe-places (objects/placements pool roofs/foes)
+   :bee-wave [0 1 3 4 6 7 8 8 8 8 7 6 4 3 1 0]
+   :bat-wave [0 2 6 12 19 26 30 32 32 30 26 19 12 6 2 0]})
 
 (def ^:private thing-x (objects/field16 pool :x))
 
@@ -42,13 +46,19 @@
 ;; ---------------------------------------------------------------------------
 ;; Putting them in the forest
 
+(defn- lay-out [places]
+  [(objects/clear pool)
+   (gen/fill :thing/y-hi (:size pool) [:imm 0])
+   (objects/spawn-all pool places)])
+
 (defn scatter-acorns
   "All the acorns where the map has them, and none found. (And no enemies: `bring-foes-back`.)"
   []
   [(gen/fill :found 2 [:imm 0])
-   (objects/clear pool)
-   (gen/fill :thing/y-hi (:size pool) [:imm 0])
-   (objects/spawn-all pool :acorn-places)])
+   (lay-out :acorn-places)])
+
+(defn scatter-roofs-acorns "The fourth map's, and what's been found still is." []
+  (lay-out :roofs-acorn-places))
 
 (def bring-foes-back
   (sub/sub
@@ -60,7 +70,8 @@
     (for [field [:dir :timer :phase :bob]]
       (gen/fill (keyword "thing" (name field)) (:size pool) [:imm 0]))
     (gen/move16 :world/end [:imm (- forest/level-width 16)])
-    (objects/spawn-all pool :foe-places)]))
+    (roofs/when-here (objects/spawn-all pool :roofs-foe-places)
+                     (objects/spawn-all pool :foe-places))]))
 
 ;; ---------------------------------------------------------------------------
 ;; Meeting them
@@ -116,6 +127,7 @@
               {:acorn (collect)
                :beetle (call meet-foe)
                :bee (call meet-foe)
+               :bat (call meet-foe)
                :fungus (call bounce)
                :key [(objects/remove-it pool) (sound/play (:join sounds)) (gen/move :hollow/door [:imm 1])]})))))]))
 
@@ -123,14 +135,18 @@
   (sub/sub
    :meet-cap
    "What the cap of the mushroom in :player touches as it flies (shroomie.cap): it
-  squashes enemies and picks up acorns."
-   [(objects/each pool
+  squashes enemies and picks up acorns. It's only looked at every other frame, and the two of theirs by turns: it's
+  not so fast that it could miss anything."
+   [[:lda :rt/frame] [:eor :player/palette] [:lsr :a]
+    (gen/when-flag :carry [:rts])
+    (objects/each pool
       (here
         (gen/when-close [(gen/whole16 :player/cap-x) :player/cap-y] [thing-x (thing :y)] 13
           (objects/by-type pool
             {:acorn (collect)
              :beetle (call knock-out)
-             :bee (call knock-out)}))))]))
+             :bee (call knock-out)
+             :bat (call knock-out)}))))]))
 
 ;; ---------------------------------------------------------------------------
 ;; What the enemies do
@@ -169,45 +185,50 @@
   (sub/sub
    :update-foes
    "Beetles walk to and fro on whatever they're on. Bees fly to and fro for 48 pixels,
-  bobbing (:bob is how far down that has them). Each moves every other frame. Squashed
+  bobbing (:bob is how far down that has them). So do bats, but they swoop. Each moves every other frame, half of them
+  on the odd ones and half on the even, to share out the work. Squashed
   ones wait, or if they were flying, fall, and then they're gone."
    (let [squashed (fn [fall]
                     [(gen/with-operand :dec (thing :timer))
                      (gen/if-flag :zero (objects/remove-it pool) fall)])
-         resting [:lda :rt/frame]]
-     [(objects/each pool
-        (gen/with-operand :lda (thing :y-hi))
-        (gen/when-flag :not-zero             ; out of reach: they wait there, and what's squashed is gone
-          (gen/with-operand :lda (thing :timer))
-          (gen/when-flag :not-zero
-            (objects/by-type pool {:beetle (objects/remove-it pool) :bee (objects/remove-it pool)})))
-        (here
-          (objects/by-type pool
-            {:beetle [(gen/with-operand :lda (thing :timer))
-                      (gen/if-flag :not-zero
-                        (squashed nil)
-                        [resting [:lsr :a]
-                         (gen/when-flag :carry walk)])]
-             :fungus [(gen/with-operand :lda (thing :timer))
-                      (gen/when-flag :not-zero (gen/with-operand :dec (thing :timer)))]
-             :bee [(gen/with-operand :lda (thing :timer))
+         resting [:lda :rt/frame]
+         my-turn [[:lda :rt/frame] [:eor :rt/slot] [:lsr :a]]
+         flying (fn [wave]
+                  [(gen/with-operand :lda (thing :timer))
                    (gen/if-flag :not-zero
                      (squashed (gen/add16 thing-y [:imm 3]))
                      [;; the height it would be without bobbing, and then with this frame's
                       (gen/with-operand :lda (thing :y)) [:sec] (gen/with-operand :sbc (thing :bob)) (gen/with-operand :sta (thing :y))
                       (gen/when-flag :no-carry (gen/with-operand :dec (thing :y-hi)))
                       resting (repeat 3 [:lsr :a]) [:and [:imm 15]] [:tay]
-                      [:lda :bee-wave :y] (gen/with-operand :sta (thing :bob))
+                      [:lda wave :y] (gen/with-operand :sta (thing :bob))
                       [:clc] (gen/with-operand :adc (thing :y)) (gen/with-operand :sta (thing :y))
                       (gen/when-flag :carry (gen/with-operand :inc (thing :y-hi)))
-                      resting [:lsr :a]
+                      my-turn
                       (gen/when-flag :carry
                         (step-on)
                         (gen/with-operand :inc (thing :phase))
                         (gen/with-operand :lda (thing :phase)) [:cmp [:imm 48]]
                         (gen/when-flag :equal
                           (gen/move (thing :phase) [:imm 0])
-                          turn-round))])]})))])))
+                          turn-round))])])]
+     [(objects/each pool
+        (gen/with-operand :lda (thing :y-hi))
+        (gen/when-flag :not-zero             ; out of reach: they wait there, and what's squashed is gone
+          (gen/with-operand :lda (thing :timer))
+          (gen/when-flag :not-zero
+            (objects/by-type pool {:beetle (objects/remove-it pool) :bee (objects/remove-it pool) :bat (objects/remove-it pool)})))
+        (here
+          (objects/by-type pool
+            {:beetle [(gen/with-operand :lda (thing :timer))
+                      (gen/if-flag :not-zero
+                        (squashed nil)
+                        [my-turn
+                         (gen/when-flag :carry walk)])]
+             :fungus [(gen/with-operand :lda (thing :timer))
+                      (gen/when-flag :not-zero (gen/with-operand :dec (thing :timer)))]
+             :bee (flying :bee-wave)
+             :bat (flying :bat-wave)})))])))
 
 ;; ---------------------------------------------------------------------------
 ;; Drawing
@@ -253,6 +274,7 @@
              :key (bobbing :key)
              :beetle (foe :beetle :walk 3 3)
              :bee (foe :bee :fly 2 2)
+             :bat (foe :bat :fly 3 1)
              :fungus [(gen/with-operand :lda (thing :timer))
                       (gen/if-flag :zero
                         [:lda [:imm (pictures/picture :fungus :ready 0)]]

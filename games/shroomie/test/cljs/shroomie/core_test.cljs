@@ -12,12 +12,14 @@
             [cartridj.tall :as tall]
             [shroomie.core :as shroomie]
             [shroomie.art :as art]
+            [shroomie.chase :as chase]
             [shroomie.climb :as climb]
             [shroomie.forest :as forest]
             [shroomie.hollow :as hollow]
             [shroomie.levels :as levels]
             [shroomie.mushroom :as mushroom]
             [shroomie.pictures :as pictures]
+            [shroomie.roofs :as roofs]
             [shroomie.squirrel :as squirrel]
             [shroomie.boss :as boss]
             [shroomie.things :as things]
@@ -32,7 +34,7 @@
 (defn- word [m name & [i]] (+ (peek-at m name i) (* 256 (peek-at m name (inc (or i 0))))))
 (defn- x-of [m] (word m :player/x 1))
 (defn- y-of [m] (peek-at m :player/y 1))
-(defn- state [m] (get {0 :title 1 :playing 2 :card 3 :climbing 4 :downstairs 5 :hollow 6 :won} (peek-at m :rt/state)))
+(defn- state [m] (get {0 :title 1 :playing 2 :card 3 :climbing 4 :downstairs 5 :hollow 6 :stolen 7 :roofs 8 :won} (peek-at m :rt/state)))
 (defn- found [m] (+ (* 10 (peek-at m :found)) (peek-at m :found 1)))
 (defn- pose [m] (peek-at m :player/pose))
 
@@ -68,7 +70,7 @@
   (filter #(= (get-in things/pool [:types type]) (peek-at m :thing/type %)) (range (:size things/pool))))
 
 (defn- no-foes! [m]
-  (doseq [type [:beetle :bee], slot (things-of m type)] (aset ^js (:ram m) (+ (addr :thing/type) slot) 0))
+  (doseq [type [:beetle :bee :bat], slot (things-of m type)] (aset ^js (:ram m) (+ (addr :thing/type) slot) 0))
   m)
 
 (defn- mode [m who] (mushroom/modes (peek-at m (keyword (name who) "mode"))))
@@ -378,7 +380,17 @@
     (to-room! m (dec (count forest/rooms)))
     (poke! m :boss/state (raccoon-state :gone))    ; (the squirrel: he has tests of his own)
     (put! m (+ 8 (* 16 forest/bed)) 208)
-    (go! m 20 #{} #{})))
+    (go! m 20 #{} #{})
+    (is (= :stolen (state m)) "his bed, but not for long")
+    (is (= (:y forest/start) (y-of m)) "standing on the ground")
+    (go! m 170 #{} #{})
+    (is (= :roofs (state m)))
+    (let [[x y] roofs/bed]
+      (poke! m :thief/stop (count roofs/stops))    ; (the squirrel's gone without it)
+      (put! m x y) (look-at! m x)
+      (poke! m :checkpoint 4)                      ; (they'd have got as far as that)
+      (go! m 20 #{} #{})
+      (is (= (:y forest/start) (y-of m)) "and on the ground again"))))
 
 (deftest home
   (let [m (no-foes! (playing))]
@@ -1071,7 +1083,7 @@
       (is (= [(inc room) 0 (* 15 (inc room))] (map #(peek-at m %) [:hollow/room :hollow/door :tall/top])) (str "through room " room))
       (is (= [(inc room) :playing] [(found m) (mode m :player)]) "with its acorn"))
     (play-room! m)
-    (is (= :won (state m)) "in bed")))
+    (is (= :stolen (state m)) "in bed")))
 
 (deftest thorns-and-trying-again
   (let [m (in-hollow 1)
@@ -1249,7 +1261,7 @@
       (is (until! m #(= :gone (raccoon m))))
       (is (= 2 (count (things-of m :acorn))))
       (put! m bed 208) (go! m 20 #{} #{})
-      (is (= :won (state m))))))
+      (is (= :stolen (state m))))))
 
 (deftest losing-to-the-squirrel
   (testing "alone, he's as he was"
@@ -1461,14 +1473,15 @@
   "With an emulator's palette, every color of a block on a map next to one that's ever behind it:
   [[how far apart, the block, its color, what's behind] ...], the most alike first."
   [table]
-  (let [in-palette (into {} art/background-palettes)
-        apart (fn [a b] (Math/sqrt (apply + (map #(* (- %1 %2) (- %1 %2)) (table a) (table b)))))]
+  (let [apart (fn [a b] (Math/sqrt (apply + (map #(* (- %1 %2) (- %1 %2)) (table a) (table b)))))]
     (sort (distinct
-           (for [[rows behind] {art/rows [art/backdrop]
-                                art/climb-rows (distinct (:climb-sky climb/tables))
-                                art/hollow-rows (:hollow-dark hollow/tables)}
+           (for [[rows behind blocks palettes] [[art/rows [art/backdrop] art/blocks art/background-palettes]
+                                                [art/climb-rows (distinct (:climb-sky climb/tables)) art/blocks art/background-palettes]
+                                                [art/hollow-rows (:hollow-dark hollow/tables) art/blocks art/background-palettes]
+                                                [art/chase-rows [art/roofs-backdrop] art/roofs-blocks art/roofs-palettes]]
+                 :let [in-palette (into {} palettes)]
                  ch (distinct (apply concat rows))
-                 :let [{:keys [palette pixels]} (art/blocks ch)]
+                 :let [{:keys [palette pixels]} (blocks ch)]
                  n (distinct (apply concat pixels)) :when (not= n ".")
                  sky behind
                  :let [color (nth (in-palette palette) (dec (js/parseInt n)))]]
@@ -1488,6 +1501,122 @@
     (is (thrown-with-msg? js/Error #":split needs an :mmc3" (rt/program (dissoc game :mapper))))))
 
 ;; ---------------------------------------------------------------------------
+;; The rooftops
+
+(defn- start-roofs! "From the card, at the `part`th place they start." [m part]
+  (poke! m :checkpoint (+ roofs/here part))
+  (poke! m :rt/state 0xFF)
+  (go! m 20 #{} #{})
+  m)
+
+(defn- on-roofs
+  "On the fourth map, as if they'd just had the bed taken, with one playing or two."
+  ([part] (on-roofs part (playing)))
+  ([part m]
+   (in-hollow bedroom m)
+   (poke! m :boss/state (raccoon-state :gone))
+   (put! m (+ 8 (* 16 forest/bed)) 208)
+   (until! m #(= :roofs (state m)))
+   (go! m 20 #{} #{})
+   (start-roofs! m part)))
+
+(def ^:private gaps
+  "How to get from each roof to the next, in columns: [from, to, how], for `jump!`. He glides all he can."
+  [[8.8 14 {}] [18.8 25 {}] [29.8 38 {}] [43.8 47 {}] [48.5 51 {}] [52 55 {:glide? (constantly false)}] [56.8 67 {}]
+   [68 78 {:via [71 56] :glide? #(< 64 %)}]                  ; off the fungus
+   [80.8 93 {}] [97.8 103 {}]
+   [103.5 121 {:via [106 56] :glide? #(< 64 %)}]])           ; and this one
+
+(defn- over-the-roofs!
+  "As a player would, with the buttons alone, from gap `n`: to the bed."
+  [m n & [f]]
+  (doseq [[from to how] (drop n gaps) :while (= :playing (mode m :player))]
+    (walk! m (Math/round (* 16 from)) f)
+    (jump! m (* 16 to) (merge {:glide? (constantly true) :f f} (update how :via (fn [v] (when v (update v 0 * 16)))))))
+  (when (= :playing (mode m :player)) (go! m 30 #{} #{} f) (walk! m (first roofs/bed) f)))
+
+(deftest the-roofs-can-be-played
+  (let [m (no-foes! (on-roofs 0))]
+    (over-the-roofs! m 0)
+    (is (= :won (state m)) "with nobody in the way")))
+
+(deftest the-top-of-the-sky
+  (let [m (no-foes! (on-roofs 1)) ys (atom [])]
+    (put! m (* 16 78) 64)                          ; the highest roof
+    (look-at! m (* 16 78))
+    (go! m 4 #{} #{})
+    (go! m 20 #{:a} #{} #(swap! ys conj (y-of m)))
+    (go! m 2 #{:b :down} #{} #(swap! ys conj (y-of m)))
+    (go! m 100 #{} #{} #(swap! ys conj (y-of m)))
+    (is (= [0 64] [(apply min @ys) (apply max @ys)]) "he stops there, and comes down again")
+    (is (= [:playing 64] [(mode m :player) (y-of m)]))))
+
+(deftest the-squirrel-and-the-bed
+  (let [m (no-foes! (on-roofs 0))
+        stop #(peek-at m :thief/stop)
+        [x y] roofs/bed]
+    (is (= 0 (stop)))
+    (testing "he's off before anyone gets to him, and waits at the next place"
+      (doseq [[i [there _]] (map-indexed vector (butlast roofs/stops))]
+        (put! m (- there 120) 0) (look-at! m (- there 120))
+        (go! m 2 #{} #{})
+        (is (= i (stop)))
+        (poke! m :player/safe 200)
+        (is (until! m #(do (put! m (- there 80) 20) (look-at! m (- there 80)) (= (inc i) (stop)))))
+        (is (= (first (roofs/stops (inc i))) (word m :thief/x)))))
+    (testing "the bed's no good till he's left it"
+      (start-roofs! m 2)
+      (is (= (dec (count roofs/stops)) (stop)))
+      (poke! m :thief/crouch 200)
+      (put! m x y) (look-at! m x) (go! m 20 #{} #{})
+      (is (= :roofs (state m)))
+      (poke! m :thief/crouch 1)
+      (is (until! m #(= :won (state m)))))))
+
+(deftest starting-again-on-the-roofs
+  (let [m (no-foes! (on-roofs 0))
+        before (count (things-of m :acorn))]
+    (is (= (count roofs/acorns) before))
+    (doseq [[i [x y]] (map-indexed vector roofs/starts)]
+      (put! m x y) (look-at! m x) (go! m 4 #{} #{})
+      (is (= (+ roofs/here i) (peek-at m :checkpoint)))
+      (put! m x 220) (poke! m :player/vy 0 4)
+      (is (until! m #(= :away (mode m :player))))
+      (is (until! m #(= :playing (mode m :player))))
+      (go! m 20 #{} #{})
+      (is (= [x y] [(x-of m) (y-of m)]))
+      (is (= (count (filter #(= :bat (first %)) roofs/foes)) (count (things-of m :bat))) "and the bats are back"))))
+
+(deftest the-moon-goes-by
+  (let [m (no-foes! (on-roofs 0))]
+    (doseq [x [200 900 1700]]
+      (put! m x 20) (look-at! m x) (go! m 3 #{} #{})
+      (is (= (quot (word m :camera/x) 8) (word m :far/x))))))
+
+(deftest cracked-bricks-on-the-roofs
+  (let [m (no-foes! (on-roofs 0)) [column row] (first (for [[r line] (map-indexed vector art/chase-rows), c (range (count line)) :when (= "$" (nth line c))] [c (inc r)]))]
+    (is (= :solid (block-at m column row)))
+    (put! m (* 16 (- column 3)) (* 16 row)) (look-at! m (* 16 (- column 3))) (go! m 20 #{} #{})
+    (go! m 2 #{:right :down} #{}) (go! m 2 #{:down :a} #{}) (go! m 40 #{} #{})
+    (is (= [:empty :empty] [(block-at m column row) (block-at m column (dec row))]))
+    (is (> (x-of m) (* 16 column)))))
+
+(deftest two-on-the-roofs
+  (let [m (on-roofs 0 (both)) late (atom 0) drawing (atom 0) most (atom 0)
+        check #(do (if (zero? (peek-at m :rt/ctrl)) (reset! drawing 2) (swap! drawing dec))
+                   (swap! most max (count (filter (fn [i] (< (aget ^js (:ram m) (+ (addr :oam) (* 4 i))) 0xEF)) (range 64))))
+                   (when (and (zero? (peek-at m :rt/ready)) (neg? @drawing)) (swap! late inc)))]
+    (is (= [:playing :playing] [(mode m :player) (mode m :partner)]))
+    (doseq [[x _] (concat roofs/starts (map (fn [[x y]] [(- x 100) y]) roofs/stops)) :let [x (max x 30)]]
+      (put! m x 20) (put-partner! m (+ x 20) 20) (look-at! m (+ x 10))
+      (safe! m) (go! m 3 #{} #{})
+      (reset! drawing 2)
+      (go! m 30 #{:b} #{:b} check) (safe! m)
+      (go! m 60 #{:right :a} #{:right :a} check))
+    (is (= 0 @late) "no frame takes too long")
+    (is (< @most 64) "nor does it have too many sprites")))
+
+;; ---------------------------------------------------------------------------
 ;; The development cartridge, whose variables are at the same addresses (its own come last)
 
 (def dev-built (delay (shroomie/build {:dev true})))
@@ -1503,7 +1632,7 @@
 
 (deftest the-level-select
   (let [names (:symbols built)
-        levels-state (count [:title :playing :card :climbing :downstairs :hollow :won])
+        levels-state (count [:title :playing :card :climbing :downstairs :hollow :stolen :roofs :won])
         choice #(aget ^js (:ram %) (:levels/choice (:symbols @dev-built)))]
     (is (nil? (:levels/choice names)) "it's not in the game itself")
     (is (= (select-keys names [:player/x :thing/type :hollow/room :climb/reached :checkpoint])
@@ -1517,9 +1646,11 @@
             (is (= state-name (state m)))
             (is (= [:playing :playing] [(mode m :player) (mode m :partner)]))
             (is (= 0 (found m)))
-            (is (= part (peek-at m (case state-name :playing :checkpoint :climbing :climb/reached :hollow :hollow/room))))
+            (is (= part (peek-at m (case state-name :playing :checkpoint :climbing :climb/reached :hollow :hollow/room :roofs :checkpoint))))
             (case state-name
               :playing (is (= (:x (if (zero? part) forest/start forest/checkpoint)) (x-of m)))
+              :roofs (do (is (= (roofs/starts (- part roofs/here)) [(x-of m) (y-of m)]))
+                         (is (= (count roofs/acorns) (count (things-of m :acorn)))))
               :climbing (do (is (= :gone (raccoon m)))
                             (is (= (second (forest/climb-starts part)) (quot (height m (y-of m)) 16)))
                             (is (= (count forest/climb-acorns) (count (things-of m :acorn)))))
