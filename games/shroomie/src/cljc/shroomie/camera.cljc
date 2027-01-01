@@ -1,7 +1,9 @@
 (ns shroomie.camera
   "One camera for two mushrooms, and a sky that goes half as fast."
   (:require [cartridj.runtime :as rt]
+            [shroomie.forest :as forest]
             [shroomie.mushroom :as mushroom]
+            [shroomie.raccoon :as raccoon]
             [zeropage.asm :as asm]
             [zeropage.gen :as gen]
             [zeropage.sub :as sub :refer [call]]))
@@ -38,6 +40,14 @@
         [:jmp move])
       [:jmp done]                            ; nobody to look at
       [:label move]
+      ;; until the raccoon's gone it doesn't go past his clearing, and once he's there it stays
+      [:lda :boss/state] [:cmp (raccoon/state :gone)]
+      (gen/when-flag :not-equal
+        [:lda :boss/state]
+        (gen/if-flag :not-zero
+          (gen/move16 :focus/aim [:imm forest/arena-focus])
+          [(gen/compare16 :focus/aim [:imm forest/arena-focus])
+           (gen/when-flag :carry (gen/move16 :focus/aim [:imm forest/arena-focus]))]))
       (gen/compare16 :focus/aim :focus/x)
       (gen/if-flag :carry
         (step :focus/aim :focus/x gen/add16)

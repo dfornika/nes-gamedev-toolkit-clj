@@ -42,7 +42,7 @@
 (def metatiles (:metatiles made))
 
 (def legend
-  (into {\. :nothing \P :nothing \* :nothing \% :nothing \& :nothing}
+  (into {\. :nothing \P :nothing \* :nothing \% :nothing \& :nothing \C :nothing \R :nothing}
         (for [ch (keys art/blocks)] [ch (block-name ch)])))
 
 ;; ---------------------------------------------------------------------------
@@ -56,11 +56,25 @@
 
 (def foes (objects/in-drawing art/rows {\% :beetle \& :bee}))
 
-(def start
-  (let [[[_ x y] :as starts] (objects/in-drawing art/rows {\P :start})]
-    (when-not (= 1 (count starts))
-      (throw (ex-info (str "The map needs one P, for where Shroomie starts; it has " (count starts)) {})))
+(defn- the-one
+  "Where the map has the only `ch`."
+  [ch what]
+  (let [[[_ x y] :as found] (objects/in-drawing art/rows {ch :it})]
+    (when-not (= 1 (count found))
+      (throw (ex-info (str "The map needs one " ch ", for " what "; it has " (count found)) {})))
     {:x x :y y}))
+
+(def start (the-one \P "where Shroomie starts"))
+
+(def checkpoint (the-one \C "where he starts once he's met the raccoon"))
+
+(def arena
+  "The camera's place for the raccoon's screen, which has him near the right side."
+  (- (:x (the-one \R "the raccoon")) 192))
+
+(def arena-focus "What the camera's looking at then." (+ arena 120))
+
+(def door (:x (the-one \E "the door of his house")))
 
 ;; ---------------------------------------------------------------------------
 ;; Screens that stand still
@@ -89,4 +103,4 @@
 
 (def screens
   {:title (clearing [[12 10 "SHROOMIE"] [12 14 "1 PLAYER"] [12 16 "2 PLAYERS"]])
-   :won   (clearing [[8 10 "ALL THE ACORNS!"] [11 14 "PRESS START"]])})
+   :won   (clearing [[9 9 "HOME AT LAST!"] [8 12 "ACORNS"] [18 12 (str "OF " (count acorns))] [11 16 "PRESS START"]])})

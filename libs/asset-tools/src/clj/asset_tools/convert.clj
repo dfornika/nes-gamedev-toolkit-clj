@@ -49,6 +49,7 @@
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
             [cartridj.palette :as palette]
+            [asset-tools.animations :as animations]
             [asset-tools.merge :as merge]
             [asset-tools.pictures :as pictures]
             [asset-tools.scale :as scale])
@@ -118,15 +119,20 @@
                                     (throw (ex-info (str "In :choices, a color of the picture is like \"#2b2b45\", not " (pr-str k)) {})))]
                [(mapv #(Integer/parseInt % 16) digits) (palette/color c)]))))
 
+(defn- with
+  "A palette's colors, and the backdrop's, if that's one to draw with (not nil)."
+  [backdrop colors]
+  (if backdrop (conj colors backdrop) colors))
+
 (defn- best-colors
   "The colors that suit `histogram`, together with the backdrop: starting
   from `start`, swaps one at a time for a better one of `from` until none is."
   [histogram backdrop start from]
-  (loop [colors start, now (cost histogram (conj start backdrop))]
+  (loop [colors start, now (cost histogram (with backdrop start))]
     (let [[better swapped] (apply min-key first
                                   (for [i (range (count start)), n from
                                         :let [c (assoc colors i n)]]
-                                    [(cost histogram (conj c backdrop)) c]))]
+                                    [(cost histogram (with backdrop c)) c]))]
       (if (< better (- now 1e-9)) (recur swapped better) colors))))
 
 (defn- grown
@@ -134,14 +140,14 @@
   best with that, and so on, and then swaps."
   [histogram backdrop n from]
   (let [colors (reduce (fn [colors _]
-                         (conj colors (apply min-key #(cost histogram (conj colors backdrop %)) from)))
+                         (conj colors (apply min-key #(cost histogram (with backdrop (conj colors %))) from)))
                        [] (range n))]
     (best-colors histogram backdrop colors from)))
 
 (defn- choose
   "The number of the palette that changes a block least (the first of equals)."
   [histogram backdrop palettes]
-  (first (apply min-key second (reverse (map-indexed (fn [i p] [i (cost histogram (conj p backdrop))]) palettes)))))
+  (first (apply min-key second (reverse (map-indexed (fn [i p] [i (cost histogram (with backdrop p))]) palettes)))))
 
 (defn- settle
   "Give each block its best palette, then each palette (but the first `kept`)
@@ -159,7 +165,7 @@
 (defn- brightness [n] (first (nes-lab n)))
 
 (defn- total [blocks backdrop palettes]
-  (reduce + (map (fn [h] (reduce min (map #(cost h (conj % backdrop)) palettes))) blocks)))
+  (reduce + (map (fn [h] (reduce min (map #(cost h (with backdrop %)) palettes))) blocks)))
 
 (defn find-palettes
   "Up to `most` palettes for `blocks` ([{[lightness a b] pixels}]), the `given`
@@ -174,7 +180,7 @@
                     (empty? blocks) nil
                     (empty? palettes) [(apply merge-with + blocks)]
                     :else (->> (distinct blocks)
-                               (sort-by (fn [h] (- (reduce min (map #(cost h (conj % backdrop)) palettes)))))
+                               (sort-by (fn [h] (- (reduce min (map #(cost h (with backdrop %)) palettes)))))
                                (take 12)))
             more (when (and (seq seeds) (< (count palettes) most))
                    (apply min-key #(total blocks backdrop %) (map #(settled palettes %) seeds)))]
@@ -191,7 +197,7 @@
   least, but with a color that runs on from one block into the next staying the
   same, where that costs little. (Otherwise a wall changes color halfway.)"
   [drawn backdrop palettes]
-  (let [everything (mapv #(conj % backdrop) palettes)
+  (let [everything (mapv #(with backdrop %) palettes)
         shown (memoize (fn [lab p] (apply min-key #(distance lab %) (everything p))))
         apart (memoize (fn [lab p q] (distance (nes-lab (shown lab p)) (shown lab q))))
         costs (into {} (for [[at h] drawn] [at (mapv #(cost h %) everything)]))
@@ -218,8 +224,8 @@
 
 (defn- whole-blocks
   "The image made up to whole blocks, with see-through pixels on the right and at the bottom."
-  [{:keys [width height pixels]}]
-  (let [up (fn [n] (* 16 (quot (+ n 15) 16)))
+  [{:keys [width height pixels]} block]
+  (let [up (fn [n] (* block (quot (+ n (dec block)) block)))
         w (up width), h (up height), clear [0 0 0 0]]
     {:width w :height h
      :pixels (into (mapv #(into % (repeat (- w width) clear)) pixels)
@@ -227,16 +233,17 @@
 
 (defn- merged
   "`made` (as from `convert`) with its nearly alike tiles made the same."
-  [{:keys [size backdrop palettes block-palettes colors] :as made} limit max-tiles]
+  [{:keys [size block backdrop palettes block-palettes colors] :as made} limit max-tiles]
   (let [[cols rows] size
-        palette-at (fn [tx ty] (get-in block-palettes [(quot ty 2) (quot tx 2)]))
+        each (quot block 8)                ; tiles along a block
+        palette-at (fn [tx ty] (get-in block-palettes [(quot ty each) (quot tx each)]))
         ;; as the PPU sees it: which of the palette's colors, whatever they are
         digits (fn [tx ty]
                  (let [p (get palettes (palette-at tx ty))]
                    (vec (for [y (range 8), x (range 8)
                               :let [c (get-in colors [(+ y (* 8 ty)) (+ x (* 8 tx))])]]
                           (if (or (nil? c) (= c backdrop)) 0 (inc (.indexOf ^java.util.List p c)))))))
-        placed (into {} (for [ty (range (* 2 rows)), tx (range (* 2 cols))] [[tx ty] (digits tx ty)]))
+        placed (into {} (for [ty (range (* each rows)), tx (range (* each cols))] [[tx ty] (digits tx ty)]))
         tiles (vec (distinct (map placed (sort (keys placed)))))
         number (zipmap tiles (range))
         uses (reduce (fn [uses [[tx ty] t]]
@@ -269,17 +276,22 @@
     :scale         how much smaller to make that first, like 0.5 (default 1)
     :scale-by      :average or :common: see asset-tools.scale (default :common)
     :backdrop      the game's backdrop color (default :black)
+    :block         how big a piece has a palette of its own: 16, as in a background (the default),
+                   or 8, as sprites can
     :palettes      palettes to use as they are, [[c1 c2 c3] ...]
     :max-palettes  how many, counting those (default 4)
     :max-colors    how many different colors, besides the backdrop, to look for in all (default 8)
     :vivid         how much more colorful to make the picture first (default 1.6; 1 is as it is)
     :stretch?      stretch its darkest and lightest to black and white (default true)
     :choices       {\"#rrggbb\" color}, for a color of the picture that should be this NES color
+    :solid?        never use the backdrop for a pixel that isn't see-through, as for sprites, which
+                   may be in front of anything (default false)
     :merge         how different tiles may look and still be made the same, 0 to 1 (default: not at all)
     :max-tiles     how many different tiles to get down to (default: however many there are)
 
   Returns
     :size            [columns rows], in blocks
+    :block           as given
     :backdrop        its number
     :palettes        [[c1 c2 c3] ...], color numbers
     :block-palettes  a row at a time, the palette of each block (nil for an empty one)
@@ -291,11 +303,13 @@
                      c is how far off an average pixel is from what was
                      looked for, 0 to about 1 (black for white)
     :original        the image that was converted, cropped, scaled and made up to whole blocks"
-  [image {:keys [region backdrop palettes max-palettes max-colors vivid stretch? choices max-tiles scale-by]
+  [image {:keys [region backdrop block solid? palettes max-palettes max-colors vivid stretch? choices max-tiles scale-by]
            factor :scale, limit :merge
-           :or {factor 1 scale-by :common max-colors 8 backdrop :black max-palettes 4 vivid 1.6 stretch? true}}]
+           :or {factor 1 block 16 scale-by :common max-colors 8 backdrop :black max-palettes 4 vivid 1.6 stretch? true}}]
+  (when-not (#{8 16} block)
+    (throw (ex-info (str ":block is 16, or 8 for sprites, not " (pr-str block)) {})))
   (when-not (<= 1 max-palettes 4)
-    (throw (ex-info (str "There are four background palettes, so :max-palettes is 1 to 4, not " max-palettes) {})))
+    (throw (ex-info (str "There are four palettes, so :max-palettes is 1 to 4, not " max-palettes) {})))
   (when (> (count palettes) max-palettes)
     (throw (ex-info (str (count palettes) " palettes given, and :max-palettes is " max-palettes) {})))
   (when-not (or (nil? limit) (and (number? limit) (<= 0 limit 1)))
@@ -304,16 +318,17 @@
     (throw (ex-info (str ":max-tiles is a whole number, 1 or more, not " (pr-str max-tiles)) {})))
   (doseq [p palettes :when (not= 3 (count p))]
     (throw (ex-info (str "A palette is three colors, not " (pr-str p)) {})))
-  (let [{:keys [width height pixels] :as image} (whole-blocks (scale/scaled (crop image region) factor scale-by))
-        backdrop (palette/color backdrop)
+  (let [{:keys [width height pixels] :as image} (whole-blocks (scale/scaled (crop image region) factor scale-by) block)
+        shows (palette/color backdrop)
+        backdrop (when-not solid? shows)
         given (mapv #(mapv palette/color %) palettes)
-        cols (quot width 16), rows (quot height 16)
+        cols (quot width block), rows (quot height block)
         solid (fn [[r g b a]] (when (>= a 128) [r g b]))
         looks (targets (frequencies (keep solid (apply concat pixels))) vivid stretch? (parse-choices choices))
         histogram (into {} (for [r (range rows), c (range cols)]
                              [[c r] (frequencies (keep (comp looks solid)
-                                                       (for [y (range 16), x (range 16)]
-                                                         (get-in pixels [(+ y (* 16 r)) (+ x (* 16 c))]))))]))
+                                                       (for [y (range block), x (range block)]
+                                                         (get-in pixels [(+ y (* block r)) (+ x (* block c))]))))]))
         drawn (into (sorted-map) (filter (comp seq val)) histogram)
         blocks (vec (vals drawn))
         all-colors (vec (distinct (concat (apply concat given)
@@ -321,19 +336,20 @@
                                             (grown (apply merge-with + blocks) backdrop max-colors nes-colors)))))
         palettes (find-palettes blocks backdrop given max-palettes all-colors)
         chosen (assign drawn backdrop palettes)
-        nearest (memoize (fn [rgb p] (apply min-key #(distance (looks rgb) %) (conj (palettes p) backdrop))))
+        nearest (memoize (fn [rgb p] (apply min-key #(distance (looks rgb) %) (with backdrop (palettes p)))))
         colors (vec (for [y (range height)]
                       (vec (for [x (range width)]
                              (when-let [rgb (solid (get-in pixels [y x]))]
-                               (nearest rgb (chosen [(quot x 16) (quot y 16)])))))))]
+                               (nearest rgb (chosen [(quot x block) (quot y block)])))))))]
     (merged
     {:size [cols rows]
+     :block block
      :backdrop backdrop
      :palettes palettes
      :block-palettes (vec (for [r (range rows)] (vec (for [c (range cols)] (chosen [c r])))))
      :colors colors
      :worst (->> (for [[at h] drawn]
-                   {:at at :change (Math/sqrt (/ (cost h (conj (palettes (chosen at)) backdrop)) (reduce + (vals h))))})
+                   {:at at :change (Math/sqrt (/ (cost h (with backdrop (palettes (chosen at)))) (reduce + (vals h))))})
                  (filter #(> (:change %) 1e-6))
                  (sort-by (comp - :change))
                  vec)
@@ -357,10 +373,10 @@
 (defn write-comparison!
   "Before, after, and which palette each block has, side by side and four
   times the size, with the palettes' colors underneath."
-  [file {:keys [size colors original backdrop palettes block-palettes]}]
+  [file {:keys [size block colors original backdrop palettes block-palettes]}]
   (let [scale 4, gap 16, top 28
         [cols rows] size
-        w (* 16 scale cols), h (* 16 scale rows)
+        w (* block scale cols), h (* block scale rows)
         width (max 640 (+ (* 3 w) (* 4 gap)))
         image (BufferedImage. width (+ top h 80) BufferedImage/TYPE_INT_RGB)
         ^Graphics2D pen (.createGraphics image)
@@ -373,7 +389,7 @@
                  (text! title (left i) 19)
                  (color! (table backdrop))
                  (box! (left i) top w h)
-                 (doseq [y (range (* 16 rows)), x (range (* 16 cols))]
+                 (doseq [y (range (* block rows)), x (range (* block cols))]
                    (when-let [rgb (at x y)]
                      (color! rgb)
                      (box! (+ (left i) (* scale x)) (+ top (* scale y)) scale scale))))
@@ -388,11 +404,11 @@
     (panel! 2 "Palette of each block" converted)
     (doseq [r (range rows), c (range cols)
             :let [p (get-in block-palettes [r c])] :when p
-            :let [[red green blue] (marks p), x (+ (left 2) (* 16 scale c)), y (+ top (* 16 scale r))]]
+            :let [[red green blue] (marks p), x (+ (left 2) (* block scale c)), y (+ top (* block scale r))]]
       (.setColor pen (Color. (int red) (int green) (int blue) (int 90)))
-      (box! x y (* 16 scale) (* 16 scale))
+      (box! x y (* block scale) (* block scale))
       (color! (marks p))
-      (.drawRect pen x y (dec (* 16 scale)) (dec (* 16 scale))))
+      (.drawRect pen x y (dec (* block scale)) (dec (* block scale))))
     (doseq [[i p] (map-indexed vector palettes)
             :let [x (+ gap (* i 150)), y (+ top h 20)]]
       (color! (marks i))
@@ -414,6 +430,38 @@
                   "{:size " (pr-str size) "\n :tiles " tiles "\n :backdrop " (hex backdrop)
                   "\n :palettes\n [" (str/join "\n  " (map #(str "[" (str/join " " (map hex %)) "]") palettes)) "]"
                   "\n :block-palettes\n [" (str/join "\n  " (map pr-str block-palettes)) "]}\n")))
+
+(defn- beside
+  "Images of the same height, side by side."
+  [images]
+  {:width (reduce + (map :width images))
+   :height (:height (first images))
+   :pixels (apply mapv #(into [] cat %&) (map :pixels images))})
+
+(defn convert-sprites!
+  "Like `convert-file!`, for an animated character: every frame of `:in` (an Aseprite file,
+  or a sheet, with its `:cell` [width height]) at once, so that a color that's gray in one
+  is gray in all of them. Each 8x8 tile has its own palette, as sprites can. Give the game's
+  sprite palettes as `:palettes`, and as few more as `:max-palettes` allows (by default, none).
+  The backdrop is never used for a pixel that isn't see-through.
+
+  Writes `:out`.png, the frames side by side, for asset-tools.animations/poses (or to clean
+  up first); and `:out`-compare.png."
+  [{:keys [in out cell palettes max-palettes] factor :scale :or {factor 1} :as options}]
+  (when-not (and in out)
+    (throw (ex-info "Say what to convert, :in, and where to write it, :out (without .png)" {})))
+  (let [small (mapv #(scale/scaled % factor (:scale-by options :average)) (:images (animations/read-frames in cell)))
+        {:keys [width height]} (first small)
+        _ (when-not (and (zero? (mod width 8)) (zero? (mod height 8)))
+            (throw (ex-info (str in "'s frames would be " width "x" height ": a sprite's sides are multiples of 8") {})))
+        given (when (seq palettes) {:max-palettes (or max-palettes (count palettes))})
+        options (dissoc (merge {:vivid 1 :stretch? false} options given {:block 8 :solid? true})
+                        :scale :region :merge :max-tiles)
+        made (assoc (convert (beside small) options) :backdrop (palette/color (:backdrop options :black)))]
+    (write-png! (str out ".png") made)
+    (write-comparison! (str out "-compare.png") made)
+    (println (str (count small) " frames of " width "x" height ", " (:tiles made) " different tiles, "
+                  (count (:palettes made)) " palettes: wrote " out ".png and -compare.png"))))
 
 (defn convert-file!
   "Convert the picture `:in` (a .png, .ase or .aseprite), writing `:out`.png,

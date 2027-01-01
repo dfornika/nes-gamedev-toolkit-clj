@@ -64,7 +64,8 @@
 
 (def variables
   [[:player player-fields {:doc "The mushroom whose turn it is: the first, except during the second's turn"}]
-   [:partner player-fields {:doc "The other one"}]])
+   [:partner player-fields {:doc "The other one"}]
+   [:checkpoint :bool {:doc "They've got as far as the raccoon, and start again near him"}]])
 
 (def player-x (gen/whole16 :player/x))
 
@@ -205,13 +206,16 @@
 (def put-at-start
   (sub/sub
    :put-at-start
-   "Put both mushrooms where the map has them, standing still, the second a little
+   "Put both mushrooms where the map has them (or at the checkpoint), standing still, the second a little
   behind. One who was hurt or away is back; one who's absent stays so."
    (let [put (sub/sub
               :put-one
               "Put the mushroom in :player at the start. Uses A."
               [(gen/move :player/x [:imm 0])
-               (gen/move16 player-x [:imm (:x forest/start)])
+               [:lda :checkpoint]
+               (gen/if-flag :zero
+                 (gen/move16 player-x [:imm (:x forest/start)])
+                 (gen/move16 player-x [:imm (:x forest/checkpoint)]))
                (gen/move16 :player/y [:imm (gen/fixed (:y forest/start))])
                (gen/move16 :player/vx [:imm 0])
                (gen/move16 :player/vy [:imm 0])
@@ -301,6 +305,16 @@
 (defn throw-up "Send the mushroom in :player up at `speed`, having landed on something." [speed]
   [(gen/move16 :player/vy [:imm (gen/fixed (- speed))])
    (gen/move :player/thrown [:imm 1])])
+
+(def be-hurt
+  (sub/sub
+   :be-hurt
+   "Something has hurt the mushroom in :player, unless he's :safe: he falls off the screen. Uses A."
+   [[:lda :player/safe]
+    (gen/when-flag :zero
+      (gen/move :player/mode (mode :hurt))
+      (gen/move16 :player/vy [:imm (gen/fixed (- (:hurt-speed physics)))])
+      (sound/play (:hurt sounds)))]))
 
 (defn when-landing-on
   "Run `then` if the mushroom in :player is coming down on something at height `y` that he's touching, otherwise `else`."

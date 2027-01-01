@@ -60,10 +60,13 @@
 (def ^:private begin
   (rt/when-pressed :start
     things/scatter-acorns
+    (gen/move :checkpoint [:imm 0])
     (rt/transition :playing)))
 
 (def title (idle-screen :title choose-players begin))
 
 (def won
-  (update (idle-screen :won (rt/when-pressed :start (rt/transition :title)))
+  (update (idle-screen :won
+                       (rt/sprite-text 120 95 (for [i [0 1]] [[:lda [:+ :found i]]]) 2)
+                       (rt/when-pressed :start (rt/transition :title)))
           :enter #(vector (rt/stop-music) %)))

@@ -6,6 +6,8 @@
     level.txt                     the map
     mushroom.aseprite             Shroomie, and his animations
     acorn, beetle, bee.aseprite
+    raccoon.aseprite              the raccoon, made from detailed/raccoon.aseprite
+                                  (detailed/finish-raccoon.lua says how)
 
     clojure -T:build art
 
@@ -71,6 +73,8 @@
      :kind (if (solid char) :solid :empty)
      :pixels (drawing pixels colors backdrop)}))
 
+(def raccoon-palette "Black, gray and white. (His scarf is the red mushroom's red.)" [0x0F 0x00 0x30])
+
 (defn- lines [indent xs] (str/join (str "\n" (apply str (repeat indent \space))) (map pr-str xs)))
 
 (defn import! []
@@ -86,6 +90,10 @@
         sprites (animations/characters
                  (for [[name palette] [[:mushroom :mushroom] [:acorn :acorn] [:beetle :beetle] [:bee :acorn]]]
                    {:name name :palette palette :file (str assets (clojure.core/name name) ".aseprite")}))
+        ;; the sprite palettes, by number, as he finds them: see shroomie.pictures
+        [red nut] (map (:palettes sprites) [:mushroom :acorn])
+        raccoon (animations/poses {:file (str assets "raccoon.aseprite")
+                                   :palettes [red (assoc red 1 0x11) nut raccoon-palette]})
         numbers (fn [colors where] (mapv #(nes-color % where) colors))]
     (when (seq unknown)
       (throw (ex-info (str "level.txt has characters that aren't in forest.txt: " (str/join " " unknown)) {})))
@@ -103,10 +111,17 @@
                                    (str (pr-str ch) " {:palette " palette " :kind " kind
                                         "\n      :pixels [" (lines 16 pixels) "]}")))
                "})\n\n"
-               "(def rows\n  \"The map: P is where Shroomie starts, * an acorn, % a beetle, & a bee, . nothing.\"\n  [" (lines 3 rows) "])\n\n"
+               "(def rows\n  \"The map: P is where Shroomie starts, * an acorn, % a beetle, & a bee, C the later start,\n  R the raccoon, . nothing.\"\n  [" (lines 3 rows) "])\n\n"
                "(def sprite-tiles\n  [" (lines 3 (:tiles sprites)) "])\n\n"
                "(def characters\n  \"As asset-tools.animations gives them: each picture's tiles, and which are flipped.\"\n  {"
                (str/join "\n\n   " (for [[n {:keys [tags frames]}] (:characters sprites)]
                                      (str n " {:tags " (pr-str tags) "\n    :frames [" (lines 13 frames) "]}")))
-               "})\n"))
-    (println "Wrote" output "-" (count blocks) "blocks," (count (:tiles sprites)) "sprite tiles, a map" (count (first rows)) "blocks wide")))
+               "})\n\n"
+               "(def raccoon-palette " raccoon-palette ")\n\n"
+               "(def raccoon\n  \"As asset-tools.animations/poses gives him: a picture's tiles, and the sprites that make it.\"\n  ["
+               (str/join "\n\n   " (for [{:keys [tiles sprites]} (:poses raccoon)]
+                                     (str "{:tiles [" (lines 12 tiles) "]\n    :sprites ["
+                                          (lines 14 (for [{:keys [x y tile flips palette]} sprites] [x y tile flips palette])) "]}")))
+               "])\n"))
+    (println "Wrote" output "-" (count blocks) "blocks," (count (:tiles sprites)) "sprite tiles, a map" (count (first rows)) "blocks wide, and a raccoon of"
+             (str/join " " (map (comp count :sprites) (:poses raccoon))) "sprites")))

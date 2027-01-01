@@ -157,6 +157,48 @@
       :tiles (mapv first (sort-by (comp first val) (filter (fn [[_ [_ flips]]] (zero? flips)) seen)))
       :characters done})))
 
+(defn poses
+  "A big character, whose every picture has tiles of its own, to be switched in when it's
+  shown (as an MMC3 cartridge can: cartridj.mmc3/switch-tiles). Each 8x8 tile can be in
+  any one of `palettes`, [[color color color] ...], which are NES color numbers as the
+  game has them. `file` and `cell` are as for `characters`.
+
+    {:size [48 48]                      ; in pixels
+     :poses [{:tiles [[\"..1122..\" ...] ...]
+              :sprites [{:x 8 :y 0 :tile 0 :flips 0x40 :palette 1} ...]} ...]}
+
+  :palette is which of `palettes`, from 0. Where there's nothing to see there's no sprite.
+  It's an error for a picture to need more than `:most` tiles (64, the size of the piece
+  an MMC3 switches)."
+  [{:keys [file cell palettes most] :or {most 64}}]
+  (let [{:keys [images]} (read-frames file cell)
+        where (.getName (io/file file))]
+    {:size [(:width (first images)) (:height (first images))]
+     :poses
+     (vec
+      (for [[i {:keys [width height] :as image}] (map-indexed vector images)
+            :let [where (str where ", picture " (inc i))
+                  colors (colors-of image where)
+                  [seen sprites]
+                  (reduce
+                   (fn [[seen sprites] [x y]]
+                     (let [pixels (mapv #(subvec % x (+ x 8)) (subvec colors y (+ y 8)))
+                           used (disj (set (flatten pixels)) nil)]
+                       (if (empty? used)
+                         [seen sprites]
+                         (let [p (or (first (keep-indexed (fn [i p] (when (every? (set p) used) i)) palettes))
+                                     (throw (ex-info (str where ": the tile at x" x " y" y " fits none of the palettes. It has "
+                                                          (str/join ", " (map #(hex (palette/rgb-palette-aseprite %)) used)))
+                                                     {:x x :y y :colors used})))
+                               drawn (mapv (fn [row] (apply str (map #(if % (inc (.indexOf ^java.util.List (palettes p) %)) ".") row))) pixels)
+                               [seen n flips] (add-tile seen drawn true)]
+                           [seen (conj sprites {:x x :y y :tile n :flips flips :palette p})]))))
+                   [{} []] (for [y (range 0 height 8), x (range 0 width 8)] [x y]))
+                  tiles (mapv first (sort-by (comp first val) (filter (fn [[_ [_ flips]]] (zero? flips)) seen)))]]
+        (if (<= (count tiles) most)
+          {:tiles tiles :sprites sprites}
+          (throw (ex-info (str where " needs " (count tiles) " tiles, and there's room for " most) {:tiles (count tiles)})))))}))
+
 (defn write-edn!
   "`characters` as an EDN file for a game to read."
   [file made]
