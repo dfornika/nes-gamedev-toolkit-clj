@@ -21,6 +21,7 @@
             [cartridj.hardware :as hw]
             [cartridj.mmc1 :as mmc1]
             [cartridj.objects :as objects]
+            [cartridj.pictures :as pictures]
             [cartridj.platformer :as platformer]
             [cartridj.runtime :as rt]
             [cartridj.tileset :as tileset]
@@ -1240,26 +1241,9 @@
   (sub/sub
    :draw-picture
    "Draw the picture whose number is in A (see poco.art/all-pictures), with
-  its top left at :pic-x, :pic-y: its pieces are read from the ROM's
-  :picture-data, four bytes each (y, tile, attributes, x), into the next
-  sprites."
-   (let [more (asm/genlabel "piece")
-         oam (fn [field] [:+ :oam field])]
-     [[:tay]
-      [:lda :picture-lo :y] [:sta :rt/pointer]
-      [:lda :picture-hi :y] [:sta [:+ :rt/pointer 1]]
-      [:lda :picture-size :y] [:sta :pic-count]
-      [:ldx :rt/oam-next]
-      [:ldy [:imm 0]]
-      [:label more]
-      [:lda :pic-y] [:clc] [:adc [:ind :rt/pointer] :y] [:sta (oam 0) :x] [:iny]
-      [:lda [:ind :rt/pointer] :y] [:sta (oam 1) :x] [:iny]
-      [:lda [:ind :rt/pointer] :y] [:sta (oam 2) :x] [:iny]
-      [:lda :pic-x] [:clc] [:adc [:ind :rt/pointer] :y] [:sta (oam 3) :x] [:iny]
-      [:inx] [:inx] [:inx] [:inx]
-      [:cpy :pic-count]
-      [:bne more]
-      [:stx :rt/oam-next]])))
+  its top left at :pic-x, :pic-y."
+   [[:tay]
+    (pictures/draw :picture {:x :pic-x :y :pic-y :count :pic-count})]))
 
 (defn- draw
   "Draw `pieces` (one of poco.art/all-pictures) with its top left at x, y
@@ -1466,9 +1450,7 @@
    "While the sword's swinging: its slash, sweeping past in front of the player, over anyone who's
   there. Like `draw-picture`, but it can go off the side of the screen: x is worked out in two bytes, and a
   piece that isn't on the screen is left out (or it would come in at the other side)."
-   (let [more (asm/genlabel "slash")
-         done (asm/genlabel "slashed")
-         oam (fn [field] [:+ :oam field])]
+   (let [done (asm/genlabel "slashed")]
      [[:lda :swing]
       [:beq done]
       (has-sword)
@@ -1479,21 +1461,7 @@
       [:lda :slash-x-hi :x] [:adc [:imm 0]] [:sta :rt/temp]
       [:txa] (repeat 4 [:asl :a]) [:ora :swing] [:tax]
       [:ldy :slash-pictures :x]
-      [:lda :picture-lo :y] [:sta :rt/pointer]
-      [:lda :picture-hi :y] [:sta [:+ :rt/pointer 1]]
-      [:lda :picture-size :y] [:sta :pic-count]
-      [:ldx :rt/oam-next]
-      [:ldy [:imm 0]]
-      [:label more]
-      [:lda :pic-y] [:clc] [:adc [:ind :rt/pointer] :y] [:sta (oam 0) :x] [:iny]
-      [:lda [:ind :rt/pointer] :y] [:sta (oam 1) :x] [:iny]
-      [:lda [:ind :rt/pointer] :y] [:sta (oam 2) :x] [:iny]
-      [:lda :pic-x] [:clc] [:adc [:ind :rt/pointer] :y] [:sta (oam 3) :x] [:iny]
-      [:lda :rt/temp] [:adc [:imm 0]]
-      (gen/when-flag :zero [:inx] [:inx] [:inx] [:inx])
-      [:cpy :pic-count]
-      [:bne more]
-      [:stx :rt/oam-next]
+      (pictures/draw :picture {:x (gen/pair :pic-x :rt/temp) :y :pic-y :count :pic-count})
       [:label done]])))
 
 (def draw-player-unless-flickering

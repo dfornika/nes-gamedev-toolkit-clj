@@ -184,6 +184,16 @@ work this way.
 
 Battery saves aren't supported on either chip yet.
 
+## Many pictures
+
+`rt/metasprite` writes out instructions for each picture it draws. When a game has many,
+`cartridj.pictures` keeps them as tables instead, and one routine draws any of them by number:
+
+- `pictures/draw` is for pictures of any size. It can turn them round, leave out what's off the sides, and
+  flicker one that's too wide for the NES, instead of losing part of it. Poco's people and Shroomie's bosses use it.
+- `pictures/draw-16x16` is for small animated characters from
+  `asset-tools.animations/characters`. It's quicker, and each can be in any palette.
+
 ## Crowds, and changes of color
 
 The NES draws 64 sprites. If a game might ask for more, draw what matters most first and put

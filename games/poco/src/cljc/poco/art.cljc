@@ -15,6 +15,7 @@
             [cartridj.chr :as chr]
             [cartridj.font :as font]
             [cartridj.palette :as palette]
+            [cartridj.pictures :as sprite-pictures]
             [cartridj.tileset :as tileset]
             [poco.items :as items]
             [poco.util :as util]))
@@ -250,23 +251,15 @@
   32)
 
 (def picture-tables
-  "The data poco.core/draw-picture reads, as {label bytes} for the ROM's
-  :tables. A picture's pieces are four bytes each: y, tile, attributes, x
-  (offsets from where it's drawn); :picture-size is how many bytes a
-  picture has, :picture-lo and :picture-hi where they start."
-  (let [bytes-of (fn [pieces] (mapcat (fn [[tile dx dy attributes]] [dy tile (or attributes 0) dx]) pieces))
-        sizes (mapv #(* 4 (count %)) all-pictures)
-        starts (vec (reductions + 0 sizes))]
-    (when (< 255 (apply max sizes))
-      (throw (ex-info "A picture has more than 63 pieces" {})))
+  "What poco.core/draw-picture reads, as {label bytes} for the ROM's
+  :tables (see cartridj.pictures), and which of the pictures are the player's."
+  (do
     (when (< player-picture-stride steps)
       (throw (ex-info "The player has more pictures per direction than the table has room for" {})))
-    {:picture-data (vec (mapcat bytes-of all-pictures))
-     :picture-lo (mapv (fn [start] [:lo [:+ :picture-data start]]) (butlast starts))
-     :picture-hi (mapv (fn [start] [:hi [:+ :picture-data start]]) (butlast starts))
-     :picture-size sizes
-     :player-pictures (vec (for [direction directions, step (range player-picture-stride)]
-                             (picture-number (pose-pieces direction (min step (dec steps))))))}))
+    (assoc (sprite-pictures/tables :picture all-pictures)
+           :player-pictures
+           (vec (for [direction directions, step (range player-picture-stride)]
+                  (picture-number (pose-pieces direction (min step (dec steps)))))))))
 
 ;; ---------------------------------------------------------------------------
 ;; The background
