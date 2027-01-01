@@ -1,7 +1,7 @@
 (ns shroomie.core
   "Shroomie: a small, squishy platformer, for one mushroom or two together. They run
   and bounce through a forest eight screens wide, collecting acorns, and home
-  to a mushroom house; and then up the tree it's in, where the bed is. Mind the pits, the beetles and the bees (jump on those), and
+  to a mushroom house; and then up the tree it's in, where the bed is; or rather down inside it again. Mind the pits, the thorns, the beetles and the bees (jump on those), and
   the raccoon: throw your cap at him, and jump on him while he's dizzy.
 
   The art and the map are drawn in resources/assets, at the top of the
@@ -30,11 +30,15 @@
     raccoon   the one who's in the way
     camera    following them both
     climb     the second map: up a great tree, with a camera of its own
+    hollow    the third: down inside it, through trapdoors
     title     the title's picture, and what moves on it
+    words     writing on a screen
     menu      the title, and the screen for when you've won
+    levels    choosing where to begin, in the development cartridge
 
   At the REPL: (play! (shroomie.core/build)). Left and Right to run, A to jump (hold
   it for higher, and while falling to float down under his cap), B to throw it, Down to crouch.
+  Down and B in the air bounces off the cap, once.
   Down and A rolls, through enemies and cracked bricks, and A again leaps out of it. The title asks for one player or two; and
   Start on controller 2 joins in, at any time. Land on
   the other mushroom to be thrown high."
@@ -45,6 +49,8 @@
             [shroomie.cap :as cap]
             [shroomie.climb :as climb]
             [shroomie.forest :as forest]
+            [shroomie.hollow :as hollow]
+            [shroomie.levels :as levels]
             [shroomie.menu :as menu]
             [shroomie.mushroom :as mushroom]
             [shroomie.partner :as partner]
@@ -61,14 +67,15 @@
   (sub/sub
    :go-home
    "The mushroom in :player has got through the forest if he's at the door of the house."
-   [[:lda :rt/state] [:cmp [:imm :state/climbing]]
+   [[:lda :rt/state] [:cmp [:imm :state/hollow]] (gen/when-flag :equal [:rts])      ; (shroomie.hollow sees to that)
+    [:cmp [:imm :state/climbing]]
     (gen/when-flag :equal (call climb/get-there) [:rts])
     [:lda :player/on-ground]
     (gen/when-flag :not-zero
       (gen/compare16 mushroom/player-x [:imm (- forest/door 4)])
       (gen/when-flag :carry
         (sound/play (:join sounds/sounds))
-        climb/set-out
+        (climb/set-out)
         (rt/transition :card)))]))
 
 (def take-turn
@@ -81,6 +88,7 @@
       (mushroom/mode= :player/mode :playing
         (call mushroom/move-shroomie)
         (call cap/throw-cap)
+        (call cap/bounce)
         (call cap/fly)
         (mushroom/mode= :player/mode :playing         ; (not in a pit)
           (call partner/meet-partner)
@@ -111,70 +119,93 @@
         (gen/move :player/mode (mushroom/mode :away)))
       [:label done]])))
 
-(defn build
-  "Build the cartridge. Returns {:rom the .nes file's bytes, :name, ...}."
-  []
-  (rt/program
-   {:name "shroomie.nes"
-    :mapper :mmc3
-    :controllers 2
-    :split {:line 64 :x :far/x}          ; the map's top four rows: the sky and treetops
-    :variables (into [] cat [mushroom/variables pictures/variables camera/variables things/variables bricks/variables raccoon/variables title/variables climb/variables])
-    :tiles forest/tiles
-    :sprite-tiles pictures/sprite-tiles
-    :tile-banks (conj raccoon/tile-banks [:title title/tiles] [:tree forest/tree-tiles])    ; (his come first: raccoon/show-tiles)
-    :palettes pictures/palettes
-    :screens (assoc forest/screens :title title/screen)
-    :levels {:forest forest/level}
-    :tall-levels {:climb forest/climb}
-    :metatiles forest/metatiles
-    :tables (merge things/tables bricks/tables pictures/tables raccoon/tables title/tables climb/tables)
-    :songs {:tune sounds/tune :climb sounds/climb-tune}
-    :initial :title
-    :states
-    [[:title menu/title]
-     [:playing
-      {:enter [(call mushroom/put-at-start)
-               (call things/bring-foes-back)
-               (gen/move16 :focus/x mushroom/player-x)
-               (gen/move :boss/state (raccoon/state :waiting))
+(defn- for-development
+  "The game with a level select after the title, and Select to go back to it."
+  [game]
+  (-> game
+      (assoc :name "shroomie-dev.nes")
+      (update :variables into levels/variables)
+      (update :tables merge levels/tables)
+      (update :states (fn [states]
+                        (-> (vec (for [[name state] states]
+                                   [name (cond
+                                           (= name :title) (menu/title :levels)
+                                           (#{:playing :climbing :hollow} name) (update state :update conj (levels/come-back))
+                                           :else state)]))
+                            (conj [:levels levels/state]))))))
+
+(def ^:private game
+  {:name "shroomie.nes"
+   :mapper :mmc3
+   :controllers 2
+   :split {:line 64 :x :far/x}          ; the map's top four rows: the sky and treetops
+   :variables (into [] cat [mushroom/variables pictures/variables camera/variables things/variables bricks/variables raccoon/variables title/variables climb/variables hollow/variables])
+   :tiles forest/tiles
+   :sprite-tiles pictures/sprite-tiles
+   :tile-banks (conj raccoon/tile-banks [:title title/tiles] [:tree forest/tree-tiles])    ; (his come first: raccoon/show-tiles)
+   :palettes pictures/palettes
+   :screens (assoc forest/screens :title (dissoc title/screen :solid))
+   :levels {:forest forest/level}
+   :tall-levels {:climb forest/climb :hollow forest/hollow}
+   :metatiles forest/metatiles
+   :tables (merge menu/tables things/tables bricks/tables pictures/tables raccoon/tables title/tables climb/tables hollow/tables)
+   :songs {:tune sounds/tune :climb sounds/climb-tune :hollow sounds/hollow-tune}
+   :initial :title
+   :states
+   [[:title (menu/title nil)]
+    [:playing
+     {:enter [(call mushroom/put-at-start)
+              (call things/bring-foes-back)
+              (gen/move16 :focus/x mushroom/player-x)
+              (gen/move :boss/state (raccoon/state :waiting))
+              (call camera/look)
+              (rt/draw-screen (title/show-game) (rt/level :forest) bricks/start)
+              (call raccoon/put-back)
+              (rt/play-song :tune)]
+      :update [raccoon/show-tiles
+               (call take-turn)
+               (call mushroom/swap-players)
+               (call take-turn)
+               (call mushroom/swap-players)
+               (call things/update-foes)
+               (call raccoon/act)
                (call camera/look)
-               (rt/draw-screen (title/show-game) (rt/level :forest) bricks/start)
-               (call raccoon/put-back)
-               (rt/play-song :tune)]
-       :update [raccoon/show-tiles
-                (call take-turn)
-                (call mushroom/swap-players)
-                (call take-turn)
-                (call mushroom/swap-players)
-                (call things/update-foes)
-                (call raccoon/act)
-                (call camera/look)
-                (call bricks/mend)
-                (call mushroom/draw-player)
-                (call cap/draw)
-                (call mushroom/swap-players)
-                (call mushroom/draw-player)
-                (call cap/draw)
-                (call mushroom/swap-players)
-                (call raccoon/draw)
-                (call raccoon/draw-nuts)
-                (call bricks/draw)
-                (call things/draw-things)]}]
-     [:card menu/card]
-     [:climbing
-      {:enter climb/enter
-       :update [(call take-turn)
-                (call mushroom/swap-players)
-                (call take-turn)
-                (call mushroom/swap-players)
-                (call things/update-foes)
-                (call climb/look)
-                (call mushroom/draw-player)
-                (call cap/draw)
-                (call mushroom/swap-players)
-                (call mushroom/draw-player)
-                (call cap/draw)
-                (call mushroom/swap-players)
-                (call things/draw-things)]}]
-     [:won menu/won]]}))
+               (call bricks/mend)
+               (call mushroom/draw-player)
+               (call cap/draw)
+               (call mushroom/swap-players)
+               (call mushroom/draw-player)
+               (call cap/draw)
+               (call mushroom/swap-players)
+               (call raccoon/draw)
+               (call raccoon/draw-nuts)
+               (call bricks/draw)
+               (call things/draw-things)]}]
+    [:card (menu/card :card :climbing)]
+    [:climbing
+     {:enter climb/enter
+      :update [(call take-turn)
+               (call mushroom/swap-players)
+               (call take-turn)
+               (call mushroom/swap-players)
+               (call things/update-foes)
+               (call climb/look)
+               (call mushroom/draw-player)
+               (call cap/draw)
+               (call mushroom/swap-players)
+               (call mushroom/draw-player)
+               (call cap/draw)
+               (call mushroom/swap-players)
+               (call things/draw-things)]}]
+    [:downstairs (menu/card :downstairs :hollow)]
+    [:hollow
+     {:enter hollow/enter
+      :update (hollow/update-with (call take-turn))}]
+    [:won menu/won]]})
+
+(defn build
+  "Build the cartridge. Returns {:rom the .nes file's bytes, :name, ...}. With {:dev true}, it's the one
+  with a level select: see shroomie.levels."
+  ([] (build {}))
+  ([{:keys [dev]}]
+   (rt/program (if dev (for-development game) game))))

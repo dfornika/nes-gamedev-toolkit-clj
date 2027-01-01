@@ -7,8 +7,6 @@
 (def game 'io.github.dfornika/shroomie)
 (def version "alpha")
 (def roms-dir "target/roms")
-(def rom-path (format (str roms-dir "/%s-%s.nes") (name game) version))
-(def debug-path (format (str roms-dir "/%s-%s.debug.edn") (name game) version))
 
 (defn clean [_]
   (b/delete {:path roms-dir}))
@@ -19,14 +17,23 @@
   [_]
   (import/import!))
 
+(defn- write-rom! [version options]
+  ;; (loaded now, not when this file is: `art` has to run without it)
+  (let [built ((requiring-resolve 'shroomie.core/build) options)
+        path (str roms-dir "/" (name game) "-" version)]
+    (.mkdirs (io/file roms-dir))
+    (with-open [out (io/output-stream (str path ".nes"))]
+      (.write out (byte-array (map unchecked-byte (:rom built)))))
+    (spit (str path ".debug.edn") (debug-info/edn built))
+    (println "Wrote" (str path ".nes"))))
+
 (defn rom
   "The .nes file, and beside it the names an emulator's inspectors can
   show (labels, variables: see cartridj.debug-info)."
   [_]
-  ;; (loaded now, not when this file is: `art` has to run without it)
-  (let [built ((requiring-resolve 'shroomie.core/build))]
-    (.mkdirs (io/file roms-dir))
-    (with-open [out (io/output-stream rom-path)]
-      (.write out (byte-array (map unchecked-byte (:rom built)))))
-    (spit debug-path (debug-info/edn built))
-    (println "Wrote" rom-path)))
+  (write-rom! version {}))
+
+(defn dev-rom
+  "The same, with a level select after the title: see shroomie.levels."
+  [_]
+  (write-rom! "dev" {:dev true}))

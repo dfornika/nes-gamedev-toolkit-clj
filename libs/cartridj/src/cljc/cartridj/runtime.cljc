@@ -1088,7 +1088,9 @@
     :palettes   32 colors: four background palettes, then four for sprites
                 (see cartridj.palette)
     :screens    {name screen}: backgrounds (see cartridj.screen), drawn
-                with (background name) inside draw-screen
+                with (background name) inside draw-screen. One without a
+                :solid map takes 256 bytes less, for where nothing asks
+                `solid-at`
     :levels     {name level}: levels wider than the screen (see
                 cartridj.screen/level), started with (level name) inside
                 draw-screen. They need :metatiles too: the map the levels
@@ -1196,8 +1198,9 @@
                                       [[:label (keyword "screen" (clojure.core/name screen-name))]
                                        [:db (screen/pack (screen/nametable s))]
                        ;; what's solid, a column at a time (see `solid-at`)
-                                       [:label (keyword "solid" (clojure.core/name screen-name))]
-                                       [:db (screen/kind-columns (:solid s))]])
+                                       (when (:solid s)
+                                         [[:label (keyword "solid" (clojure.core/name screen-name))]
+                                          [:db (screen/kind-columns (:solid s))]])])
                                     (when (or levels? tall?)
                                       (let [{:keys [tl tr bl br]} (screen/metatile-tables metatiles)]
                                         [[:label :metatiles/tl] [:db tl]
@@ -1222,6 +1225,8 @@
                              :symbols (merge hw/registers
                              ;; PPUCTRL: NMI on, and sprites from the second pattern table if they have one
                                              {:ctrl-base (if sprite-tiles 0x88 0x80)}
+                                             (into {} (for [[n s] screens :when (not (:solid s))]
+                                                        [(keyword "solid" (clojure.core/name n)) 0]))
                              ;; the first 8 KB of tiles is banks 0 and 1
                                              (into {} (map-indexed (fn [i [n _]] [(keyword "tiles" (clojure.core/name n)) (+ 2 i)])
                                                                    tile-banks))

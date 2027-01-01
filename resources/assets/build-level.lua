@@ -3,7 +3,7 @@
 --
 --   aseprite -b --script-param dir=resources/assets --script resources/assets/build-level.lua
 --
--- or, with --script-param map=climb before the --script, climb.aseprite from climb.txt.
+-- or, with --script-param map=climb before the --script, climb.aseprite from climb.txt (and the same for hollow).
 --
 -- Each character of the map is one 16x16 block, named in forest.txt.
 -- See-through pixels show the backdrop. Nothing is saved if a block's colors

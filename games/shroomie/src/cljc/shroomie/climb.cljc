@@ -49,9 +49,10 @@
    ;; the row that's high enough for the next one; there's no getting above 0
    :climb-next (conj (mapv second (rest forest/climb-starts)) 0)})
 
-(def ^:private paint-sky
-  "If the sky should be another color by now, ask for it."
-  [[:ldx :tall/top] [:lda :climb-sky :x]
+(defn paint-sky
+  "If what's behind everything should be another color by now, ask for it: the one in `colors` at `i`."
+  [i colors]
+  [[:ldx i] [:lda colors :x]
    [:cmp :climb/sky]
    (gen/when-flag :not-equal
      [:sta :climb/sky]
@@ -78,7 +79,7 @@
        (gen/with-operand :sta y)])
     (shift-things 16)]))
 
-(def ^:private went-down
+(def went-down
   (sub/sub
    :window-went-down
    "The window's gone down a block, so everything in it is 16 pixels higher."
@@ -111,17 +112,18 @@
       (gen/when-flag :not-equal              ; (somebody's here)
         (tall/follow forest/climb :climb/on {:above 104 :below 136 :most 5
                                              :up (call went-up) :down (call went-down)}))
-      paint-sky])))
+      (paint-sky :tall/top :climb-sky)])))
 
 ;; ---------------------------------------------------------------------------
 ;; Starting, and getting there
 
-(defn- spawn-from
-  "Spawn what's in the table `places` (type, x and row, for each), where it is from the window."
-  [places]
+(defn spawn-from
+  "Spawn what's in the table `places` (type, x and row, for each, and then 0), where it is from the
+  window. `start` is code to put in Y where to start in it, if that isn't 0."
+  [places & start]
   (let [done (asm/genlabel "spawned")
         y (objects/field16 things/pool :y)]
-    [[:ldy [:imm 0]]
+    [(or start [:ldy [:imm 0]])
      (gen/forever
        [:lda places :y] [:beq done]
        [:sta :rt/temp]
@@ -138,8 +140,9 @@
        [:iny])
      [:label done]]))
 
-(def set-out
+(defn set-out
   "For when they've got to the foot of the tree: none of its acorns found, and start at the bottom."
+  []
   [(objects/clear things/pool)
    (gen/move :climb/reached [:imm 0])
    (gen/move :tall/top [:imm 0])
@@ -202,4 +205,5 @@
          (gen/when-flag :equal
            (gen/when-close [(gen/lo mushroom/player-x) :climb/row] [[:imm (* 16 column)] :climb/row] 6
              (sound/play (:join sounds))
-             (rt/transition :won)))]))]))
+             (gen/move :hollow/room [:imm 0])
+             (rt/transition :downstairs)))]))]))

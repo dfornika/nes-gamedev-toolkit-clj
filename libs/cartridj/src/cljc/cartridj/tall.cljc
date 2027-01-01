@@ -57,15 +57,28 @@
           kind (fn [k] (let [m (metatiles k)] (screen/kinds (or (:kind m) (if (:solid? m) :solid :empty)))))
           palette (fn [k] (:palette (metatiles k) 0))]
       {:height height
+       :base 0
        :ids (vec (for [row grid, k row] (screen/metatile-number metatiles k)))
        :kinds (vec (for [c (range 16), r (range (inc height))]
                      (if (= r height) 1 (kind (get-in grid [r c])))))
        :palettes (vec (for [row grid, [a b] (partition 2 row)]
                         (bit-or (palette a) (bit-shift-left (palette b) 2))))})))
 
+(defn stack
+  "For a game with several tall levels: the same ones, each with its place among the others
+  (:base) worked out. They share one table, of 256 rows, where each takes a row more than its height."
+  [& levels]
+  (let [bases (reductions + 0 (map (comp inc :height) levels))]
+    (when (> (last bases) 256)
+      (throw (ex-info (str "The tall levels have " (- (last bases) (count levels)) " rows between them; there's room for "
+                           (- 256 (count levels)))
+                      {:heights (map :height levels)})))
+    (mapv #(assoc %1 :base %2) levels bases)))
+
 (def variables
   [[:tall {:on :bool
            :top :u8                        ; the window's top: a row of the level
+           :base :u8                      ; how far down the table its rows start
            :fine :u8                       ; how far down it the picture starts
            :scroll :u8 :side :u8           ; the same, as the PPU wants it
            :by :u8
@@ -80,22 +93,24 @@
 (defn- column-label "Where a column's kinds are." [c] (keyword "tall-column" (str c)))
 
 (defn code
-  "The tables in the ROM, for cartridj.runtime/program."
+  "The tables in the ROM, for cartridj.runtime/program: the levels one after another, a row apart."
   [levels]
-  (when (> (count levels) 1)
-    (throw (ex-info "Only one of the :tall-levels can be used yet" {:levels (keys levels)})))
-  (for [[_ {:keys [height ids kinds palettes]}] levels]
-    [[:label :tall-level/ids] [:db ids]
-     (for [[c column] (map-indexed vector (partition (inc height) kinds))]
-       [[:label (column-label c)] [:db column]])
-     [:label :tall-level/palettes] [:db palettes]]))
+  (let [levels (sort-by :base (vals levels))]
+    (when-not (= (map :base levels) (butlast (reductions + 0 (map (comp inc :height) levels))))
+      (throw (ex-info "With more than one of the :tall-levels, make them with cartridj.tall/stack, and name all it returns"
+                      {:bases (map :base levels)})))
+    [[:label :tall-level/ids] (for [{:keys [ids]} levels] [[:db ids] [:db (repeat 16 0)]])
+     (for [c (range 16)]
+       [[:label (column-label c)]
+        (for [{:keys [height kinds]} levels] [:db (nth (partition (inc height) kinds) c)])])
+     [:label :tall-level/palettes] (for [{:keys [palettes]} levels] [[:db palettes] [:db (repeat 8 0)]])]))
 
 ;; ---------------------------------------------------------------------------
 ;; Drawing a row
 
-(defn- times-16 "`row` * 16 + the address `table`, into the pointer `to`." [row table to]
-  [[:lda row] [:lsr :a] [:lsr :a] [:lsr :a] [:lsr :a] [:sta [:+ to 1]]
-   [:lda row] [:asl :a] [:asl :a] [:asl :a] [:asl :a]
+(defn- times-16 "A * 16 + the address `table`, into the pointer `to`. Uses X." [table to]
+  [[:tax] [:lsr :a] [:lsr :a] [:lsr :a] [:lsr :a] [:sta [:+ to 1]]
+   [:txa] [:asl :a] [:asl :a] [:asl :a] [:asl :a]
    [:clc] [:adc [:imm [:lo table]]] [:sta to]
    [:lda [:+ to 1]] [:adc [:imm [:hi table]]] [:sta [:+ to 1]]])
 
@@ -113,11 +128,12 @@
       [:cmp [:imm 15]]
       (gen/when-flag :carry [:sbc [:imm 15]] [:ldx [:imm 2]])])))
 
-(def ^:private prepare-row
+(def prepare-row
   (sub/sub
    :tall-prepare-row
-   "Work out row :tall/row: its tiles, its palette bytes, and where they go. Uses A, X and Y."
-   [(times-16 :tall/row :tall-level/ids :rt/pointer)
+   "Work out row :tall/row, for the NMI to draw (or `flush-row`, if the picture's off): its tiles, its palette bytes, and where they go. Uses A, X and Y."
+   [[:lda :tall/row] [:clc] [:adc :tall/base]
+    (times-16 :tall-level/ids :rt/pointer)
     (for [c (range 16)]
       [[:ldy [:imm c]] [:lda [:ind :rt/pointer] :y] [:tax]
        (for [[table at] [[:metatiles/tl 0] [:metatiles/tr 1] [:metatiles/bl 32] [:metatiles/br 33]]]
@@ -136,8 +152,9 @@
     [:ora [:imm 0xC0]] [:sta :tall/attr]
     ;; they're shared with the row above or below, so its half is kept
     [:txa] (repeat 5 [:asl :a]) [:ora :rt/temp] [:tax]
-    [:lda :tall/row] (repeat 5 [:lsr :a]) [:sta [:+ :rt/pointer 1]]
-    [:lda :tall/row] (repeat 3 [:asl :a])
+    [:lda :tall/row] [:clc] [:adc :tall/base] [:tay]
+    (repeat 5 [:lsr :a]) [:sta [:+ :rt/pointer 1]]
+    [:tya] (repeat 3 [:asl :a])
     [:clc] [:adc [:imm [:lo :tall-level/palettes]]] [:sta :rt/pointer]
     [:lda [:+ :rt/pointer 1]] [:adc [:imm [:hi :tall-level/palettes]]] [:sta [:+ :rt/pointer 1]]
     [:stx :tall/low]
@@ -179,7 +196,7 @@
   (sub/sub
    :tall-look-in
    "Copy the kinds of block in the window to where `solid-at` looks. Uses A, X and Y."
-   [[:ldx :tall/top]
+   [[:lda :tall/top] [:clc] [:adc :tall/base] [:tax]
     [:ldy [:imm 0]]
     (gen/do-while :not-equal
       (for [c (range 16)]
@@ -199,10 +216,11 @@
   "Inside `draw-screen`: show `a-level` from now on, with its row `top` (an operand) at the top
   of the picture (height - 15 at most). `mirror` is code to have the PPU's screens one above the
   other: (cartridj.mmc3/mirror :horizontal), or nothing, if the cartridge has no :levels. Uses A, X and Y."
-  [{:keys [height]} top & mirror]
+  [{:keys [height base]} top & mirror]
   (let [again (asm/genlabel "draw-row")]
     [mirror
      (gen/move :tall/top top)
+     (gen/move :tall/base [:imm base])
      (gen/move :tall/fine [:imm 0])
      (gen/move16 :camera/x [:imm 0])
      (gen/move :scroll/on [:imm 0])

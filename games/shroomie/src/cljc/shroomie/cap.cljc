@@ -6,8 +6,13 @@
   its way back nothing stops it, so he always gets it. Until then he's bareheaded
   (mushroom/pick-pose), and with no cap he can't glide.
 
+  With Down, in the air, he throws it under his own feet and bounces off it (`hop`). He can also land on one
+  that's flying, with A held (`bounce`): his or the other mushroom's. Once, either way, until he's been
+  on the ground again.
+
   Like the rest of a mushroom, it's about the one in :player: see shroomie.mushroom."
-  (:require [cartridj.platformer :as platformer]
+  (:require [cartridj.hardware :as hw]
+            [cartridj.platformer :as platformer]
             [cartridj.runtime :as rt]
             [cartridj.screen :as screen]
             [cartridj.sound :as sound]
@@ -20,6 +25,7 @@
 
 (def physics
   {:speed 4.5 :pull 0.15                   ; pixels a frame, and per frame: it gets about 4 blocks away
+   :kick-speed 2                           ; from under his feet
    :top-speed 5})                          ; on the way back
 
 (def cap-x (gen/whole16 :player/cap-x))
@@ -43,6 +49,33 @@
      (gen/move16 :player/cap-vx [:imm (gen/fixed (- (:speed physics)))]))
    (sound/play (:throw sounds))])
 
+(def ^:private off-it
+  "Up he goes, off a cap."
+  [(mushroom/throw-up (:cap-speed mushroom/physics))
+   (gen/move :player/bounced [:imm 1])
+   (sound/play (:spring sounds))])
+
+(def ^:private hop
+  (sub/sub
+   :hop-off-cap
+   "B was pressed: if he's in the air with his cap on, holding Down, he bounces off it. Leaves the carry set if he did."
+   [[:clc]
+    [:lda :pad/held] [:and [:imm (hw/buttons :down)]]
+    (gen/when-flag :zero [:rts])
+    [:lda :player/on-ground] [:ora :player/cap] [:ora :player/throwing] [:ora :player/bounced]
+    (gen/when-flag :not-zero [:rts])
+    (gen/move :player/gliding [:imm 0])
+    (gen/move :player/cap-x [:imm 0])
+    (gen/move16 cap-x mushroom/player-x)
+    [:lda (gen/whole :player/y)] [:clc] [:adc [:imm 14]] [:sta :player/cap-y]
+    (gen/move :player/cap (mushroom/cap :out))
+    [:lda :player/facing]                  ; it's kicked away behind him
+    (gen/if-flag :zero
+      (gen/move16 :player/cap-vx [:imm (gen/fixed (- (:kick-speed physics)))])
+      (gen/move16 :player/cap-vx [:imm (gen/fixed (:kick-speed physics))]))
+    off-it
+    [:sec]]))
+
 (def throw-cap
   (sub/sub
    :throw-cap
@@ -50,6 +83,10 @@
   leans back, lets go, and his arm's out for a moment after."
    [(rt/when-pressed :b
       [:lda :player/rolling] [:and [:imm 1]]         ; (he's wrapped up in it)
+      (gen/when-flag :zero
+        (call hop)
+        (gen/when-flag :carry [:rts]))
+      [:lda :player/rolling] [:and [:imm 1]]
       [:ora :player/cap] [:ora :player/throwing]
       (gen/when-flag :zero
         (gen/move :player/throwing [:imm mushroom/throw-frames])
@@ -72,6 +109,28 @@
         (repeat shift [:lsr :a])
         [:sta :rt/temp2]
         [:lda :player/cap-y] [:clc] [:sbc :rt/temp2] [:sta :player/cap-y]]))])
+
+(def bounce
+  (sub/sub
+   :bounce-off-cap
+   "If the mushroom in :player comes down on a cap that's in the air, holding A, up he goes again. (For
+  before `fly`, or he'd have caught it.)"
+   (let [off (fn [whose & then]
+               (let [[out x y] (map #(keyword whose %) ["cap" "cap-x" "cap-y"])]
+                 [[:lda out]
+                  (gen/when-flag :not-zero
+                    (gen/when-close [mushroom/player-x (gen/whole :player/y)] [(gen/whole16 x) y] 13
+                      (mushroom/when-landing-on y
+                        [off-it
+                         then
+                         [:rts]]
+                        nil)))]))]
+     [[:lda :player/bounced] [:ora :player/rolling]
+      (gen/when-flag :not-zero [:rts])
+      [:lda :pad/held] [:and [:imm (hw/buttons :a)]]
+      (gen/when-flag :zero [:rts])
+      (off "player" turn-back)
+      (off "partner")])))
 
 (def fly
   (sub/sub
