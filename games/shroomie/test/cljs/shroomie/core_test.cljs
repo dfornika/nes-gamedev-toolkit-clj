@@ -1,0 +1,337 @@
+(ns shroomie.core-test
+  "Plays Shroomie on NES.cljs's whole console (cartridj.frames), since what's new
+  in it, the sky that scrolls by itself, is done by the cartridge and the
+  PPU between them: what counts is the picture."
+  (:require [cljs.test :refer [deftest is testing]]
+            [nes.machine :as machine]
+            [cartridj.frames :as frames]
+            [cartridj.runtime :as rt]
+            [cartridj.screen :as screen]
+            [shroomie.core :as shroomie]
+            [shroomie.art :as art]))
+
+(def built (shroomie/build))
+
+(defn- addr [name] (or (get (:symbols built) name) (throw (ex-info (str "No variable " name) {}))))
+(defn- peek-at [m name & [i]] (aget ^js (:ram m) (+ (addr name) (or i 0))))
+(defn- poke! [m name & bytes]
+  (doseq [[i b] (map-indexed vector bytes)] (aset ^js (:ram m) (+ (addr name) i) b)))
+(defn- word [m name & [i]] (+ (peek-at m name i) (* 256 (peek-at m name (inc (or i 0))))))
+(defn- x-of [m] (word m :player/x 1))
+(defn- y-of [m] (peek-at m :player/y 1))
+(defn- state [m] (get {0 :title 1 :playing 2 :won} (peek-at m :rt/state)))
+(defn- found [m] (+ (* 10 (peek-at m :found)) (peek-at m :found 1)))
+(defn- pose [m] (peek-at m :player/pose))
+
+(defn- put! [m x y]
+  (poke! m :player/x 0 (bit-and x 0xFF) (bit-shift-right x 8))
+  (poke! m :player/y 0 y)
+  (poke! m :player/vx 0 0)
+  (poke! m :player/vy 0 0)
+  (poke! m :player/on-ground 0))
+
+(defn- playing []
+  (let [m (frames/machine (:rom built))]
+    (frames/run! m [[20 #{}] [2 #{:start}] [30 #{}]])
+    m))
+
+(defn- things-of
+  "The slots that have a thing of this type in them."
+  [m type]
+  (filter #(= (get-in shroomie/things [:types type]) (peek-at m :thing/type %)) (range (:size shroomie/things))))
+
+(defn- thing-at [m slot] [(+ (peek-at m :thing/x slot) (* 256 (peek-at m :thing/x-hi slot))) (peek-at m :thing/y slot)])
+
+(defn- no-foes! [m]
+  (doseq [type [:beetle :bee], slot (things-of m type)] (aset ^js (:ram m) (+ (addr :thing/type) slot) 0))
+  m)
+
+(defn- mode [m who] (shroomie/modes (peek-at m (keyword (name who) "mode"))))
+
+(defn- go!
+  "`n` frames with these buttons on controllers 1 and 2, calling `f` after each."
+  ([m n one two] (go! m n one two nil))
+  ([m n one two f]
+   (dotimes [_ n]
+     (frames/hold! m one)
+     (doseq [b frames/buttons] (machine/button! m 2 b (contains? two b)))
+     (frames/frame! m)
+     (when f (f)))
+   m))
+
+(defn- both
+  "Two players, just begun."
+  []
+  (let [m (frames/machine (:rom built))]
+    (go! m 20 #{} #{}) (go! m 2 #{} #{:start}) (go! m 5 #{} #{})
+    (go! m 2 #{:start} #{}) (go! m 30 #{} #{})))
+
+(defn- partner-at [m] [(word m :partner/x 1) (peek-at m :partner/y 1)])
+
+(defn- put-partner! [m x y]
+  (poke! m :partner/x 0 (bit-and x 0xFF) (bit-shift-right x 8))
+  (poke! m :partner/y 0 y) (poke! m :partner/vx 0 0) (poke! m :partner/vy 0 0))
+
+(deftest the-cartridge
+  (is (= 4 (bit-shift-right (nth (:rom built) 6) 4)) "an MMC3")
+  (is (<= (count shroomie/tiles) 256))
+  (is (= 64 (:columns shroomie/level))))
+
+(deftest starting
+  (let [m (frames/machine (:rom built))]
+    (frames/run! m [[20 #{}]])
+    (is (= :title (state m)))
+    (frames/run! m [[2 #{:start}] [30 #{}]])
+    (is (= :playing (state m)))
+    (is (= [(:x shroomie/start) (:y shroomie/start)] [(x-of m) (y-of m)]))
+    (is (= 14 (count shroomie/acorns) (peek-at m :acorns-left)))))
+
+(deftest the-sky-scrolls-at-half-speed
+  ;; lines of the picture with no sprites on them: the sky and the treetops (40 to 63), the top of
+  ;; the forest (64 to 70), and the ground (210 up)
+  (let [m (no-foes! (playing))
+        line (fn [pic y from n] (vec (for [x (range from (+ from n))] (aget pic (+ x (* 256 y))))))
+        first-picture (frames/picture m)
+        wrong (atom [])
+        steps (atom 0)
+        far-moved (atom 0)]
+    (is (= 0 (word m :camera/x)))
+    (poke! m :player/x 0 140 0)
+    (frames/hold! m #{:right})
+    (dotimes [_ 90]
+      ;; what the NMI is about to show is what the main loop has just worked out
+      (let [camera (word m :camera/x)]
+        (frames/frame! m)
+        (let [pic (frames/picture m)]
+          (when (< 0 camera 100)
+            (swap! steps inc)
+            (swap! far-moved max (quot camera 2))
+            (doseq [[y shift] (concat (for [y (range 40 63)] [y (quot camera 2)])
+                                      (for [y (range 64 70)] [y camera])
+                                      (for [y (range 210 224)] [y camera]))
+                    :let [n (- 256 shift)]]
+              (when-not (= (line pic y 0 n) (line first-picture y shift n))
+                (swap! wrong conj [camera y])))))))
+    (is (> @steps 30))
+    (is (> @far-moved 20))
+    (is (= [] (vec (take 5 @wrong))) "[camera line] where the picture isn't what it should be")))
+
+(deftest jumping-is-squishy
+  (let [m (no-foes! (playing))
+        {:keys [stand crouch spring rise float fall splat rebound settle]} shroomie/pose
+        seen (atom []) top (atom 255)]
+    (put! m 24 176)
+    (frames/run! m [[40 #{}]])
+    (is (<= stand (pose m) (+ 3 stand)))
+    (frames/run! m [[3 #{:down}]])
+    (is (= crouch (pose m)))
+    (frames/run! m [[2 #{}]])
+    (frames/run! m [[40 #{:a}] [60 #{}]] (fn [_] (swap! seen conj (pose m)) (swap! top min (y-of m))))
+    (is (= [spring rise float fall splat rebound settle]
+           (remove #(< % 4) (dedupe @seen))) "stretched, round at the top, then flat")
+    (is (<= 48 (- 176 @top) 60) "a full jump clears three blocks")
+    (is (= 176 (y-of m)))
+    (testing "and letting go early makes it lower"
+      (reset! top 255)
+      (frames/run! m [[3 #{:a}] [60 #{}]] (fn [_] (swap! top min (y-of m))))
+      (is (< 8 (- 176 @top) 40)))))
+
+(deftest the-ends-of-the-map
+  (let [m (no-foes! (playing))]
+    (frames/run! m [[60 #{:left}]])
+    (is (<= 0 (x-of m) 4))
+    (put! m 980 170)
+    (frames/run! m [[350 #{:right}]])           ; (the camera catches up, 3 pixels a frame)
+    (is (<= (- shroomie/level-width 20) (x-of m) (- shroomie/level-width 16)))
+    (is (= (- shroomie/level-width 256) (word m :camera/x)))))
+
+(deftest a-pit
+  (let [m (playing)]
+    (put! m 48 176)                              ; on the first acorn
+    (frames/run! m [[3 #{}]])
+    (is (= 1 (found m)))
+    (put! m (+ 4 (* 21 16)) 190)
+    (frames/run! m [[130 #{}]])
+    (is (= :playing (state m)))
+    (is (= [(:x shroomie/start) (:y shroomie/start)] [(x-of m) (y-of m)]) "back to the start")
+    (is (= [1 13] [(found m) (peek-at m :acorns-left)]) "with the acorn he had")))
+
+(deftest every-acorn
+  (let [m (no-foes! (playing))]
+    (doseq [[i [_ x y]] (map-indexed vector shroomie/acorns)]
+      (put! m x y)
+      (frames/run! m [[1 #{}]])
+      (is (= (inc i) (found m))))
+    (frames/run! m [[20 #{}]])
+    (is (= :won (state m)))
+    (frames/run! m [[2 #{:start}] [20 #{}]])
+    (is (= :title (state m)) "and then there's the choice again")
+    (frames/run! m [[2 #{:start}] [20 #{}]])
+    (is (= [:playing 0 14] [(state m) (found m) (peek-at m :acorns-left)]))))
+
+(deftest squashing-enemies
+  (doseq [type [:beetle :bee], held [#{} #{:a}]]
+    (let [m (playing)
+          slot (first (things-of m type))
+          [x y] (thing-at m slot)
+          landed (atom nil)]
+      (put! m x (- y 40))
+      (go! m 70 held #{} #(when (and (nil? @landed) (pos? (peek-at m :thing/timer slot))) (reset! landed (y-of m))))
+      (is (some? @landed) (str type " is squashed"))
+      (is (= :playing (mode m :player)))
+      (is (empty? (filter #{slot} (things-of m type))) "and then gone")))
+  (testing "holding A throws him higher"
+    (let [height (fn [held]
+                   (let [m (playing), slot (first (things-of m :beetle)), [x y] (thing-at m slot), top (atom 255), down (atom false)]
+                     (put! m x (- y 20))
+                     (go! m 60 held #{} #(do (when (pos? (peek-at m :thing/timer slot)) (reset! down true))
+                                             (when @down (swap! top min (y-of m)))))
+                     (- y @top)))]
+      (is (> (height #{:a}) (+ 15 (height #{})) 20)))))
+
+(deftest being-hurt
+  (let [m (playing)
+        foes #(count (mapcat (partial things-of m) [:beetle :bee]))
+        slot (first (things-of m :beetle))
+        [x y] (thing-at m slot)]
+    (put! m 48 176) (go! m 3 #{} #{})
+    (put! m (- x 8) y) (poke! m :player/safe 200)
+    (go! m 5 #{} #{})
+    (is (= :playing (mode m :player)) "not while he's blinking")
+    (poke! m :player/safe 0)
+    (aset ^js (:ram m) (+ (addr :thing/type) (last (things-of m :bee))) 0)
+    (is (= (dec (count shroomie/foes)) (foes)))
+    (go! m 2 #{} #{})
+    (is (= :hurt (mode m :player)))
+    (go! m 200 #{} #{})
+    (is (= [:playing (:x shroomie/start) (:y shroomie/start)] [(mode m :player) (x-of m) (y-of m)]) "back to the start")
+    (is (= [1 13] [(found m) (peek-at m :acorns-left)]) "with the acorn he had")
+    (is (= (count shroomie/foes) (foes)) "and the enemies are all back")))
+
+(deftest enemies-stay-where-they-belong
+  (let [m (playing)
+        slots (vec (for [type [:beetle :bee], slot (things-of m type)] [type slot]))
+        began (into {} (for [[_ slot] slots] [slot (thing-at m slot)]))
+        seen (atom (zipmap (map second slots) (repeat [])))]
+    (dotimes [_ 1400]
+      (poke! m :player/safe 200)
+      (frames/frame! m)
+      (doseq [[_ slot] slots] (swap! seen update slot conj (thing-at m slot))))
+    (is (= 6 (count slots)))
+    (doseq [[type slot] slots
+            :let [[x0 y0] (began slot), places (@seen slot), xs (map first places), ys (map second places)]]
+      (if (= type :beetle)
+        (do (is (= #{y0} (set ys)) "a beetle stays on the ground")
+            (is (< 60 (- (apply max xs) (apply min xs))) "and gets about")
+            (is (< -1 (apply min xs) (apply max xs) (- shroomie/level-width 15))))
+        (do (is (<= 46 (- (apply max xs) (apply min xs)) 50))
+            (is (<= 6 (- (apply max ys) (apply min ys)) 9)))))))
+
+(deftest one-player-or-two
+  (doseq [[presses wanted] {[] :absent
+                            [:down] :playing
+                            [:select] :playing
+                            [:down :up] :absent
+                            [:down :down :down] :playing}]
+    (testing (str "after pressing " presses)
+      (let [m (frames/machine (:rom built))
+            sprites (fn [] (count (filter #(< (peek-at m :oam (* 4 %)) 240) (range 64))))]
+        (go! m 20 #{} #{})
+        (doseq [button presses] (go! m 3 #{button} #{}) (go! m 3 #{} #{}))
+        (is (= :title (state m)))
+        (is (= (if (= wanted :playing) 12 8) (sprites)) "the second mushroom is there if he's playing")
+        (is (= (if (= wanted :playing) 123 107) (apply min (map #(peek-at m :oam (* 4 %)) (range 12)))) "the acorn's by the choice")
+        (go! m 2 #{:start} #{}) (go! m 30 #{} #{})
+        (is (= [:playing :playing wanted] [(state m) (mode m :player) (mode m :partner)]))
+        (go! m 120 #{} #{:right :a})
+        (is (= [:playing wanted] [(mode m :player) (mode m :partner)]) "a second controller's buttons don't bring him in")))))
+
+(deftest the-second-player
+  (testing "isn't there until asked for"
+    (let [m (playing)]
+      (is (= [:playing :absent] [(mode m :player) (mode m :partner)]))
+      (testing "and can join a game that's going on, where the first is"
+        (put! m 200 176) (no-foes! m)
+        (go! m 2 #{} #{:start}) (go! m 90 #{} #{})
+        (is (= :playing (mode m :partner)))
+        (is (= [200 176] (partner-at m))))))
+  (testing "has a controller of their own"
+    (let [m (no-foes! (both))
+          [x _] (partner-at m), x1 (x-of m)]
+      (is (= [:playing :playing] [(mode m :player) (mode m :partner)]))
+      (go! m 40 #{} #{:right})
+      (is (= x1 (x-of m)))
+      (is (> (first (partner-at m)) (+ x 30)))
+      (go! m 10 #{:a} #{})
+      (is (< (y-of m) 160))
+      (is (= 176 (second (partner-at m))))))
+  (testing "shares the acorns"
+    (let [m (no-foes! (both))]
+      (put-partner! m 48 176) (go! m 2 #{} #{})
+      (is (= 1 (found m))))))
+
+(deftest both-stay-on-the-screen
+  (let [m (no-foes! (both)) out (atom []) cameras (atom [])
+        look #(let [camera (word m :camera/x)]
+                (swap! cameras conj camera)
+                (doseq [[who x] {:player (x-of m) :partner (first (partner-at m))} :when (= :playing (mode m who))]
+                  (when-not (<= -1 (- x camera) 240) (swap! out conj [x camera]))))]
+    (go! m 260 #{} #{:right} look)
+    (is (< 225 (- (first (partner-at m)) (x-of m)) 240) "one waits, and the other can go no further")
+    (go! m 120 #{:right} #{:right} look)
+    (go! m 200 #{:right} #{:left} look)
+    (is (= [] @out))
+    (is (every? #(<= -3 % 3) (map - (rest @cameras) @cameras)))))
+
+(deftest dropping-out-and-coming-back
+  (testing "one in a pit comes back beside the other"
+    (let [m (no-foes! (both))]
+      (put! m 200 176) (put-partner! m (+ 4 (* 21 16)) 190)
+      (go! m 30 #{} #{})
+      (is (= [:playing :away] [(mode m :player) (mode m :partner)]))
+      (go! m 110 #{} #{})
+      (is (= [:playing [200 176]] [(mode m :partner) (partner-at m)]))
+      (is (= 200 (x-of m)) "who hasn't moved")))
+  (testing "both, and it's back to the start"
+    (let [m (no-foes! (both))]
+      (put! m (+ 4 (* 21 16)) 190) (put-partner! m (+ 4 (* 21 16)) 170)
+      (go! m 160 #{} #{})
+      (is (= [:playing :playing] [(mode m :player) (mode m :partner)]))
+      (is (= [(:x shroomie/start) (- (:x shroomie/start) 12)] [(x-of m) (first (partner-at m))])))))
+
+(deftest a-mushroom-is-a-trampoline
+  (let [m (no-foes! (both)) top (atom 255) poses (atom #{})]
+    (poke! m :player/safe 0)
+    (put-partner! m 200 176) (put! m 202 130)
+    (go! m 90 #{} #{} #(do (swap! poses conj (peek-at m :partner/pose))
+                           (when (neg? (- (y-of m) 130)) (swap! top min (y-of m)))))
+    (is (< @top (- 176 16 64)) "higher than his own jump would take him")
+    (is (contains? @poses (:splat shroomie/pose)) "and the other's squashed")))
+
+(deftest frames-finish-in-time
+  ;; a picture ends as vertical blank begins: the main loop should be done, and waiting
+  (let [m (playing) late (atom 0)]
+    (frames/run! m [[60 #{:right}] [20 #{:right :a}] [40 #{:right}] [20 #{:left :a}] [40 #{:left}]]
+                 (fn [_] (when (zero? (peek-at m :rt/ready)) (swap! late inc))))
+    (is (= :playing (state m)))
+    (is (= 0 @late)))
+  (testing "with two playing, all through the forest"
+    (let [m (both) late (atom 0) furthest (atom 0)
+          ;; (drawing the whole level, after both fall in a pit, takes several frames: the picture's off)
+          check #(do (swap! furthest max (x-of m))
+                     (when (and (zero? (peek-at m :rt/ready)) (pos? (peek-at m :rt/ctrl))) (swap! late inc)))]
+      (dotimes [_ 22]
+        (poke! m :player/safe 200) (poke! m :partner/safe 200)
+        (go! m 26 #{:right :a} #{:right} check)
+        (go! m 20 #{:right} #{:right :a} check))
+      (is (> @furthest 600))
+      (is (= 0 @late)))))
+
+(deftest the-sky-has-to-repeat
+  (let [rows (update (vec art/rows) 0 #(str (subs % 0 40) "cd" (subs % 42)))
+        level (screen/level {:metatiles shroomie/metatiles :legend shroomie/legend :rows rows})
+        game {:name "x" :initial :a :states [[:a {}]] :variables [[:far {:x :u16}]]
+              :tiles shroomie/tiles :sprite-tiles shroomie/sprite-tiles :palettes shroomie/palettes
+              :mapper :mmc3 :split {:line 64 :x :far/x} :metatiles shroomie/metatiles :levels {:l level}}]
+    (is (thrown-with-msg? js/Error #"repeat every 32 columns: row 0" (rt/program game)))
+    (is (thrown-with-msg? js/Error #":split needs an :mmc3" (rt/program (dissoc game :mapper))))))

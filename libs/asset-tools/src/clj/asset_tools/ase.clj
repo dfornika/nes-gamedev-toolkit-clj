@@ -153,3 +153,26 @@
                  (sort-by #(u16 b (:at %)) (of-type 0x2005 (nth frames frame))))]
      {:width width :height height
       :pixels (mapv vec (partition width pixels))})))
+
+(defn- read-tags
+  "The animation tags in a tags chunk, frames counted from 0: [{:name :from :to}]."
+  [^ByteBuffer b at]
+  (loop [n (u16 b at), at (+ at 10), tags []]
+    (if (zero? n)
+      tags
+      (let [size (u16 b (+ at 17))]
+        (recur (dec n) (+ at 19 size)
+               (conj tags {:name (String. (.array b) (int (+ at 19)) (int size) "UTF-8")
+                           :from (u16 b at) :to (u16 b (+ at 2))}))))))
+
+(defn read-animation
+  "What an Aseprite file says about its frames: {:times [how many milliseconds each one
+  shows for] :tags [{:name :from :to}]}, :from and :to being its first and last frames,
+  counted from 0 (as `read-image` counts them; Aseprite shows them from 1)."
+  [path]
+  (let [b (.order (ByteBuffer/wrap (Files/readAllBytes (.toPath (io/file path)))) ByteOrder/LITTLE_ENDIAN)]
+    (when-not (and (>= (.capacity b) 128) (= 0xA5E0 (u16 b 4)))
+      (fail path "this isn't an Aseprite file"))
+    (let [starts (vec (take (u16 b 6) (iterate #(+ % (u32 b %)) 128)))]
+      {:times (mapv #(u16 b (+ % 8)) starts)
+       :tags (vec (for [{:keys [type at]} (chunks b (first starts)), :when (= 0x2018 type), tag (read-tags b at)] tag))})))

@@ -92,6 +92,7 @@ reads image files, when you run it, and writes data that the game is built from:
 
 | Namespace | For |
 | --- | --- |
+| [`asset-tools.animations`](reference/asset-tools.animations.html) | Animated characters, from one Aseprite file each (with its tags and timing) or a sheet of frames |
 | [`asset-tools.sprites`](reference/asset-tools.sprites.html) | Characters, one PNG for each picture |
 | [`asset-tools.sheets`](reference/asset-tools.sheets.html) | A PNG with a grid of tiles |
 | [`asset-tools.pictures`](reference/asset-tools.pictures.html) | Something big drawn freehand, cut into blocks for you |
@@ -99,6 +100,17 @@ reads image files, when you run it, and writes data that the game is built from:
 
 If a picture uses more colors than the NES can show there, you get an error that
 says where. Your art isn't repainted unless you ask.
+
+To see everything that's in the way at once, without changing anything, check a picture or
+a whole folder. It lists the colors that aren't the NES's, tiles with too many colors, and
+animation tags that overlap, and `:out` draws every frame with the bad tiles boxed in red.
+In `libs/asset-tools`:
+
+```bash
+clojure -X:check :in '"../../resources/assets"' :out '"target/check.png"'
+```
+
+Add `:swap '{0x15 0x11}'` to see it with one color changed for another: a second player, say.
 
 For art that wasn't drawn for the NES,
 [`asset-tools.convert`](reference/asset-tools.convert.html) finds palettes that suit a

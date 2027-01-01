@@ -57,3 +57,12 @@ Adds ladders, planks you can jump up through, spikes that fall, and music.
 
 [Source](https://github.com/dfornika/nes-gamedev-toolkit-clj/blob/main/games/star-run/src/cljc/star_run/core.cljc).
 A level six screens wide, which scrolls.
+
+## Shroomie
+
+![Shroomie: two mushrooms, a beetle and a bee in a forest](../images/shroomie.png)
+
+[Source](https://github.com/dfornika/nes-gamedev-toolkit-clj/blob/main/games/shroomie/src/cljc/shroomie/core.cljc).
+One player or two at once, with one camera, and a sky that scrolls slower than the forest (on an
+MMC3 cartridge). Its art and animations come straight from Aseprite files. It's not in
+NES.cljs's list yet, so build it yourself.

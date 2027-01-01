@@ -1,0 +1,22 @@
+; What's on forest.aseprite, for build-level.lua and games/shroomie's importer.
+
+; The backdrop's color, and the four background palettes (colors 1, 2 and 3)
+backdrop 306141
+palette ground 49AA10 C37100 794100
+palette leaves 9AEB00 49AA10 49A269
+palette stone 000000 797979 B2B2B2
+palette sky 61A2FF 49A269 FFFFFF
+
+; A character for each 16x16 cell of the sheet, a row at a time (_ is unused):
+; grass and dirt (left end, middle, right end), bricks; a tree's top, trunk and foot;
+; the treeline; a bush, a cloud; a fern, sky, far trunks; the treeline's underside
+sheet [=](#)Bb
+sheet 123|wxyz
+sheet 456Aopcd
+sheet 789,siI_
+sheet WXYZ____
+
+; What can be stood on, and the characters in level.txt that are things, not blocks:
+; the start, acorns, beetles and bees
+solid [=](#)Bb
+things P*%&
