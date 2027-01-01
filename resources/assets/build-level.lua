@@ -5,16 +5,19 @@
 --
 -- or, with --script-param map=climb before the --script, climb.aseprite from climb.txt (and the same for hollow).
 --
+-- The rooftops have tiles of their own: map=chase, and sheet=roofs for roofs.aseprite and roofs.txt.
+--
 -- Each character of the map is one 16x16 block, named in forest.txt.
 -- See-through pixels show the backdrop. Nothing is saved if a block's colors
 -- don't fit one of its palettes, or there are over 256 different 8x8 tiles.
 
 local dir = app.params.dir or "."
 local map = app.params.map or "level"
+local name = app.params.sheet or "forest"
 
 -- forest.txt says what's on the sheet and what colors there are
 local sheet, palettes, things, backdrop = {}, {}, "", nil
-for line in io.lines(dir .. "/forest.txt") do
+for line in io.lines(dir .. "/" .. name .. ".txt") do
   local words = {}
   if line:sub(1, 1) ~= ";" then for w in line:gmatch("%S+") do words[#words + 1] = w end end
   if words[1] == "sheet" then sheet[#sheet + 1] = words[2]
@@ -31,8 +34,8 @@ local function rgb(h)
 end
 local back = rgb(backdrop)
 
-local source = app.open(dir .. "/forest.aseprite")
-assert(source, "can't open " .. dir .. "/forest.aseprite")
+local source = app.open(dir .. "/" .. name .. ".aseprite")
+assert(source, "can't open " .. dir .. "/" .. name .. ".aseprite")
 local art = Image(source.width, source.height, ColorMode.RGB)
 art:drawSprite(source, 1)
 

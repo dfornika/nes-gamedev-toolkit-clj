@@ -33,7 +33,7 @@
         (chr/tile ["........" "........" "...33..." "..3333.." "..3333.." "...33..." "........" "........"])
         (chr/tile ["........" "..1111.." ".133331." ".1333221" ".1332221" "..11111." "........" "........"])))
 
-(def ^:private characters [:mushroom :acorn :beetle :bee :fungus :key])
+(def ^:private characters [:mushroom :acorn :beetle :bee :fungus :key :bat :bed])
 
 (def ^:private first-picture
   (zipmap characters (reductions + 0 (map #(count (:frames (art/characters %))) characters))))
@@ -63,7 +63,8 @@
    :draw-picture
    "Draw picture :draw/picture at :rt/sx across the screen and :draw/y down it, in
   palette :draw/palette; flipped left to right if :draw/flip is $40 and not 0: then each
-  sprite is, and the left ones and right ones change places. Uses A, X and Y."
+  sprite is, and the left ones and right ones change places. If nearly all the sprites are used, it's not
+  drawn: so draw what matters most first. Uses A, X and Y."
    [[:lda :draw/flip]
     (gen/if-flag :zero
       [(gen/move :draw/left :rt/sx)
@@ -76,6 +77,8 @@
     (gen/when-flag :carry [:rts])          ; off the top or the bottom
     [:lda :draw/picture] [:asl :a] [:asl :a] [:tay]
     [:ldx :rt/oam-next]
+    [:cpx [:imm 240]]
+    (gen/when-flag :carry [:rts])          ; there are 64 sprites, and no more
     (for [[i [side dy]] (map-indexed vector [[:draw/left 0] [:draw/right 0] [:draw/left 8] [:draw/right 8]])
           :let [at (fn [field] [:+ :oam (+ (* 4 i) field)])]]
       [[:lda :draw/y] (when (pos? dy) [[:clc] [:adc [:imm dy]]]) [:sta (at 0) :x]

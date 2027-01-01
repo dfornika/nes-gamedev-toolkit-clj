@@ -1,9 +1,10 @@
 (ns shroomie.camera
-  "One camera for two mushrooms, and a sky that goes half as fast."
+  "One camera for two mushrooms, and a sky that goes half as fast: or over the rooftops, with the moon in it, an eighth."
   (:require [cartridj.runtime :as rt]
             [shroomie.forest :as forest]
             [shroomie.mushroom :as mushroom]
             [shroomie.boss :as boss]
+            [shroomie.roofs :as roofs]
             [zeropage.asm :as asm]
             [zeropage.gen :as gen]
             [zeropage.sub :as sub :refer [call]]))
@@ -59,4 +60,5 @@
       (gen/move16 :edge/right :camera/x)
       (gen/add16 :edge/right [:imm 238])
       [:lda [:+ :camera/x 1]] [:lsr :a] [:sta [:+ :far/x 1]]
-      [:lda :camera/x] [:ror :a] [:sta :far/x]])))
+      [:lda :camera/x] [:ror :a] [:sta :far/x]
+      (roofs/when-here (repeat 2 [[:lsr [:+ :far/x 1]] [:ror :far/x]]) nil)])))

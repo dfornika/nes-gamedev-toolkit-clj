@@ -18,6 +18,7 @@
             [cartridj.tall :as tall]
             [shroomie.boss :as boss]
             [shroomie.cap :as cap]
+            [shroomie.chase :as chase]
             [shroomie.climb :as climb]
             [shroomie.forest :as forest]
             [shroomie.mushroom :as mushroom]
@@ -201,7 +202,8 @@
           ;; (the bed's two blocks wide, on the floor)
           (gen/when-close [(gen/lo mushroom/player-x) (gen/whole :player/y)] [[:imm (+ 8 (* 16 forest/bed))] [:imm 208]] 8
             (sound/play (:join sounds))
-            (rt/transition :won)))))]))
+            (chase/set-out)
+            (rt/transition :stolen)))))]))
 
 (def ^:private win-acorns
   "The squirrel's gone, without his acorns."

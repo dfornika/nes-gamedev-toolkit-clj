@@ -72,7 +72,7 @@
 
 (def variables [[:title-clock :u16]])
 
-(defn- load-colors "Inside `draw-screen`: all 32 colors, from a table." [label]
+(defn load-colors "Inside `draw-screen`: all 32 colors, from a table." [label]
   [[:bit :ppustatus]
    [:lda [:imm 0x3F]] [:sta :ppuaddr]
    [:lda [:imm 0]] [:sta :ppuaddr]
