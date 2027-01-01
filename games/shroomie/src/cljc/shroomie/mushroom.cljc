@@ -30,6 +30,7 @@
    :leap-speed 3.6                                ; up, out of a roll: lower than a jump, but it goes far
    :air-drag 0.04                                 ; on that speed, once his cap's open, till it's 2
    :punt-speed 3.5                                ; up, for the other mushroom, rolled into
+   :spring-speed 6                                ; up, off springy fungus: about 6 blocks
    :bump-speed 2.5})                              ; up, off the raccoon
 
 (def body

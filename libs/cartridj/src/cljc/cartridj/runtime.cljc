@@ -76,7 +76,8 @@
             [cartridj.mmc1 :as mmc1]
             [cartridj.mmc3 :as mmc3]
             [cartridj.screen :as screen]
-            [cartridj.sound :as sound]))
+            [cartridj.sound :as sound]
+            [cartridj.tall :as tall]))
 
 ;; ---------------------------------------------------------------------------
 ;; The controller
@@ -953,7 +954,7 @@
      [:pla]
      [:rti]]))
 
-(defn- nmi [levels? split]
+(defn- nmi [levels? split tall?]
   [[:label :nmi]
    [:pha] [:txa] [:pha] [:tya] [:pha]   ; the main loop was using these
 
@@ -967,6 +968,9 @@
                   (when levels?
                     [[:lda :column/pending]
                      (gen/when-flag :not-zero (call flush-column))])
+                  (when tall?
+                    [[:lda :tall/pending]
+                     (gen/when-flag :not-zero (call tall/flush-row))])
 
      ;; the queue: entries of address (high, low), count, then the tiles
                   [:bit :ppustatus]
@@ -990,14 +994,18 @@
    ;; bit picks which of the two screens' worth of background (nametables,
    ;; side by side: see `level`) the picture starts in.
    [:bit :ppustatus]
-   (if split
-     (split-scroll split)
-     [[:lda [:+ :camera/x 1]]
-      [:and [:imm 1]]
-      [:ora :rt/ctrl]
-      [:sta :ppuctrl]
-      [:lda :camera/x] [:sta :ppuscroll]
-      [:lda [:imm 0]] [:sta :ppuscroll]])
+   (let [camera (if split
+                  (split-scroll split)
+                  [[:lda [:+ :camera/x 1]]
+                   [:and [:imm 1]]
+                   [:ora :rt/ctrl]
+                   [:sta :ppuctrl]
+                   [:lda :camera/x] [:sta :ppuscroll]
+                   [:lda [:imm 0]] [:sta :ppuscroll]])]
+     (if tall?
+       [[:lda :tall/on]
+        (gen/if-flag :zero camera [(when split mmc3/no-interrupt) tall/show])]
+       camera))
    [:lda :rt/mask] [:sta :ppumask]
 
    [:inc :rt/frame]
@@ -1115,6 +1123,9 @@
                 the level's rows above the line have to repeat every 32 columns (that's
                 checked), and the line should be at the top of a palette's 32-pixel area.
                 Line `line` - 1 should be all one color, as it's drawn partly each way
+    :tall-levels {name level}: a level taller than the screen (see cartridj.tall, which says how
+                to start it). It needs :metatiles too. With :levels as well, the cartridge has to be an
+                :mmc3 one, to change the mirroring between them
     :controllers 1 (default) or 2: with 2, :pad2/held and :pad2/pressed are the second
                 controller's buttons, and see `swap-controllers`
     :overlays   [{:name :doc :draw (fn [variables] shapes)} ...]: things for a
@@ -1122,7 +1133,7 @@
                 (NES.cljs: see nes.inspect.overlay). Passed through as they are
 
   Returns what rom/nrom returns, with :name."
-  [{:keys [name states initial variables tiles sprite-tiles palettes screens levels metatiles tables songs overlays prg-size mapper bank-tables tile-banks fixed split controllers]}]
+  [{:keys [name states initial variables tiles sprite-tiles palettes screens levels metatiles tables songs overlays prg-size mapper bank-tables tile-banks fixed split controllers tall-levels]}]
   (let [states (vec states)
         state-names (mapv first states)
         _ (when-not (some #{initial} state-names)
@@ -1146,6 +1157,7 @@
             (when-not (contains? #{:mmc1 :mmc3} mapper)
               (throw (ex-info ":fixed needs an :mmc1 or :mmc3 cartridge" {}))))
         levels? (boolean (seq levels))
+        tall? (boolean (seq tall-levels))
         _ (when-not (contains? #{nil 1 2} controllers)
             (throw (ex-info (str ":controllers is 1 or 2, not " (pr-str controllers)) {:controllers controllers})))
         _ (when split
@@ -1160,8 +1172,10 @@
                 (throw (ex-info (str "The level " level-name "'s rows above the :split have to repeat every 32 columns: row "
                                      row " doesn't at column " col)
                                 {:level level-name :row row :column col})))))
-        _ (when (and levels? (not metatiles))
-            (throw (ex-info ":levels needs :metatiles too: the map the levels were made from" {})))]
+        _ (when (and tall? levels? (not= :mmc3 mapper))
+            (throw (ex-info ":tall-levels and :levels together need an :mmc3 cartridge" {})))
+        _ (when (and (or tall? levels?) (not metatiles))
+            (throw (ex-info ":levels and :tall-levels need :metatiles too: the map the levels were made from" {})))]
     (assoc (build-cartridge mapper
                             ;; the split's interrupt can come while another bank is switched in
                             [fixed (when split (split-irq))]
@@ -1174,7 +1188,7 @@
                                                (seq songs)
                                                levels?
                                                (= 2 controllers))
-                                    (nmi levels? split)
+                                    (nmi levels? split tall?)
                                     (when-not split irq)
                                     [:label :palettes]
                                     [:db palettes]
@@ -1184,7 +1198,7 @@
                        ;; what's solid, a column at a time (see `solid-at`)
                                        [:label (keyword "solid" (clojure.core/name screen-name))]
                                        [:db (screen/kind-columns (:solid s))]])
-                                    (when levels?
+                                    (when (or levels? tall?)
                                       (let [{:keys [tl tr bl br]} (screen/metatile-tables metatiles)]
                                         [[:label :metatiles/tl] [:db tl]
                                          [:label :metatiles/tr] [:db tr]
@@ -1195,6 +1209,7 @@
                                       [[:label (keyword "level-ids" n)] [:db (:ids l)]
                                        [:label (keyword "level-kinds" n)] [:db (:kinds l)]
                                        [:label (keyword "level-attrs" n)] [:db (:attributes l)]])
+                                    (when tall? (tall/code tall-levels))
                                     (for [[label bytes] tables]
                                       [[:label label] [:db bytes]])
                                     (for [[song-name notes] songs]
@@ -1222,6 +1237,7 @@
                              :memory (memory/allocate (concat (runtime-variables state-names)
                                                               (when (seq songs)
                                                                 [[:music {:at :u16 :start :u16 :wait :u8 :on :bool}]])
+                                                              (when tall? tall/variables)
                                                               (when split
                                                                 [[:split {:x :u8 :side :u8}]])
                                                               (when (= 2 controllers)

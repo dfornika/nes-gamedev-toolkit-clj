@@ -33,7 +33,7 @@
         (chr/tile ["........" "........" "...33..." "..3333.." "..3333.." "...33..." "........" "........"])
         (chr/tile ["........" "..1111.." ".133331." ".1333221" ".1332221" "..11111." "........" "........"])))
 
-(def ^:private characters [:mushroom :acorn :beetle :bee])
+(def ^:private characters [:mushroom :acorn :beetle :bee :fungus])
 
 (def ^:private first-picture
   (zipmap characters (reductions + 0 (map #(count (:frames (art/characters %))) characters))))
@@ -70,7 +70,10 @@
        [:clc] [:adc [:imm 8]] [:sta :draw/right]]
       [(gen/move :draw/right :rt/sx)
        [:clc] [:adc [:imm 8]] [:sta :draw/left]])
-    [:dec :draw/y]                         ; (the PPU draws a sprite one line below the y it's given)
+    ;; on a tall level the picture can start below 0; and the PPU draws a sprite a line below the y it's given
+    [:lda :draw/y] [:clc] [:sbc :tall/fine] [:sta :draw/y]
+    [:cmp [:imm 0xEF]]
+    (gen/when-flag :carry [:rts])          ; off the top or the bottom
     [:lda :draw/picture] [:asl :a] [:asl :a] [:tay]
     [:ldx :rt/oam-next]
     (for [[i [side dy]] (map-indexed vector [[:draw/left 0] [:draw/right 0] [:draw/left 8] [:draw/right 8]])

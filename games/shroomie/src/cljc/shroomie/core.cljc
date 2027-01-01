@@ -1,7 +1,7 @@
 (ns shroomie.core
   "Shroomie: a small, squishy platformer, for one mushroom or two together. They run
   and bounce through a forest eight screens wide, collecting acorns, and home
-  to a mushroom house. Mind the pits, the beetles and the bees (jump on those), and
+  to a mushroom house; and then up the tree it's in, where the bed is. Mind the pits, the beetles and the bees (jump on those), and
   the raccoon: throw your cap at him, and jump on him while he's dizzy.
 
   The art and the map are drawn in resources/assets, at the top of the
@@ -29,6 +29,7 @@
     bricks    cracked ones, to roll through
     raccoon   the one who's in the way
     camera    following them both
+    climb     the second map: up a great tree, with a camera of its own
     title     the title's picture, and what moves on it
     menu      the title, and the screen for when you've won
 
@@ -42,6 +43,7 @@
             [shroomie.bricks :as bricks]
             [shroomie.camera :as camera]
             [shroomie.cap :as cap]
+            [shroomie.climb :as climb]
             [shroomie.forest :as forest]
             [shroomie.menu :as menu]
             [shroomie.mushroom :as mushroom]
@@ -58,13 +60,16 @@
 (def go-home
   (sub/sub
    :go-home
-   "The mushroom in :player has won if he's at the door of the house."
-   [[:lda :player/on-ground]
+   "The mushroom in :player has got through the forest if he's at the door of the house."
+   [[:lda :rt/state] [:cmp [:imm :state/climbing]]
+    (gen/when-flag :equal (call climb/get-there) [:rts])
+    [:lda :player/on-ground]
     (gen/when-flag :not-zero
       (gen/compare16 mushroom/player-x [:imm (- forest/door 4)])
       (gen/when-flag :carry
         (sound/play (:join sounds/sounds))
-        (rt/transition :won)))]))
+        climb/set-out
+        (rt/transition :card)))]))
 
 (def take-turn
   (sub/sub
@@ -80,7 +85,7 @@
         (mushroom/mode= :player/mode :playing         ; (not in a pit)
           (call partner/meet-partner)
           (call things/meet-things)
-          (call raccoon/meet)
+          (call raccoon/meet)                         ; (he's :gone, in the tree)
           (call mushroom/pick-pose)
           (call go-home))
         [:jmp done])
@@ -114,16 +119,17 @@
     :mapper :mmc3
     :controllers 2
     :split {:line 64 :x :far/x}          ; the map's top four rows: the sky and treetops
-    :variables (into [] cat [mushroom/variables pictures/variables camera/variables things/variables bricks/variables raccoon/variables title/variables])
+    :variables (into [] cat [mushroom/variables pictures/variables camera/variables things/variables bricks/variables raccoon/variables title/variables climb/variables])
     :tiles forest/tiles
     :sprite-tiles pictures/sprite-tiles
-    :tile-banks (conj raccoon/tile-banks [:title title/tiles])    ; (his come first: raccoon/show-tiles)
+    :tile-banks (conj raccoon/tile-banks [:title title/tiles] [:tree forest/tree-tiles])    ; (his come first: raccoon/show-tiles)
     :palettes pictures/palettes
     :screens (assoc forest/screens :title title/screen)
     :levels {:forest forest/level}
+    :tall-levels {:climb forest/climb}
     :metatiles forest/metatiles
-    :tables (merge things/tables bricks/tables pictures/tables raccoon/tables title/tables)
-    :songs {:tune sounds/tune}
+    :tables (merge things/tables bricks/tables pictures/tables raccoon/tables title/tables climb/tables)
+    :songs {:tune sounds/tune :climb sounds/climb-tune}
     :initial :title
     :states
     [[:title menu/title]
@@ -154,5 +160,21 @@
                 (call raccoon/draw)
                 (call raccoon/draw-nuts)
                 (call bricks/draw)
+                (call things/draw-things)]}]
+     [:card menu/card]
+     [:climbing
+      {:enter climb/enter
+       :update [(call take-turn)
+                (call mushroom/swap-players)
+                (call take-turn)
+                (call mushroom/swap-players)
+                (call things/update-foes)
+                (call climb/look)
+                (call mushroom/draw-player)
+                (call cap/draw)
+                (call mushroom/swap-players)
+                (call mushroom/draw-player)
+                (call cap/draw)
+                (call mushroom/swap-players)
                 (call things/draw-things)]}]
      [:won menu/won]]}))

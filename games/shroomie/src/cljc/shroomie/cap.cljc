@@ -11,7 +11,6 @@
             [cartridj.runtime :as rt]
             [cartridj.screen :as screen]
             [cartridj.sound :as sound]
-            [shroomie.forest :as forest]
             [shroomie.mushroom :as mushroom]
             [shroomie.pictures :as pictures]
             [shroomie.sounds :refer [sounds]]
@@ -82,12 +81,12 @@
      [(cap= :out
         (gen/add-wide :player/cap-x :player/cap-vx)
         ;; off either end of the map? (off the left is a huge number)
-        (gen/compare16 cap-x [:imm (- forest/level-width 16)])
+        (gen/compare16 cap-x :world/end)
         (gen/when-flag :carry
           [:lda (gen/hi :player/cap-vx)]
           (gen/if-flag :negative
             (gen/move16 cap-x [:imm 0])
-            (gen/move16 cap-x [:imm (- forest/level-width 17)]))
+            [(gen/move16 cap-x :world/end) (gen/dec16 cap-x)])
           turn-back)
         (rt/probe cap-x 8 :player/cap-y 4)
         [:cmp [:imm (screen/kinds :solid)]]

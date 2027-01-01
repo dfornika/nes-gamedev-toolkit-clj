@@ -7,8 +7,10 @@
   (`show-game`)."
   (:require [cartridj.chr :as chr]
             [cartridj.font :as font]
+            [cartridj.mmc3 :as mmc3]
             [cartridj.runtime :as rt]
             [cartridj.screen :as screen]
+            [cartridj.tall :as tall]
             [shroomie.pictures :as pictures]
             [shroomie.raccoon :as raccoon]
             [shroomie.title-art :as picture]
@@ -78,10 +80,10 @@
      [[:label again] [:lda label :x] [:sta :ppudata] [:inx] [:cpx [:imm 32]] [:bne again]])])
 
 (def show "Inside `draw-screen`: the title's tiles and colors, from now on."
-  [(rt/show-tiles :title :mmc3) (load-colors :title-colors)])
+  [(tall/stop (mmc3/mirror :vertical)) (rt/show-tiles :title :mmc3) (load-colors :title-colors)])
 
 (defn show-game "Inside `draw-screen`: the game's." []
-  [(rt/show-tiles nil :mmc3) (load-colors :palettes)])
+  [(tall/stop (mmc3/mirror :vertical)) (rt/show-tiles nil :mmc3) (load-colors :palettes)])
 
 (def put-raccoon
   "He's on the ledge at the right, facing left. (He's put back where he belongs when the game begins.)"
