@@ -10,6 +10,7 @@
   screen doesn't move while he's there."
   (:require [cartridj.chr :as chr]
             [cartridj.mmc3 :as mmc3]
+            [cartridj.pictures :as big-pictures]
             [cartridj.runtime :as rt]
             [cartridj.sound :as sound]
             [shroomie.art :as art]
@@ -54,7 +55,7 @@
            :speed :u16                     ; of a charge, in 256ths of a pixel
            :floor :u8                      ; how far down an acorn of his is gone
            :pose :u8
-           :at :u8 :step :u8 :left :u8}]   ; for drawing him
+           :left :u8}]                     ; for drawing him
    [:hit {:x :u8 :y :u8}]                  ; what might be touching him, on the screen
    [:nut-on [:array nuts :u8]]
    [:nut-x [:array nuts :u8]] [:nut-x-part [:array nuts :u8]]
@@ -84,20 +85,13 @@
            (vec (mapcat (fn [{:keys [tiles]}] (concat (map chr/tile tiles) (repeat (- 64 (count tiles)) chr/blank))) poses))])
         (partition-all 4 pictures-of-them))))
 
-(def ^:private bytes-each "Of a picture, in :boss-sprites: x, y, tile and attributes for each sprite."
-  (* 4 (apply max (map (comp count :sprites) pictures-of-them))))
+(def ^:private width 48)
 
 (def tables
-  (let [offsets (map #(* bytes-each %) (range (count pictures-of-them)))]
-    {:boss-sprites (vec (mapcat (fn [{:keys [sprites]}]
-                                     (take bytes-each (concat (mapcat (fn [[x y tile flips palette]]
-                                                                        [x y (+ first-tile tile) (bit-or flips palette)])
-                                                                      sprites)
-                                                              (repeat 0))))
-                                   pictures-of-them))
-     :boss-counts (mapv (comp count :sprites) pictures-of-them)
-     :boss-low (mapv #(bit-and % 0xFF) offsets)
-     :boss-high (mapv #(bit-shift-right % 8) offsets)}))
+  "Their pictures (see cartridj.pictures). The PPU draws a sprite a line below the y it's given, so these are a line up."
+  (big-pictures/tables :boss (vec (for [{:keys [sprites]} pictures-of-them]
+                                    (vec (for [[x y tile flips palette] sprites]
+                                           [(+ first-tile tile) x (dec y) (bit-or flips palette)]))))))
 
 (def show-tiles
   "Code that switches in the tiles of the picture that was drawn last. It's for the start
@@ -113,38 +107,9 @@
    :draw-boss
    "Draw him. There can be more sprites side by side than the PPU shows (8), so every other frame
   he's drawn from the other end, and what's missing flickers."
-   (let [again (asm/genlabel "sprite")
-         skip (asm/genlabel "past-the-side")]
-     [[:ldy :boss/pose]
-      [:clc]
-      [:lda [:imm [:lo :boss-sprites]]] [:adc :boss-low :y] [:sta :rt/pointer]
-      [:lda [:imm [:hi :boss-sprites]]] [:adc :boss-high :y] [:sta [:+ :rt/pointer 1]]
-      [:lda :boss-counts :y] [:sta :boss/left]
-      (gen/move :boss/at [:imm 0])
-      (gen/move :boss/step [:imm 4])
-      [:lda :rt/frame] [:lsr :a]
-      (gen/when-flag :carry
-        [:ldx :boss/left] [:dex] [:txa] [:asl :a] [:asl :a] [:sta :boss/at]
-        (gen/move :boss/step [:imm 0xFC]))
-      [:ldx :rt/oam-next]
-      [:label again]
-      [:ldy :boss/at]
-      [:lda :boss/flip]
-      (gen/if-flag :zero
-        [:lda [:ind :rt/pointer] :y]
-        [[:lda [:imm 40]] [:sec] [:sbc [:ind :rt/pointer] :y]])
-      [:clc] [:adc (gen/whole :boss/x)]
-      [:bcs skip]
-      [:sta [:+ :oam 3] :x]
-      [:iny] [:lda [:ind :rt/pointer] :y] [:clc] [:adc :boss/y] [:sec] [:sbc [:imm 1]] [:sta :oam :x]
-      [:iny] [:lda [:ind :rt/pointer] :y] [:sta [:+ :oam 1] :x]
-      [:iny] [:lda [:ind :rt/pointer] :y] [:eor :boss/flip] [:sta [:+ :oam 2] :x]
-      [:inx] [:inx] [:inx] [:inx]
-      [:label skip]
-      [:lda :boss/at] [:clc] [:adc :boss/step] [:sta :boss/at]
-      [:dec :boss/left]
-      [:bne again]
-      [:stx :rt/oam-next]])))
+   [[:ldy :boss/pose]
+    (big-pictures/draw :boss {:x (gen/pair (gen/whole :boss/x) [:imm 0]) :y :boss/y :count :boss/left
+                              :flip :boss/flip :width width :flicker? true})]))
 
 (def draw-nuts
   (sub/sub
