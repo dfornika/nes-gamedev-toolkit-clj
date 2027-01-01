@@ -134,8 +134,8 @@ It also writes a before and after picture, and lists the blocks that changed
 most. Check the art's license first: a converted picture is still its artist's.
 
 `clojure -X:convert-sprites` does the same for every frame of an animated character at
-once, with a palette for each 8x8 tile, as sprites can have. Shroomie's raccoon is made
-that way, from a detailed one twice the size: `resources/assets/detailed/finish-raccoon.lua`
+once, with a palette for each 8x8 tile, as sprites can have. Shroomie's raccoon and squirrel are
+made that way, from detailed ones twice the size: `resources/assets/detailed/finish-raccoon.lua`
 has the command.
 
 ## Cartridges

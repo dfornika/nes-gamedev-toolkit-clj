@@ -3,7 +3,7 @@
   (:require [cartridj.runtime :as rt]
             [shroomie.forest :as forest]
             [shroomie.mushroom :as mushroom]
-            [shroomie.raccoon :as raccoon]
+            [shroomie.boss :as boss]
             [zeropage.asm :as asm]
             [zeropage.gen :as gen]
             [zeropage.sub :as sub :refer [call]]))
@@ -41,7 +41,7 @@
       [:jmp done]                            ; nobody to look at
       [:label move]
       ;; until the raccoon's gone it doesn't go past his clearing, and once he's there it stays
-      [:lda :boss/state] [:cmp (raccoon/state :gone)]
+      [:lda :boss/state] [:cmp (boss/state :gone)]
       (gen/when-flag :not-equal
         [:lda :boss/state]
         (gen/if-flag :not-zero

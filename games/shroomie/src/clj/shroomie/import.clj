@@ -8,6 +8,7 @@
     acorn, beetle, bee, fungus, key.aseprite
     raccoon.aseprite              the raccoon, made from detailed/raccoon.aseprite
                                   (detailed/finish-raccoon.lua says how)
+    squirrel.aseprite             the squirrel, from detailed/squirrel.aseprite likewise
     title.png, title.edn          the title picture, made from detailed/title.aseprite
                                   (detailed/build-title.lua says how). They go in
                                   shroomie.title-art
@@ -83,6 +84,8 @@
 
 (def raccoon-palette "Black, gray and white. (His scarf is the red mushroom's red.)" [0x0F 0x00 0x30])
 
+(def squirrel-palette "Black, orange and cream." [0x0F 0x27 0x37])
+
 (defn- lines [indent xs] (str/join (str "\n" (apply str (repeat indent \space))) (map pr-str xs)))
 
 (defn- title
@@ -142,6 +145,8 @@
         [red nut] (map (:palettes sprites) [:mushroom :acorn])
         raccoon (animations/poses {:file (str assets "raccoon.aseprite")
                                    :palettes [red (assoc red 1 0x11) nut raccoon-palette]})
+        squirrel (animations/poses {:file (str assets "squirrel.aseprite")
+                                    :palettes [red (assoc red 1 0x11) nut squirrel-palette]})
         numbers (fn [colors where] (mapv #(nes-color % where) colors))]
     (when (seq unknown)
       (throw (ex-info (str "level.txt, climb.txt or hollow.txt has characters that aren't in forest.txt: " (str/join " " unknown)) {})))
@@ -168,10 +173,12 @@
                                      (str n " {:tags " (pr-str tags) "\n    :frames [" (lines 13 frames) "]}")))
                "})\n\n"
                "(def raccoon-palette " raccoon-palette ")\n\n"
-               "(def raccoon\n  \"As asset-tools.animations/poses gives him: a picture's tiles, and the sprites that make it.\"\n  ["
-               (str/join "\n\n   " (for [{:keys [tiles sprites]} (:poses raccoon)]
+               "(def squirrel-palette " squirrel-palette ")\n\n"
+               (str/join "\n\n" (for [[name who] [["raccoon" raccoon] ["squirrel" squirrel]]] (str
+               "(def " name "\n  \"As asset-tools.animations/poses gives him: a picture's tiles, and the sprites that make it.\"\n  ["
+               (str/join "\n\n   " (for [{:keys [tiles sprites]} (:poses who)]
                                      (str "{:tiles [" (lines 12 tiles) "]\n    :sprites ["
                                           (lines 14 (for [{:keys [x y tile flips palette]} sprites] [x y tile flips palette])) "]}")))
-               "])\n"))
+               "])\n")))))
     (println "Wrote" output "-" (count blocks) "blocks," (count (:tiles sprites)) "sprite tiles, a map" (count (first rows)) "blocks wide, and a raccoon of"
-             (str/join " " (map (comp count :sprites) (:poses raccoon))) "sprites")))
+             (str/join " " (map (comp count :sprites) (:poses raccoon))) "sprites, and a squirrel of" (str/join " " (map (comp count :sprites) (:poses squirrel))))))

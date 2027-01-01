@@ -15,7 +15,8 @@
             [shroomie.levels :as levels]
             [shroomie.mushroom :as mushroom]
             [shroomie.pictures :as pictures]
-            [shroomie.raccoon :as raccoon]
+            [shroomie.squirrel :as squirrel]
+            [shroomie.boss :as boss]
             [shroomie.things :as things]
             [shroomie.title :as title]))
 
@@ -40,7 +41,7 @@
   (poke! m :player/on-ground 0)
   (poke! m :player/late 0))                        ; (he hasn't just run off anything)
 
-(defn- raccoon-state [s] (second (raccoon/state s)))
+(defn- raccoon-state [s] (second (boss/state s)))
 
 (defn- look-at! "The camera's there already." [m x]
   (poke! m :focus/x (bit-and x 0xFF) (bit-shift-right x 8)))
@@ -372,6 +373,7 @@
     (go! m 170 #{} #{})
     (is (= :hollow (state m)))
     (to-room! m (dec (count forest/rooms)))
+    (poke! m :boss/state (raccoon-state :gone))    ; (the squirrel: he has tests of his own)
     (put! m (+ 8 (* 16 forest/bed)) 208)
     (go! m 20 #{} #{})))
 
@@ -413,7 +415,7 @@
 ;; ---------------------------------------------------------------------------
 ;; The raccoon
 
-(defn- raccoon [m] (raccoon/states (peek-at m :boss/state)))
+(defn- raccoon [m] (boss/states (peek-at m :boss/state)))
 (defn- across "Where he is on the screen." [m] (- (x-of m) (word m :camera/x)))
 
 (defn- until!
@@ -955,7 +957,7 @@
 ;; ---------------------------------------------------------------------------
 ;; Down inside it
 
-(defn- toward [m x] (let [d (- x (x-of m))] (cond (> d 2) #{:right} (< d -2) #{:left} :else #{})))
+(defn- toward [m x] (let [d (- (or x (x-of m)) (x-of m))] (cond (> d 2) #{:right} (< d -2) #{:left} :else #{})))
 
 (defn- in-hollow
   "On the third map, in this room, landed, with one playing or two."
@@ -1011,6 +1013,37 @@
         (recur (inc n))))
     (go! m 10 #{} #{} f)))
 
+;; The squirrel: whoever's in the way, it's the same variables
+
+(defn- fight!
+  "As a player would, with the buttons alone: keep away from where he'll land and from where his acorns will, throw a
+  cap at him when he's resting on the floor, and land on him while he's dizzy. Until he's gone, or the mushroom's been
+  hurt, or it's been a minute and a half. How many frames?"
+  [m & [f]]
+  (let [aimed-at (atom {})]                        ; where he was when each acorn was thrown
+    (loop [n 0]
+      (if (or (= :gone (raccoon m)) (not= :playing (mode m :player)) (> n 5400))
+        n
+        (let [x (x-of m), d (- (+ (peek-at m :boss/x 1) 16) x), far (Math/abs d), s (raccoon m)
+              to-him (if (pos? d) :right :left), floor? (= 176 (peek-at m :boss/y))
+              landing (+ 16 (first (squirrel/spots (mod (+ (peek-at m :squirrel/spot) (if (= s :squirrel/leaping) 0 1)) 6))))]
+          (doseq [i [0 1]]
+            (if (zero? (peek-at m :nut-on i)) (swap! aimed-at dissoc i) (swap! aimed-at update i #(or % x))))
+          (go! m 1
+               (cond
+                 (= s :squirrel/dizzy)
+                 (into (if (> far 4) #{to-him} #{}) (when (or (< far 44) (zero? (peek-at m :player/on-ground))) [:a]))
+                 (and floor? (= s :squirrel/sitting) (empty? @aimed-at) (zero? (peek-at m :player/cap)) (<= 42 far 90))
+                 (if (even? (quot n 4)) #{to-him :b} #{to-him})
+                 :else
+                 (toward m (first (sort-by #(Math/abs (- % x))
+                                           (filter (fn [c] (and (every? #(< 32 (Math/abs (- c %))) (vals @aimed-at))
+                                                                (< 56 (Math/abs (- c landing)))
+                                                                (or (not floor?) (< 56 (Math/abs (- c (+ x d)))))))
+                                                   (range 20 224 4))))))
+               #{} f)
+          (recur (inc n)))))))
+
 (defn- play-room!
   "As a player would, with the buttons alone: into the next room."
   [m & [f]]
@@ -1025,7 +1058,7 @@
             (go 90 :jump? false) (walk 100) (go 152 :jump? false))
       4 (do (walk 120) (off-foe! m :bee [76 90] 32 {:hop 30 :back 56 :home 130 :f f})
             (walk 170) (until-foe! m :bee [202 208] f) (go 208 :hop 76) (walk 190) (go 152 :jump? false))
-      5 (do (walk 60)))))
+      5 (do (fight! m f) (go! m 30 #{} #{} f) (walk 60)))))
 
 (deftest the-rooms-can-be-played
   (let [m (in-hollow 0)]
@@ -1129,6 +1162,118 @@
       (walk! m 94)
       (jump! m 24 {:hop hop :glide? #(< 23 %)})
       (is (= [80 2] [(y-of m) (peek-at m :hollow/door)]) (str "up to the key, hopping at " hop)))))
+
+;; ---------------------------------------------------------------------------
+;; The squirrel
+
+(def ^:private bedroom (dec (count forest/rooms)))
+
+(defn- with-the-squirrel
+  "In the bedroom, and he's in this state."
+  ([s] (with-the-squirrel s (playing)))
+  ([s m] (in-hollow bedroom m) (until! m #(= s (raccoon m))) m))
+
+(defn- safe! [m] (poke! m :player/safe 200) (poke! m :partner/safe 200))
+
+(deftest he-goes-round-the-room
+  (let [m (with-the-squirrel :squirrel/waiting), seen (atom [])]
+    (is (= [] (things-of m :acorn)) "he's got the acorns")
+    (go! m 1300 #{} #{} #(do (safe! m)
+                             (when (not= (raccoon m) (first (peek @seen)))
+                               (swap! seen conj [(raccoon m) [(peek-at m :boss/x 1) (peek-at m :boss/y)]]))))
+    (is (= squirrel/spots (take 6 (map second (filter #(= :squirrel/crouching (first %)) @seen)))) "every spot, exactly")
+    (is (= (concat (take 7 (cycle [:squirrel/sitting :squirrel/winding-up :squirrel/thrown]))
+                   (take 7 (cycle [:squirrel/crouching :squirrel/leaping :squirrel/sitting])))
+           (take 14 (drop-while #(not= :squirrel/sitting %) (map first @seen))))))
+  (testing "an acorn lands where he was, and not where he's gone"
+    (let [m (with-the-squirrel :squirrel/winding-up)]
+      (is (until! m #(= :hurt (mode m :player)))))
+    (let [m (with-the-squirrel :squirrel/thrown)]
+      (go! m 30 #{:left} #{})
+      (until! m #(= [0 0] [(peek-at m :nut-on) (peek-at m :nut-on 1)]))
+      (is (= :playing (mode m :player)))))
+  (testing "there's room under a leap, and not where he lands"
+    (doseq [[x fate] [[92 :playing] [60 :hurt]]]
+      (let [m (with-the-squirrel :squirrel/waiting)]
+        (until! m #(do (safe! m) (and (= 1 (peek-at m :squirrel/spot)) (= :squirrel/crouching (raccoon m)))))
+        ;; (when he's over the middle of it)
+        (until! m #(do (safe! m) (and (= :squirrel/leaping (raccoon m)) (= 20 (peek-at m :boss/timer)))))
+        (poke! m :player/safe 0)
+        (put! m (if (= fate :playing) 98 60) 208)
+        (go! m (if (= fate :playing) 4 22) #{} #{})
+        (is (= fate (mode m :player)))))))
+
+(deftest making-him-dizzy
+  (testing "on the floor, where he rests"
+    (let [m (with-the-squirrel :squirrel/waiting)]
+      (until! m #(do (safe! m) (and (= 1 (peek-at m :squirrel/spot)) (= :squirrel/sitting (raccoon m)))))
+      (put! m 70 208) (go! m 3 #{:right} #{}) (go! m 2 #{:b} #{})
+      (is (until! m #(= :squirrel/dizzy (raccoon m))))
+      (is (= [128 176] [(peek-at m :boss/x 1) (peek-at m :boss/y)]))
+      (put! m 130 208) (poke! m :player/safe 0) (go! m 10 #{} #{})
+      (is (= :playing (mode m :player)) "and he's harmless")))
+  (testing "on a ledge, with a jump and a hop and a throw: off he comes"
+    (let [m (with-the-squirrel :squirrel/sitting)]
+      (safe! m)
+      (put! m 150 110) (go! m 2 #{:right} #{}) (go! m 2 #{:b :right} #{})
+      (is (until! m #(= :squirrel/knocked-off (raccoon m))))
+      (is (until! m #(= :squirrel/dizzy (raccoon m))))
+      (is (= [128 176] [(peek-at m :boss/x 1) (peek-at m :boss/y)]) "on the floor")))
+  (testing "but not in the air"
+    (let [m (with-the-squirrel :squirrel/waiting)]
+      (until! m #(do (safe! m) (= :squirrel/leaping (raccoon m))))
+      (put! m 130 120) (go! m 2 #{:right} #{}) (go! m 2 #{:b :right} #{})
+      (let [states (atom #{})]
+        (go! m 30 #{} #{} #(swap! states conj (raccoon m)))
+        (is (not-any? #{:squirrel/dizzy :squirrel/knocked-off} @states))))))
+
+(deftest beating-the-squirrel
+  (testing "with the buttons, from any of these moments"
+    (doseq [wait [0 23 46]]
+      (let [m (in-hollow bedroom)]
+        (go! m wait #{} #{})
+        (fight! m)
+        (is (= [:gone :playing 3] [(raccoon m) (mode m :player) (peek-at m :boss/hits)])))))
+  (testing "the bed and the acorns are his until then"
+    (let [m (with-the-squirrel :squirrel/sitting), bed (+ 8 (* 16 forest/bed))]
+      (put! m bed 208) (go! m 20 #{} #{} #(safe! m))
+      (is (= :hollow (state m)))
+      (put! m 20 208)
+      (poke! m :boss/hits 2) (poke! m :boss/timer 100)
+      (poke! m :boss/state (raccoon-state :squirrel/dizzy)) (poke! m :boss/x 0 128) (poke! m :boss/y 176)
+      (put! m 144 120)
+      (is (until! m #(= :squirrel/squashed (raccoon m))))
+      (is (until! m #(= :gone (raccoon m))))
+      (is (= 2 (count (things-of m :acorn))))
+      (put! m bed 208) (go! m 20 #{} #{})
+      (is (= :won (state m))))))
+
+(deftest losing-to-the-squirrel
+  (testing "alone, he's as he was"
+    (let [m (with-the-squirrel :squirrel/winding-up)]
+      (poke! m :boss/hits 2)
+      (is (until! m #(= :hurt (mode m :player))))
+      (is (until! m #(= :playing (mode m :player))))
+      (is (= [:squirrel/waiting 0 0 0] (into [(raccoon m)] (map #(apply peek-at m %) [[:boss/hits] [:nut-on] [:nut-on 1]]))))))
+  (testing "if the other's still there, the fight goes on"
+    (let [m (with-the-squirrel :squirrel/winding-up (both))]
+      (poke! m :boss/hits 2)
+      (poke! m :player/mode 2)
+      (until! m #(do (poke! m :partner/safe 200) (= :playing (mode m :player))))
+      (is (= 2 (peek-at m :boss/hits))))))
+
+(deftest the-squirrel-with-two
+  (let [m (with-the-squirrel :squirrel/arriving (both)), late (atom 0)]
+    (dotimes [i 1500]
+      (safe! m)
+      (when (#{:squirrel/squashed} (raccoon m)) (poke! m :boss/hits 1))      ; (he isn't to go)
+      (go! m 1 (if (even? (quot i 8)) #{:b :left} #{:a}) (if (odd? (quot i 8)) #{:b :right} #{:a})
+           #(when (zero? (peek-at m :rt/ready)) (swap! late inc))))
+    (is (= 0 @late)))
+  (testing "there are sprites enough: for the count, two mushrooms and their caps, two acorns and him (they've landed before he leaps)"
+    (let [leap (- (squirrel/pose :leap) (squirrel/pose :stand))]
+      (doseq [[i {:keys [sprites]}] (map-indexed vector art/squirrel)]
+        (is (<= (+ 6 (* 4 (+ 2 2 (if (= i leap) 0 2))) (count sprites)) 64) (str "picture " i))))))
 
 (deftest hopping-off-his-cap
   (let [height (fn [hop] (let [m (in-hollow 0), top (atom 255), caps (atom #{}), hops (atom 0), was (atom 0)]
@@ -1354,9 +1499,9 @@
               :climbing (do (is (= :gone (raccoon m)))
                             (is (= (second (forest/climb-starts part)) (quot (height m (y-of m)) 16)))
                             (is (= (count forest/climb-acorns) (count (things-of m :acorn)))))
-              :hollow (do (is (= :gone (raccoon m)))
+              :hollow (do (is (= (if (= part bedroom) :squirrel/waiting :gone) (raccoon m)))
                           (is (= (* 15 part) (peek-at m :tall/top)))
-                          (is (= (count (filter #(= :acorn (first %)) (:things (forest/rooms part)))) (count (things-of m :acorn))))))
+                          (is (= (if (= part bedroom) 0 (count (filter #(= :acorn (first %)) (:things (forest/rooms part))))) (count (things-of m :acorn))))))
             (press! m :select) (go! m 20 #{} #{})
             (press! m :down)))
         (is (= 0 (choice m)) "round to the first")

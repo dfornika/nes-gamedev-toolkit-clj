@@ -6,7 +6,7 @@
             [shroomie.forest :as forest]
             [shroomie.mushroom :as mushroom]
             [shroomie.pictures :as pictures]
-            [shroomie.raccoon :as raccoon]
+            [shroomie.boss :as boss]
             [shroomie.sounds :refer [sounds]]
             [shroomie.things :as things]
             [shroomie.title :as title]
@@ -74,7 +74,7 @@
   (-> (idle-screen :title [title/show (rt/banked-background :title)] [152 130] choose-players (call title/move)
                    (if next (rt/when-pressed :start (rt/transition next)) begin))
       (update :enter conj title/put-raccoon)
-      (update :update #(into [raccoon/show-tiles] %))))
+      (update :update #(into [boss/show-tiles] %))))
 
 (def tables
   {:words-card (words/table [[7 9 "HOME AT LAST? NO:"] [5 12 "HIS BED IS UP THE TREE"]])
