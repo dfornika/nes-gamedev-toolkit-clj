@@ -63,7 +63,7 @@
 ;; ---------------------------------------------------------------------------
 ;; His pictures
 
-(def ^:private pose {:stand 0 :wind-up 1 :throw 2 :run 3 :dizzy 5 :squashed 7})
+(def pose {:stand 0 :wind-up 1 :throw 2 :run 3 :dizzy 5 :squashed 7})
 
 (def ^:private first-tile 192)
 

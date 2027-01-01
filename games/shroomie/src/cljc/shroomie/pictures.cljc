@@ -24,7 +24,11 @@
              :let [drawn (map bit-or (take 8 tile) (drop 8 tile))]]
          (vec (concat drawn drawn)))))     ; in color 3, the lightest
 
-(def sprite-tiles (into digits (map chr/tile) art/sprite-tiles))
+(def spore "The number of a tile with a dot in it, for the title." (+ (count digits) (count art/sprite-tiles)))
+
+(def sprite-tiles
+  (conj (into digits (map chr/tile) art/sprite-tiles)
+        (chr/tile ["........" "........" "...33..." "..3333.." "..3333.." "...33..." "........" "........"])))
 
 (def ^:private characters [:mushroom :acorn :beetle :bee])
 

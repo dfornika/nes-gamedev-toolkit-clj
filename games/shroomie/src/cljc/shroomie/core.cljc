@@ -28,6 +28,7 @@
     things    acorns and enemies
     raccoon   the one who's in the way
     camera    following them both
+    title     the title's picture, and what moves on it
     menu      the title, and the screen for when you've won
 
   At the REPL: (play! (shroomie.core/build)). Left and Right to run, A to jump (hold
@@ -46,6 +47,7 @@
             [shroomie.raccoon :as raccoon]
             [shroomie.sounds :as sounds]
             [shroomie.things :as things]
+            [shroomie.title :as title]
             [zeropage.asm :as asm]
             [zeropage.gen :as gen]
             [zeropage.sub :as sub :refer [call]]))
@@ -109,15 +111,15 @@
     :mapper :mmc3
     :controllers 2
     :split {:line 64 :x :far/x}          ; the map's top four rows: the sky and treetops
-    :variables (into [] cat [mushroom/variables pictures/variables camera/variables things/variables raccoon/variables])
+    :variables (into [] cat [mushroom/variables pictures/variables camera/variables things/variables raccoon/variables title/variables])
     :tiles forest/tiles
     :sprite-tiles pictures/sprite-tiles
-    :tile-banks raccoon/tile-banks
+    :tile-banks (conj raccoon/tile-banks [:title title/tiles])    ; (his come first: raccoon/show-tiles)
     :palettes pictures/palettes
-    :screens forest/screens
+    :screens (assoc forest/screens :title title/screen)
     :levels {:forest forest/level}
     :metatiles forest/metatiles
-    :tables (merge things/tables pictures/tables raccoon/tables)
+    :tables (merge things/tables pictures/tables raccoon/tables title/tables)
     :songs {:tune sounds/tune}
     :initial :title
     :states
@@ -128,7 +130,7 @@
                (gen/move16 :focus/x mushroom/player-x)
                (gen/move :boss/state (raccoon/state :waiting))
                (call camera/look)
-               (rt/draw-screen (rt/level :forest))
+               (rt/draw-screen (title/show-game) (rt/level :forest))
                (call raccoon/put-back)
                (rt/play-song :tune)]
        :update [raccoon/show-tiles

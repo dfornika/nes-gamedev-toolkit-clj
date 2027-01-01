@@ -1,6 +1,6 @@
 (ns shroomie.forest
   "The forest: the background's tiles and blocks, the map and who starts where on it, and
-  the title's screen and the last one. All from shroomie.art."
+  the last screen. All from shroomie.art."
   (:require [cartridj.chr :as chr]
             [cartridj.font :as font]
             [cartridj.objects :as objects]
@@ -102,5 +102,4 @@
            "################"]}))
 
 (def screens
-  {:title (clearing [[12 10 "SHROOMIE"] [12 14 "1 PLAYER"] [12 16 "2 PLAYERS"]])
-   :won   (clearing [[9 9 "HOME AT LAST!"] [8 12 "ACORNS"] [18 12 (str "OF " (count acorns))] [11 16 "PRESS START"]])})
+  {:won   (clearing [[9 9 "HOME AT LAST!"] [8 12 "ACORNS"] [18 12 (str "OF " (count acorns))] [11 16 "PRESS START"]])})

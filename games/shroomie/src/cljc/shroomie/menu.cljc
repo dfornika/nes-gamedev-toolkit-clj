@@ -5,34 +5,37 @@
             [cartridj.sound :as sound]
             [shroomie.mushroom :as mushroom]
             [shroomie.pictures :as pictures]
+            [shroomie.raccoon :as raccoon]
             [shroomie.sounds :refer [sounds]]
             [shroomie.things :as things]
+            [shroomie.title :as title]
             [zeropage.gen :as gen]
             [zeropage.sub :as sub :refer [call]]))
 
-(def draw-waiting
+(defn- draw-waiting "A subroutine, `label`, that draws them `x` and `x2` across." [label x x2]
   (sub/sub
-   :draw-waiting
-   "The mushrooms standing in the middle of a screen: the second only if there is one."
+   label
+   "The mushrooms standing there waiting: the second only if there is one."
    [(call mushroom/pick-pose)
-    (gen/move :rt/sx [:imm 120])
+    (gen/move :rt/sx [:imm x])
     (call mushroom/draw-shroomie)
     (call mushroom/swap-players)
     [:lda :player/mode]
     (gen/when-flag :not-zero
       (call mushroom/pick-pose)
-      (gen/move :rt/sx [:imm 98])
+      (gen/move :rt/sx [:imm x2])
       (call mushroom/draw-shroomie))
     (call mushroom/swap-players)]))
 
 (defn- idle-screen
-  "A screen with the mushrooms standing on it. `update` is what else happens there."
-  [name & update]
+  "A screen with the mushrooms standing on it, `x` and `x2` across. `colors` is the code that
+  switches in its tiles and colors, and `update` is what else happens there."
+  [name colors [x x2] & update]
   {:enter [(call mushroom/put-at-start)
            (gen/move :player/safe [:imm 0])
            (gen/move :partner/safe [:imm 0])
-           (rt/draw-screen (rt/background name))]
-   :update [(call draw-waiting)
+           (rt/draw-screen colors (rt/background name))]
+   :update [(call (draw-waiting (keyword (str (clojure.core/name name) "-waiting")) x x2))
             update]})
 
 (def ^:private choose-players
@@ -48,13 +51,13 @@
      (sound/play (:join sounds))
      (gen/move :partner/mode (mushroom/mode :playing)))
    ;; an acorn points at it
-   (gen/move :draw/y [:imm 108])
+   (gen/move :draw/y [:imm 84])
    [:lda :partner/mode]
-   (gen/when-flag :not-zero (gen/move :draw/y [:imm 124]))
+   (gen/when-flag :not-zero (gen/move :draw/y [:imm 100]))
    (gen/move :draw/picture [:imm (pictures/picture :acorn)])
    (gen/move :draw/palette [:imm 2])
    (gen/move :draw/flip [:imm 0])
-   (gen/move :rt/sx [:imm 74])
+   (gen/move :rt/sx [:imm 124])
    (call pictures/draw-picture)])
 
 (def ^:private begin
@@ -63,10 +66,13 @@
     (gen/move :checkpoint [:imm 0])
     (rt/transition :playing)))
 
-(def title (idle-screen :title choose-players begin))
+(def title
+  (-> (idle-screen :title title/show [152 130] choose-players (call title/move) begin)
+      (update :enter conj title/put-raccoon)
+      (update :update #(into [raccoon/show-tiles] %))))
 
 (def won
-  (update (idle-screen :won
+  (update (idle-screen :won (title/show-game) [120 98]
                        (rt/sprite-text 120 95 (for [i [0 1]] [[:lda [:+ :found i]]]) 2)
                        (rt/when-pressed :start (rt/transition :title)))
           :enter #(vector (rt/stop-music) %)))
