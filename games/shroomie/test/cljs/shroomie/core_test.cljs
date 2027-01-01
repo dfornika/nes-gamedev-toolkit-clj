@@ -6,12 +6,15 @@
             [nes.cartridge :as cartridge]
             [nes.machine :as machine]
             [cartridj.frames :as frames]
+            [cartridj.palette :as palette]
             [cartridj.runtime :as rt]
             [cartridj.screen :as screen]
             [cartridj.tall :as tall]
             [shroomie.core :as shroomie]
             [shroomie.art :as art]
+            [shroomie.climb :as climb]
             [shroomie.forest :as forest]
+            [shroomie.hollow :as hollow]
             [shroomie.levels :as levels]
             [shroomie.mushroom :as mushroom]
             [shroomie.pictures :as pictures]
@@ -1453,6 +1456,27 @@
         (go! m 20 #{:right :down :a} #{:right :down :a} check))
       (is (> @furthest 600))
       (is (= 0 @late)))))
+
+(defn- closest-colors
+  "With an emulator's palette, every color of a block on a map next to one that's ever behind it:
+  [[how far apart, the block, its color, what's behind] ...], the most alike first."
+  [table]
+  (let [in-palette (into {} art/background-palettes)
+        apart (fn [a b] (Math/sqrt (apply + (map #(* (- %1 %2) (- %1 %2)) (table a) (table b)))))]
+    (sort (distinct
+           (for [[rows behind] {art/rows [art/backdrop]
+                                art/climb-rows (distinct (:climb-sky climb/tables))
+                                art/hollow-rows (:hollow-dark hollow/tables)}
+                 ch (distinct (apply concat rows))
+                 :let [{:keys [palette pixels]} (art/blocks ch)]
+                 n (distinct (apply concat pixels)) :when (not= n ".")
+                 sky behind
+                 :let [color (nth (in-palette palette) (dec (js/parseInt n)))]]
+             [(Math/round (apart color sky)) ch color sky])))))
+
+(deftest colors-stay-apart
+  (doseq [[what table] {"jsnes" palette/rgb-palette-jsnes "Aseprite" palette/rgb-palette-aseprite "arcade" palette/rgb-palette-arcade}]
+    (is (= [] (take-while #(< (first %) 30) (closest-colors table))) (str "no two alike with " what "'s palette"))))
 
 (deftest the-sky-has-to-repeat
   (let [rows (update (vec art/rows) 0 #(str (subs % 0 40) "cd" (subs % 42)))

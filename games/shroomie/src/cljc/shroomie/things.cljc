@@ -241,10 +241,10 @@
                     [:sta :draw/y]
                     (call pictures/draw-picture)])]
      [(still :acorn)
-      (gen/move :rt/sx [:imm 12])
-      [:lda :tall/fine] [:clc] [:adc [:imm 12]] [:sta :draw/y]     ; (this stays where it is)
+      (gen/move :rt/sx [:imm 20])                       ; (inside the walls, in the hollow)
+      [:lda :tall/fine] [:clc] [:adc [:imm 16]] [:sta :draw/y]     ; (this stays where it is)
       (call pictures/draw-picture)
-      (rt/sprite-text 31 16 (for [i [0 1]] [[:lda [:+ :found i]]]) 2)
+      (rt/sprite-text 39 20 (for [i [0 1]] [[:lda [:+ :found i]]]) 2)
       (objects/each-rotating pool
         (here
          (rt/on-screen thing-x
