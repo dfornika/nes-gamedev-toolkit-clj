@@ -22,18 +22,20 @@
     forest    the background, the map, and where everything starts
     pictures  the sprites' tiles and colors, and drawing one
     mushroom  how a mushroom moves and looks
+    cap       throwing his cap
     partner   what two of them do for each other
     things    acorns and enemies
     camera    following them both
     menu      the title, and the screen for when you've won
 
   At the REPL: (play! (shroomie.core/build)). Left and Right to run, A to jump (hold
-  it for higher, and while falling to float down under his cap), Down to crouch. The title asks for one player or two; and
+  it for higher, and while falling to float down under his cap), B to throw it, Down to crouch. The title asks for one player or two; and
   Start on controller 2 joins in, at any time. Land on
   the other mushroom to be thrown high."
   (:require [cartridj.runtime :as rt]
             [cartridj.sound :as sound]
             [shroomie.camera :as camera]
+            [shroomie.cap :as cap]
             [shroomie.forest :as forest]
             [shroomie.menu :as menu]
             [shroomie.mushroom :as mushroom]
@@ -54,6 +56,8 @@
       (gen/when-flag :not-zero [:dec :player/safe])
       (mushroom/mode= :player/mode :playing
         (call mushroom/move-shroomie)
+        (call cap/throw-cap)
+        (call cap/fly)
         (mushroom/mode= :player/mode :playing         ; (not in a pit)
           (call partner/meet-partner)
           (call things/meet-things)
@@ -63,6 +67,7 @@
         (call mushroom/pick-pose)
         (gen/add16 :player/vy [:imm (gen/fixed (:gravity mushroom/physics))])
         (gen/add16 :player/y :player/vy)
+        (call cap/fly)
         [:lda (gen/hi :player/vy)]
         (gen/when-flag :positive
           [:lda (gen/whole :player/y)] [:cmp [:imm 224]]
@@ -114,8 +119,10 @@
                 (call things/update-foes)
                 (call camera/look)
                 (call mushroom/draw-player)
+                (call cap/draw)
                 (call mushroom/swap-players)
                 (call mushroom/draw-player)
+                (call cap/draw)
                 (call mushroom/swap-players)
                 (call things/draw-things)]}]
      [:won menu/won]]}))

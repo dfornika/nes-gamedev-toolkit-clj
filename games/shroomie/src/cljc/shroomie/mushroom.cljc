@@ -41,6 +41,9 @@
 
 (def mode (into {} (map (fn [[n k]] [k [:imm n]])) modes))
 
+(def caps "Where his cap is. See shroomie.cap." {0 :on 1 :out 2 :back})
+(def cap (into {} (map (fn [[n k]] [k [:imm n]])) caps))
+
 (def ^:private player-fields
   (array-map :x :u16.8 :y :u8.8 :vx :s8.8 :vy :s8.8
              :on-ground :bool
@@ -52,9 +55,12 @@
              :safe :u8                     ; for this long nothing hurts him (and he blinks)
              :thrown :bool                 ; going up, but not from a jump of his own
              :gliding :bool                ; falling slowly, under his cap
+             :cap [:enum caps]             ; thrown: on its way out, or back
+             :cap-x :u16.8 :cap-y :u8 :cap-vx :s8.8
+             :throwing :u8                 ; counts down through a throw
              :palette :u8))
 
-(def ^:private player-size 19)             ; bytes
+(def ^:private player-size 27)             ; bytes
 
 (def variables
   [[:player player-fields {:doc "The mushroom whose turn it is: the first, except during the second's turn"}]
@@ -85,22 +91,37 @@
 (def pose
   "Shroomie's pictures."
   (into {:stand (pictures/picture :mushroom :idle 0) :walk (pictures/picture :mushroom :walk 0)
-         :glide (pictures/picture :mushroom :glide 0)}
+         :glide (pictures/picture :mushroom :glide 0)
+         :wind-up (pictures/picture :mushroom :throw 0) :whip (pictures/picture :mushroom :throw 1)}
         (map-indexed (fn [i p] [p (pictures/picture :mushroom :jump i)])
                      [:crouch :spring :rise :float :fall :splat :rebound :settle])))
 
+(def ^:private bareheaded
+  "From a picture to the same one without his cap. (There are none of these for gliding, or throwing.)"
+  (- (pictures/picture :mushroom :bare 0) (pictures/picture :mushroom :idle 0)))
+
+(def throw-frames "How long a throw takes." 18)
+(def whip-frames "How much of that is after he's let go." 8)
 (def splat-frames 16)
 (def ^:private soft-landing-frames 10)      ; down from a glide: not flat, just a wobble
 
 (def pick-pose
   (sub/sub
    :pick-pose
-   "Choose Shroomie's picture (:player/pose). Uses A."
+   "Choose Shroomie's picture (:player/pose). Uses A and X."
    (let [chosen (asm/genlabel "chosen")
          walk (asm/genlabel "walk")
          up (asm/genlabel "up")
+         throwing (asm/genlabel "throwing")
          show (fn [p] [[:lda [:imm (pose p)]] [:jmp chosen]])]
      [(mode= :player/mode :hurt (show :splat))
+      [:lda :player/throwing]
+      (gen/when-flag :not-zero
+        [:cmp [:imm (inc whip-frames)]]
+        (gen/if-flag :carry
+          [:lda [:imm (pose :wind-up)]]
+          [:lda [:imm (pose :whip)]])
+        [:jmp throwing])
       [:lda :player/on-ground]
       (gen/when-flag :zero
         ;; in the air: stretched when he's going fast, round at the top.
@@ -147,6 +168,9 @@
       [:lda :rt/frame] (repeat 2 [:lsr :a]) [:and [:imm 3]]     ; 4 frames each
       [:clc] [:adc [:imm (pose :walk)]]
       [:label chosen]
+      [:ldx :player/cap]
+      (gen/when-flag :not-zero [:clc] [:adc [:imm bareheaded]])
+      [:label throwing]
       [:sta :player/pose]])))
 
 (def draw-shroomie
@@ -193,6 +217,7 @@
                (gen/move16 :player/vy [:imm 0])
                [:lda [:imm 0]]
                [:sta :player/facing] [:sta :player/landed] [:sta :player/timer] [:sta :player/thrown]
+               [:sta :player/cap] [:sta :player/throwing]
                (gen/move :player/on-ground [:imm 1])
                (gen/move :player/safe [:imm 60])])]
      [(call swap-players)
@@ -213,6 +238,7 @@
         no (asm/genlabel "not-gliding")
         done (asm/genlabel "glided")]
     [[:lda :player/on-ground] [:bne no]
+     [:lda :player/cap] [:ora :player/throwing] [:bne no]
      [:lda :pad/held] [:and [:imm (hw/buttons :a)]] [:beq no]
      [:lda (gen/hi :player/vy)] [:bmi no]             ; still going up
      (gen/compare16 :player/vy [:imm (gen/fixed glide-speed)]) [:bcc no]
