@@ -64,5 +64,5 @@ A level six screens wide, which scrolls.
 
 [Source](https://github.com/dfornika/nes-gamedev-toolkit-clj/blob/main/games/shroomie/src/cljc/shroomie/core.cljc).
 One player or two at once, with one camera, and a sky that scrolls slower than the forest (on an
-MMC3 cartridge). Its art and animations come straight from Aseprite files. It's not in
+MMC3 cartridge). Down and A rolls, through cracked bricks, and A again leaps out of it. Its art and animations come straight from Aseprite files. It's not in
 NES.cljs's list yet, so build it yourself.

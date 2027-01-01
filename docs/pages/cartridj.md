@@ -157,4 +157,10 @@ and the sky looks further away. The level's rows up there have to repeat every 3
 columns, and the build tells you if they don't.
 
 In an `:mmc3` game, write `(rt/show-tiles :cave :mmc3)` to change tile sets.
+
+Most MMC3 boards also have 8 KB of RAM. A level up to 240 columns wide can be copied there
+when it starts, and then it can change as you play: `rt/changeable-level`, `rt/when-block`,
+`rt/change-block` and `rt/redraw-column`. Shroomie's cracked bricks (`shroomie.bricks`)
+work this way.
+
 Battery saves aren't supported on either chip yet.

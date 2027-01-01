@@ -55,12 +55,22 @@
 ;; ---------------------------------------------------------------------------
 ;; Meeting them
 
+(def ^:private knock-out
+  (sub/sub
+   :knock-out
+   "A cap, or a rolling mushroom, has hit the enemy in slot X."
+   [(gen/with-operand :lda (thing :timer))
+    (gen/when-flag :zero
+      (gen/move (thing :timer) [:imm 24])
+      (sound/play (:stomp sounds)))]))
+
 (def meet-foe
   (sub/sub
    :meet-foe
-   "The mushroom in :player is touching the enemy in slot X: squash it if he's landing on it, or be hurt."
+   "The mushroom in :player is touching the enemy in slot X: squash it if he's rolling, or landing on it, or be hurt."
    [(gen/with-operand :lda (thing :timer))
     (gen/when-flag :zero                   ; (not squashed already)
+      (mushroom/when-rolling (call knock-out) [:rts])
       (mushroom/when-landing-on (thing :y)
         [(gen/move (thing :timer) [:imm 24])
          (mushroom/throw-up (:stomp-speed mushroom/physics))
@@ -85,15 +95,6 @@
             {:acorn (collect)
              :beetle (call meet-foe)
              :bee (call meet-foe)}))))]))
-
-(def ^:private knock-out
-  (sub/sub
-   :knock-out
-   "A cap has hit the enemy in slot X."
-   [(gen/with-operand :lda (thing :timer))
-    (gen/when-flag :zero
-      (gen/move (thing :timer) [:imm 24])
-      (sound/play (:stomp sounds)))]))
 
 (def meet-cap
   (sub/sub

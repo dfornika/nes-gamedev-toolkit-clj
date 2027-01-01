@@ -12,6 +12,9 @@
    :acorn {:channel :pulse2 :hz 1180 :duty 1 :decay 2}
    :stomp {:channel :pulse1 :hz 420 :duty 2 :decay 3
            :sweep {:period 1 :shift 2 :up? false}}
+   :roll  {:channel :pulse1 :hz 240 :duty 0 :decay 5
+           :sweep {:period 1 :shift 5 :up? true}}       ; off he goes
+   :smash {:channel :noise :pitch 11 :decay 4}
    :hurt  {:channel :pulse1 :hz 300 :duty 3 :decay 6
            :sweep {:period 2 :shift 3 :up? false}}
    :join  {:channel :pulse2 :hz 660 :duty 2 :decay 5}

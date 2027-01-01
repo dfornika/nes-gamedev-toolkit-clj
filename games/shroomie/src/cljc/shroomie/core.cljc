@@ -26,17 +26,20 @@
     cap       throwing his cap
     partner   what two of them do for each other
     things    acorns and enemies
+    bricks    cracked ones, to roll through
     raccoon   the one who's in the way
     camera    following them both
     title     the title's picture, and what moves on it
     menu      the title, and the screen for when you've won
 
   At the REPL: (play! (shroomie.core/build)). Left and Right to run, A to jump (hold
-  it for higher, and while falling to float down under his cap), B to throw it, Down to crouch. The title asks for one player or two; and
+  it for higher, and while falling to float down under his cap), B to throw it, Down to crouch.
+  Down and A rolls, through enemies and cracked bricks, and A again leaps out of it. The title asks for one player or two; and
   Start on controller 2 joins in, at any time. Land on
   the other mushroom to be thrown high."
   (:require [cartridj.runtime :as rt]
             [cartridj.sound :as sound]
+            [shroomie.bricks :as bricks]
             [shroomie.camera :as camera]
             [shroomie.cap :as cap]
             [shroomie.forest :as forest]
@@ -111,7 +114,7 @@
     :mapper :mmc3
     :controllers 2
     :split {:line 64 :x :far/x}          ; the map's top four rows: the sky and treetops
-    :variables (into [] cat [mushroom/variables pictures/variables camera/variables things/variables raccoon/variables title/variables])
+    :variables (into [] cat [mushroom/variables pictures/variables camera/variables things/variables bricks/variables raccoon/variables title/variables])
     :tiles forest/tiles
     :sprite-tiles pictures/sprite-tiles
     :tile-banks (conj raccoon/tile-banks [:title title/tiles])    ; (his come first: raccoon/show-tiles)
@@ -119,7 +122,7 @@
     :screens (assoc forest/screens :title title/screen)
     :levels {:forest forest/level}
     :metatiles forest/metatiles
-    :tables (merge things/tables pictures/tables raccoon/tables title/tables)
+    :tables (merge things/tables bricks/tables pictures/tables raccoon/tables title/tables)
     :songs {:tune sounds/tune}
     :initial :title
     :states
@@ -130,7 +133,7 @@
                (gen/move16 :focus/x mushroom/player-x)
                (gen/move :boss/state (raccoon/state :waiting))
                (call camera/look)
-               (rt/draw-screen (title/show-game) (rt/level :forest))
+               (rt/draw-screen (title/show-game) (rt/level :forest) bricks/start)
                (call raccoon/put-back)
                (rt/play-song :tune)]
        :update [raccoon/show-tiles
@@ -141,6 +144,7 @@
                 (call things/update-foes)
                 (call raccoon/act)
                 (call camera/look)
+                (call bricks/mend)
                 (call mushroom/draw-player)
                 (call cap/draw)
                 (call mushroom/swap-players)
@@ -149,5 +153,6 @@
                 (call mushroom/swap-players)
                 (call raccoon/draw)
                 (call raccoon/draw-nuts)
+                (call bricks/draw)
                 (call things/draw-things)]}]
      [:won menu/won]]}))

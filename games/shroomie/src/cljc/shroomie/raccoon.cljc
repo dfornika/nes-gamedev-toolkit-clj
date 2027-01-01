@@ -406,6 +406,19 @@
           (sound/play (:stomp sounds))
           (go-to :dizzy 150))))]))
 
+(def ^:private bump
+  "Rolling into him does him no harm, nor the mushroom, who bounces back off."
+  [(gen/move :player/rolling (mushroom/roll :leaping))
+   (gen/move16 :player/vy [:imm (gen/fixed (- (:bump-speed mushroom/physics)))])
+   (gen/move :player/thrown [:imm 1])
+   [:lda :player/facing]
+   (gen/if-flag :zero
+     (gen/move16 :player/vx [:imm (gen/fixed -1.5)])
+     (gen/move16 :player/vx [:imm (gen/fixed 1.5)]))
+   [:lda :player/safe] [:cmp [:imm 30]]
+   (gen/when-flag :no-carry (gen/move :player/safe [:imm 30]))       ; time to get clear
+   (sound/play (:stomp sounds))])
+
 (def meet
   (sub/sub
    :meet-raccoon
@@ -440,6 +453,7 @@
       [:label beside]
       [:lda :boss/state] [:cmp (state :dizzy)]
       (gen/when-flag :equal [:jmp done])               ; he's harmless now
+      (mushroom/when-rolling bump [:jmp done])
       [:label hurt]
       (call mushroom/be-hurt)
       [:label done]])))

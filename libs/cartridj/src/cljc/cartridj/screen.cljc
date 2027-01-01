@@ -211,6 +211,12 @@
   [metatiles]
   (vec (sort (keys metatiles))))
 
+(defn metatile-number
+  "What number the metatile called `name` has, in a level's :ids."
+  [metatiles name]
+  (or ((zipmap (metatile-order metatiles) (range)) name)
+      (throw (ex-info (str "There's no metatile " (pr-str name)) {:metatile name}))))
+
 (defn metatile-tables
   "The metatiles as tables indexed by their numbers: {:tl [...] :tr [...]
   :bl [...] :br [...]} (tile numbers, `tile-base` added)."

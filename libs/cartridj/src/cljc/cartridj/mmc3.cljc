@@ -15,7 +15,8 @@
   up, so don't switch banks both in an interrupt (the NMI handler is one) and
   outside it. (The runtime's own handlers don't switch any.)
 
-  Some boards have RAM at $6000 too. That isn't here yet.
+  - most boards have 8 KB of RAM at $6000 too: see `turn-on-ram`. (Keeping it with a
+    battery isn't here yet.)
 
   See https://www.nesdev.org/wiki/MMC3, `mmc3`, and cartridj.runtime/program's :mapper."
   (:require [zeropage.asm :as asm]
@@ -27,6 +28,7 @@
 (def ^:private bank-select 0x8000)
 (def ^:private bank-data 0x8001)
 (def ^:private mirroring-register 0xA000)
+(def ^:private ram-protect 0xA001)
 (def ^:private irq-latch 0xC000)
 (def ^:private irq-reload 0xC001)
 (def ^:private irq-off 0xE000)
@@ -101,6 +103,13 @@
    [:lda [:imm 0]]
    switch-bank
    [:rts]])
+
+(def ram "Where the cartridge's RAM is, once `turn-on-ram` has run: 8 KB." 0x6000)
+
+(def turn-on-ram
+  "Code that makes the cartridge's RAM readable and writable. What's in it to begin with
+  could be anything. Uses A."
+  [[:lda [:imm 0x80]] [:sta ram-protect]])
 
 (defn- mirroring-bit [mirroring]
   (or ({:vertical 0 :horizontal 1} mirroring)

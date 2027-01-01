@@ -578,6 +578,69 @@
      [:bne again]
      (gen/move :scroll/on [:imm 1])]))
 
+(defn changeable-level
+  "Inside `draw-screen`, right after (level name): copy the level's map from the ROM to RAM
+  at address `ram`, and use that from now on, so that `change-block` can change it. `a-level` is
+  the level itself (from cartridj.screen/level). It takes 32 bytes for each column of
+  blocks, more than the NES has to spare, so it has to be the cartridge's RAM: see
+  cartridj.mmc3/turn-on-ram. Starting the level again puts everything back. Uses A, X and Y."
+  [name {:keys [columns]} ram]
+  (let [n (clojure.core/name name)
+        size (* 16 columns)]
+    (when (> (* 2 size) 8192)
+      (throw (ex-info (str "The level " n " is too wide to keep in 8 KB of RAM: " columns " columns") {:columns columns})))
+    [(for [[from to] [["level-kinds" ram] ["level-ids" (+ ram size)]]
+           :let [again (asm/genlabel "copy-level")]]
+       [(gen/move16 :rt/pointer [:imm (keyword from n)])
+        (gen/move16 :rt/cursor [:imm to])
+        [:ldx [:imm (quot size 256)]]
+        [:ldy [:imm 0]]
+        [:label again]
+        [:lda [:ind :rt/pointer] :y] [:sta [:ind :rt/cursor] :y]
+        [:iny]
+        [:bne again]
+        [:inc [:+ :rt/pointer 1]] [:inc [:+ :rt/cursor 1]]
+        [:dex]
+        [:bne again]])
+     (gen/move16 :rt/map [:imm ram])
+     (gen/move16 :scroll/ids [:imm (+ ram size)])]))
+
+(defn when-block
+  "On a `changeable-level`: run `body` if the block at the pixel `dx` right and `dy` down from
+  x, y (as for `probe`) is the one numbered `number` (see cartridj.screen/metatile-number).
+  At the start of `body`, `change-block` can change it. Uses A and Y, not X."
+  [{:keys [columns]} number [x dx y dy] & body]
+  [(probe x dx y dy)
+   ;; the metatile numbers are after the kinds, in the same order
+   [:lda [:+ :rt/cursor 1]] [:clc] [:adc [:imm (quot columns 16)]] [:sta [:+ :rt/cursor 1]]
+   [:lda [:ind :rt/cursor] :y]
+   [:cmp [:imm number]]
+   (gen/when-flag :equal body)])
+
+(defn change-block
+  "First thing inside `when-block`: make the block the one numbered `number`, of `kind` (:empty,
+  :solid...). The picture isn't changed until `redraw-column`. Afterwards A is which column it's in.
+  (It keeps its old palette.)"
+  [{:keys [columns]} number kind]
+  [[:lda [:imm number]] [:sta [:ind :rt/cursor] :y]
+   [:lda [:+ :rt/cursor 1]] [:sec] [:sbc [:imm (quot columns 16)]] [:sta [:+ :rt/cursor 1]]
+   [:lda [:imm (screen/kinds kind)]] [:sta [:ind :rt/cursor] :y]
+   [:lda [:+ :rt/px 1]] [:asl :a] [:asl :a] [:asl :a] [:asl :a] [:sta :rt/temp]
+   [:lda :rt/px] [:lsr :a] [:lsr :a] [:lsr :a] [:lsr :a] [:ora :rt/temp]])
+
+(defn redraw-column
+  "Draw the level's column of blocks numbered `column` (an operand, one near the camera) again, at the
+  next vertical blank, and run `then`. There's only time for one column a frame, so if
+  the camera's moving needs it this does nothing, and should be tried again. Put it
+  after the camera has moved (`follow`), and once in an :update. Uses A, X and Y."
+  [column & then]
+  [(call ring-start)
+   [:cmp :scroll/left]
+   (gen/when-flag :equal
+                  [[:lda column] [:sta :column/col]
+                   (call prepare-column)
+                   then])])
+
 (defn follow
   "Point the camera at the level position `x` (16 bits: gen/pair or
   gen/wide), less `offset` pixels: so whatever's at x appears `offset`

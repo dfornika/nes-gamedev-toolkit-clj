@@ -50,7 +50,8 @@
    "B starts a throw, if he has his cap on. :player/throwing counts down through it: he
   leans back, lets go, and his arm's out for a moment after."
    [(rt/when-pressed :b
-      [:lda :player/cap] [:ora :player/throwing]
+      [:lda :player/rolling] [:and [:imm 1]]         ; (he's wrapped up in it)
+      [:ora :player/cap] [:ora :player/throwing]
       (gen/when-flag :zero
         (gen/move :player/throwing [:imm mushroom/throw-frames])
         (gen/move :player/gliding [:imm 0])))

@@ -26,9 +26,12 @@
 
 (def spore "The number of a tile with a dot in it, for the title." (+ (count digits) (count art/sprite-tiles)))
 
+(def chip "The number of a tile with a bit of brick in it." (inc spore))
+
 (def sprite-tiles
   (conj (into digits (map chr/tile) art/sprite-tiles)
-        (chr/tile ["........" "........" "...33..." "..3333.." "..3333.." "...33..." "........" "........"])))
+        (chr/tile ["........" "........" "...33..." "..3333.." "..3333.." "...33..." "........" "........"])
+        (chr/tile ["........" "..1111.." ".133331." ".1333221" ".1332221" "..11111." "........" "........"])))
 
 (def ^:private characters [:mushroom :acorn :beetle :bee])
 
