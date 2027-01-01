@@ -33,8 +33,7 @@
                                (bit-and 0xFF (Math/round (double (- (* 3 t) (* 0.16 t t))))))))})
 
 (defn start
-  "Inside draw-screen: draw this level, with all its bricks. (It's the forest or the rooftops, which are as wide as each
-  other: so they're at the same places in the RAM, and everything here does for both.)"
+  "Inside draw-screen: draw this level, the forest or the rooftops, with all its bricks."
   [name level]
   [mmc3/turn-on-ram
    (rt/banked-level name level mmc3/ram)
@@ -46,8 +45,8 @@
    :smash-bricks
    "If the mushroom in :player is rolling into a cracked brick, it breaks, and so does one on top of it."
    (let [in-front (fn [dy & body]
-                    (rt/when-block forest/level cracked [(gen/wide :smash/at) 0 (gen/whole :player/y) dy]
-                      (rt/change-block forest/level nothing :empty)
+                    (rt/when-block cracked [(gen/wide :smash/at) 0 (gen/whole :player/y) dy]
+                      (rt/change-block nothing :empty)
                       body))]
      [[:lda :scroll/on]                    ; (there are none on the other maps, which are in the RAM now)
       (gen/when-flag :zero [:rts])
@@ -89,15 +88,16 @@
     (gen/when-flag :not-zero
       [:dec :smash/timer]
       (rt/on-screen (gen/wide :smash/x)
-        [:ldx :rt/oam-next]
-        [:ldy :smash/timer]
-        (for [[i [dx dy]] (map-indexed vector [[0 0] [8 0] [0 8] [8 8]])
-              :let [at (fn [field] [:+ :oam (+ (* 4 i) field)])]]
-          [[:lda :smash/y] [:clc] [:adc [:imm dy]] [:sec] [:sbc :smash-rise :y] [:sta (at 0) :x]
-           [:lda [:imm pictures/chip]] [:sta (at 1) :x]
-           [:lda [:imm 2]] [:sta (at 2) :x]
-           (if (zero? dx)
-             [[:lda :rt/sx] [:clc] [:adc :smash/timer] [:sec] [:sbc [:imm pieces-frames]]]
-             [[:lda :rt/sx] [:clc] [:adc [:imm (+ dx pieces-frames)]] [:sec] [:sbc :smash/timer]])
-           [:sta (at 3) :x]])
-        [:txa] [:clc] [:adc [:imm 16]] [:sta :rt/oam-next]))]))
+        (rt/when-room 4
+          [:ldx :rt/oam-next]
+          [:ldy :smash/timer]
+          (for [[i [dx dy]] (map-indexed vector [[0 0] [8 0] [0 8] [8 8]])
+                :let [at (fn [field] [:+ :oam (+ (* 4 i) field)])]]
+            [[:lda :smash/y] [:clc] [:adc [:imm dy]] [:sec] [:sbc :smash-rise :y] [:sta (at 0) :x]
+             [:lda [:imm pictures/chip]] [:sta (at 1) :x]
+             [:lda [:imm 2]] [:sta (at 2) :x]
+             (if (zero? dx)
+               [[:lda :rt/sx] [:clc] [:adc :smash/timer] [:sec] [:sbc [:imm pieces-frames]]]
+               [[:lda :rt/sx] [:clc] [:adc [:imm (+ dx pieces-frames)]] [:sec] [:sbc :smash/timer]])
+             [:sta (at 3) :x]])
+          [:txa] [:clc] [:adc [:imm 16]] [:sta :rt/oam-next])))]))

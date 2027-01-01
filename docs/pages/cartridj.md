@@ -183,3 +183,12 @@ when it starts, and then it can change as you play: `rt/changeable-level`, `rt/w
 work this way.
 
 Battery saves aren't supported on either chip yet.
+
+## Crowds, and changes of color
+
+The NES draws 64 sprites. If a game might ask for more, draw what matters most first and put
+`rt/when-room` round the rest: `(rt/when-room 4 (rt/metasprite x y bat))` leaves the bat out when
+there's no room, instead of drawing it over the first sprites.
+
+`(rt/load-colors :night-colors)`, inside `rt/draw-screen`, changes all the palettes to those in one of
+your `:tables`.

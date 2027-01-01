@@ -1,9 +1,9 @@
 (ns hello.core-test
   "Runs the hello ROM's program on the ClojureScript CPU by itself, with
-  zeropage.harness standing in for the rest of the console."
+  cartridj.harness standing in for the rest of the console."
   (:require [cljs.test :refer [deftest is testing]]
             [hello.core :as hello]
-            [zeropage.harness :as harness]
+            [cartridj.harness :as harness]
             [nes.rom]))
 
 (defn- at* [m name] (get (:symbols m) name))

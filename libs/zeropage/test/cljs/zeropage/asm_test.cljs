@@ -31,3 +31,10 @@
   (testing "code that never returns is caught"
     (is (thrown-with-msg? js/Error #"Still running"
                           (harness/run-routine [[:label :forever] [:jmp :forever]] {:max-cycles 1000})))))
+(deftest memory-has-names
+  (let [m (assoc (harness/machine [0xEA] 0x8000) :symbols {:n 0x10} :labels {:start 0x8000})]
+    (harness/poke-at! m :n 0xFE 0xFF 7)
+    (is (= [0xFE 7 0xEA] [(harness/peek-at m :n) (harness/peek-at m :n 2) (harness/peek-at m :start)]))
+    (is (= [0xFE 0xFF 7] (harness/bytes-at m 0x10 3)))
+    (is (= [0xFFFE -2 0x07FF] [(harness/word-at m :n) (harness/signed-word-at m :n) (harness/signed-word-at m 0x11)]))
+    (is (thrown-with-msg? js/Error #"nothing called :m" (harness/poke-at! m :m 1)))))

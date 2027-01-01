@@ -2,8 +2,8 @@
   "The fourth map: the mushroom village's rooftops, by moonlight. Its tiles, blocks and colors, and who starts
   where on it, all from shroomie.art. What goes on there is in shroomie.chase.
 
-  It's a level like the forest, and exactly as wide, so what works there works here: the
-  camera, and cracked bricks. Those are even the same block, with the same number (`tiles` has another picture of them in
+  It's a level like the forest, and exactly as wide, so the camera, and how far anybody can go, are the same
+  there and here. So are cracked bricks: they're even the same block, with the same number (`tiles` has another picture of them in
   the same place), since it's the number that shroomie.bricks looks for.
 
   :checkpoint says which of the two maps it is, as well as where they start: `here` and up is this one."
