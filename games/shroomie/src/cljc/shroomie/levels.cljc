@@ -7,6 +7,7 @@
   (:require [cartridj.hardware :as hw]
             [cartridj.runtime :as rt]
             [cartridj.sound :as sound]
+            [shroomie.boss :as boss]
             [shroomie.climb :as climb]
             [shroomie.forest :as forest]
             [shroomie.menu :as menu]
@@ -86,7 +87,7 @@
      (gen/if-flag :no-carry
        [(part :checkpoint)
         (rt/transition :playing)]
-       [(gen/move :boss/state (raccoon/state :gone))
+       [(gen/move :boss/state (boss/state :gone))
         [:lda :levels/choice] [:cmp [:imm (first-of :hollow)]]
         (gen/if-flag :no-carry
           [(climb/set-out)

@@ -28,6 +28,8 @@
     things    acorns and enemies
     bricks    cracked ones, to roll through
     raccoon   the one who's in the way
+    squirrel  the one who's in the bedroom
+    boss      what those two have in common
     camera    following them both
     climb     the second map: up a great tree, with a camera of its own
     hollow    the third: down inside it, through trapdoors
@@ -44,6 +46,7 @@
   the other mushroom to be thrown high."
   (:require [cartridj.runtime :as rt]
             [cartridj.sound :as sound]
+            [shroomie.boss :as boss]
             [shroomie.bricks :as bricks]
             [shroomie.camera :as camera]
             [shroomie.cap :as cap]
@@ -57,6 +60,7 @@
             [shroomie.pictures :as pictures]
             [shroomie.raccoon :as raccoon]
             [shroomie.sounds :as sounds]
+            [shroomie.squirrel :as squirrel]
             [shroomie.things :as things]
             [shroomie.title :as title]
             [zeropage.asm :as asm]
@@ -93,7 +97,8 @@
         (mushroom/mode= :player/mode :playing         ; (not in a pit)
           (call partner/meet-partner)
           (call things/meet-things)
-          (call raccoon/meet)                         ; (he's :gone, in the tree)
+          (call raccoon/meet)                         ; (these do nothing when they aren't there)
+          (call squirrel/meet)
           (call mushroom/pick-pose)
           (call go-home))
         [:jmp done])
@@ -139,16 +144,16 @@
    :mapper :mmc3
    :controllers 2
    :split {:line 64 :x :far/x}          ; the map's top four rows: the sky and treetops
-   :variables (into [] cat [mushroom/variables pictures/variables camera/variables things/variables bricks/variables raccoon/variables title/variables climb/variables hollow/variables])
+   :variables (into [] cat [mushroom/variables pictures/variables camera/variables things/variables bricks/variables boss/variables squirrel/variables title/variables climb/variables hollow/variables])
    :tiles forest/tiles
    :sprite-tiles pictures/sprite-tiles
-   :tile-banks (conj raccoon/tile-banks [:title title/tiles] [:tree forest/tree-tiles])    ; (his come first: raccoon/show-tiles)
+   :tile-banks (conj boss/tile-banks [:title title/tiles] [:tree forest/tree-tiles])    ; (his come first: boss/show-tiles)
    :palettes pictures/palettes
    :screens (assoc forest/screens :title (-> title/screen (dissoc :solid) (assoc :bank :pictures)))
    :levels {:forest forest/level}
    :tall-levels {:climb forest/climb :hollow forest/hollow}
    :metatiles forest/metatiles
-   :tables (merge menu/tables things/tables bricks/tables pictures/tables raccoon/tables title/tables climb/tables hollow/tables)
+   :tables (merge menu/tables things/tables bricks/tables pictures/tables boss/tables squirrel/tables title/tables climb/tables hollow/tables)
    :songs {:tune sounds/tune :climb sounds/climb-tune :hollow sounds/hollow-tune}
    :initial :title
    :states
@@ -157,12 +162,12 @@
      {:enter [(call mushroom/put-at-start)
               (call things/bring-foes-back)
               (gen/move16 :focus/x mushroom/player-x)
-              (gen/move :boss/state (raccoon/state :waiting))
+              (gen/move :boss/state (boss/state :waiting))
               (call camera/look)
               (rt/draw-screen (title/show-game) bricks/start)
               (call raccoon/put-back)
               (rt/play-song :tune)]
-      :update [raccoon/show-tiles
+      :update [boss/show-tiles
                (call take-turn)
                (call mushroom/swap-players)
                (call take-turn)
@@ -178,7 +183,7 @@
                (call cap/draw)
                (call mushroom/swap-players)
                (call raccoon/draw)
-               (call raccoon/draw-nuts)
+               (call boss/draw-nuts)
                (call bricks/draw)
                (call things/draw-things)]}]
     [:card (menu/card :card :climbing)]

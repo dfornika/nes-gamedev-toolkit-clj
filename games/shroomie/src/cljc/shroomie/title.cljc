@@ -13,6 +13,7 @@
             [cartridj.tall :as tall]
             [shroomie.pictures :as pictures]
             [shroomie.raccoon :as raccoon]
+            [shroomie.boss :as boss]
             [shroomie.title-art :as picture]
             [zeropage.asm :as asm]
             [zeropage.gen :as gen]
@@ -87,7 +88,7 @@
 
 (def put-raccoon
   "He's on the ledge at the right, facing left. (He's put back where he belongs when the game begins.)"
-  [(gen/move :boss/state (raccoon/state :standing))
+  [(gen/move :boss/state (boss/state :standing))
    (gen/move :boss/pose [:imm 0])
    (gen/move16 :boss/x [:imm (gen/fixed 200)])
    (gen/move :boss/y [:imm 112])

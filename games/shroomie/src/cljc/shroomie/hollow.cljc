@@ -6,6 +6,9 @@
   hurt. But whoever's hurt is back at the top of the room in a third of a second, and if that's everyone, the
   room's as it was: the key's back, and any acorn from it, since they only count once they're out.
 
+  The last is the bedroom, which has no trapdoor, but a squirrel (shroomie.squirrel). Its acorns are
+  his until he's beaten, and so's the bed.
+
   It's one of cartridj.tall's levels, and `climb` has what moves the window."
   (:require [cartridj.mmc3 :as mmc3]
             [cartridj.objects :as objects]
@@ -13,11 +16,13 @@
             [cartridj.screen :as screen]
             [cartridj.sound :as sound]
             [cartridj.tall :as tall]
+            [shroomie.boss :as boss]
             [shroomie.cap :as cap]
             [shroomie.climb :as climb]
             [shroomie.forest :as forest]
             [shroomie.mushroom :as mushroom]
             [shroomie.sounds :refer [sounds]]
+            [shroomie.squirrel :as squirrel]
             [shroomie.things :as things]
             [shroomie.title :as title]
             [zeropage.gen :as gen]
@@ -67,12 +72,22 @@
       (objects/by-type things/pool {:beetle (objects/remove-it things/pool) :bee (objects/remove-it things/pool)}))
     (climb/spawn-from :hollow-foes [[:ldx :hollow/room] [:ldy :hollow-foes-from :x]])]))
 
+(def ^:private bring-things
+  (sub/sub
+   :bring-room-things
+   "What's in the room, beside enemies."
+   [(climb/spawn-from :hollow-places [[:ldx :hollow/room] [:ldy :hollow-places-from :x]])]))
+
 (def ^:private fill-room
   (sub/sub
    :fill-room
    "Put what belongs in the room there, and nothing else. What's found by now is theirs to keep."
    [(objects/clear things/pool)
-    (climb/spawn-from :hollow-places [[:ldx :hollow/room] [:ldy :hollow-places-from :x]])
+    [:lda :hollow/room] [:cmp [:imm last-room]]
+    (gen/if-flag :equal
+      squirrel/begin
+      [(gen/move :boss/state (boss/state :gone))
+       (call bring-things)])
     (call bring-foes-back)
     (gen/move :hollow/found :found)
     (gen/move [:+ :hollow/found 1] [:+ :found 1])]))
@@ -178,6 +193,8 @@
         (gen/when-flag :zero (call fall-through))
         [:rts])
       [:lda :hollow/room] [:cmp [:imm last-room]]
+      (gen/when-flag :not-equal [:rts])
+      [:lda :boss/state] [:cmp (boss/state :gone)]
       (gen/when-flag :equal
         [:lda :player/on-ground]
         (gen/when-flag :not-zero
@@ -185,6 +202,14 @@
           (gen/when-close [(gen/lo mushroom/player-x) (gen/whole :player/y)] [[:imm (+ 8 (* 16 forest/bed))] [:imm 208]] 8
             (sound/play (:join sounds))
             (rt/transition :won)))))]))
+
+(def ^:private win-acorns
+  "The squirrel's gone, without his acorns."
+  [[:lda :boss/state] [:cmp (boss/state :squirrel/beaten)]
+   (gen/when-flag :equal
+     (gen/move :boss/state (boss/state :gone))
+     (sound/play (:join sounds))
+     (call bring-things))])
 
 ;; ---------------------------------------------------------------------------
 ;; The state
@@ -226,7 +251,8 @@
 (defn update-with
   "`take-turn` is a frame for the mushroom in :player."
   [take-turn]
-  [[:lda :hollow/falling]
+  [boss/show-tiles
+   [:lda :hollow/falling]
    (gen/if-flag :not-zero
      (call fall)
      [unlock
@@ -238,7 +264,9 @@
         take-turn
         (call look-round))
       (call mushroom/swap-players)
-      (call things/update-foes)])
+      (call things/update-foes)
+      (call squirrel/act)
+      win-acorns])
    (climb/paint-sky :hollow/room :hollow-dark)
    (call mushroom/draw-player)
    (call cap/draw)
@@ -246,4 +274,5 @@
    (call mushroom/draw-player)
    (call cap/draw)
    (call mushroom/swap-players)
-   (call things/draw-things)])
+   (call things/draw-things)
+   (call squirrel/draw)])
