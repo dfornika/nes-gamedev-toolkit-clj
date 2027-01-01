@@ -70,13 +70,8 @@
    (write-register 0xE000)
    [:rts]])
 
-(defn- pad-bank
-  "`bytes` filled out with $FF to a whole 16 KB bank, or an error if they
-  don't fit."
-  [bytes label]
-  (when (> (count bytes) rom/prg-bank-size)
-    (throw (ex-info (str "Bank " (pr-str label) " is " (count bytes) " bytes: a bank holds " rom/prg-bank-size) {:bank label})))
-  (into (vec bytes) (repeat (- rom/prg-bank-size (count bytes)) 0xFF)))
+(defn- pad-bank [bytes label]
+  (rom/pad-bank bytes label rom/prg-bank-size))
 
 (defn mmc1
   "Assemble a program and pack it into an MMC1 cartridge (mapper 1).
@@ -151,20 +146,8 @@
       (throw (ex-info (str (count banks) " banks and the code's need " wanted " in all, but :prg-banks is " prg-banks) {})))
     (when-let [clash (some #(when (contains? symbols %) %) (keys (:symbols memory)))]
       (throw (ex-info (str clash " is both a variable and one of the :symbols") {:name clash})))
-    (let [symbols (merge symbols (:symbols memory)
-                         (into {} (map-indexed (fn [i [n _]] [(keyword "bank" (name n)) (+ i first-number)]) banks)))
-          assembled (vec (for [[i [n forms]] (map-indexed vector banks)
-                               :let [{:keys [bytes labels]} (asm/assemble forms {:org 0x8000 :symbols symbols})]]
-                           {:name n :number (+ i first-number) :bytes (pad-bank bytes n) :size (count bytes) :labels labels}))
-          owner (reduce (fn [seen {:keys [name labels]}]
-                          (reduce (fn [seen label]
-                                    (if-let [other (get seen label)]
-                                      (throw (ex-info (str "The label " label " is in both bank " other " and bank " name) {:label label}))
-                                      (assoc seen label name)))
-                                  seen (remove asm/generated-label? (keys labels))))
-                        {} assembled)
-          ;; (only the labels the code can use: the generated ones are each bank's own)
-          symbols (merge symbols (into {} (comp (mapcat :labels) (remove (comp asm/generated-label? key))) assembled))
+    (let [{assembled :banks :keys [owner symbols]}
+          (rom/switchable-banks banks first-number rom/prg-bank-size (merge symbols (:symbols memory)))
           control (bit-or 0x0C (if (= mirroring :vertical) 2 3)   ; last bank fixed
                           (if tile-banks? 0x10 0))                ; tiles 4 KB at a time, or all 8
           linked (sub/link code)

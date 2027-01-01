@@ -1,0 +1,251 @@
+(ns cartridj.mmc3-test
+  "An MMC3 cartridge, built by cartridj.mmc3/mmc3 and run on NES.cljs's
+  console and its MMC3, which counts lines as the chip does."
+  (:require [cljs.test :refer [deftest is testing]]
+            [nes.machine :as machine]
+            [nes.cartridge :as cartridge]
+            [nes.ppu.memory :as memory]
+            [zeropage.sub :as sub]
+            [cartridj.chr :as chr]
+            [cartridj.hardware :as hw]
+            [cartridj.mmc3 :as mmc3]
+            [cartridj.runtime :as rt]
+            [cartridj.screen :as screen]))
+
+(def program
+  "Asks for an interrupt 100 lines down, and turns the picture, which is all red, gray there."
+  {:code [[:label :reset]
+          [:ldx [:imm 0x40]] [:stx :apu-frame]
+          [:ldx [:imm 0xFF]] [:txs]
+          [:label :warm-1] [:bit :ppustatus] [:bpl :warm-1]
+          [:label :warm-2] [:bit :ppustatus] [:bpl :warm-2]
+          [:lda [:imm 0x3F]] [:sta :ppuaddr] [:lda [:imm 0]] [:sta :ppuaddr]
+          [:lda [:imm 0x16]] [:sta :ppudata]
+          [:lda [:imm 0]] [:sta :ppuaddr] [:sta :ppuaddr]
+          [:lda [:imm 0x88]] [:sta :ppuctrl]
+          [:cli]
+          [:label :done] [:jmp :done]
+          [:label :nmi]
+          [:lda [:imm 0x1E]] [:sta :ppumask]
+          (mmc3/interrupt-after 100)
+          [:rti]
+          [:label :irq]
+          [:pha]
+          mmc3/no-interrupt
+          [:inc 0x10]
+          [:lda [:imm 0x1F]] [:sta :ppumask]
+          [:pla]
+          [:rti]
+          ;; the first byte of each 8 KB of program
+          [:org 0xA000] [:db 0xB1]
+          [:org 0xC000] [:db 0xC2]
+          [:org 0xE000] [:db 0xD3]]
+   :vectors {:nmi :nmi :reset :reset :irq :irq}
+   :symbols hw/registers
+   :chr (vec (repeat 8192 0))})
+
+(defn- running
+  ([] (running (mmc3/mmc3 program)))
+  ([built]
+   (let [m (machine/create (js/Uint8Array.from (clj->js (:rom built))))]
+     (dotimes [_ 6] (machine/frame! m))
+     m)))
+
+(defn- ram [m addr] (aget ^js (:ram m) addr))
+
+(defn- picture-of [m] (machine/picture! m (js/Uint32Array. (* 256 240))))
+
+(deftest the-file
+  (let [{:keys [rom prg labels]} (mmc3/mmc3 program)]
+    (is (= (+ 16 32768 8192) (count rom)))
+    (is (= [2 1 0x40] (subvec (vec rom) 4 7)) "32 KB of program, 8 KB of tiles, mapper 4")
+    (is (= [0xB1 0xC2 0xD3] (map #(nth prg %) [0x2000 0x4000 0x6000])))
+    (is (<= 0xE000 (:mmc3-reset labels)) "it starts in the bank that's always there")
+    (is (= rom (:rom (mmc3/mmc3 program))) "building twice gives the same bytes")))
+
+(deftest the-banks-are-in-order
+  (let [m (running)]
+    (is (= [0xB1 0xC2 0xD3] (map #(machine/peek-cpu m %) [0xA000 0xC000 0xE000])))))
+
+(deftest it-interrupts-at-the-line
+  (let [m (running)
+        pixels (machine/picture! m (js/Uint32Array. (* 256 240)))
+        row (fn [y] (set (for [x (range 256)] (aget pixels (+ x (* 256 y))))))
+        before (aget ^js (:ram m) 0x10)]
+    (machine/frame! m)
+    (is (= (inc before) (aget ^js (:ram m) 0x10)) "once a picture")
+    (is (= 1 (count (row 98)) (count (row 101))))
+    (is (= (row 0) (row 98)) "nothing changes before the line")
+    (is (not= (row 98) (row 101)) "and it has after")
+    (is (= (row 101) (row 239)))))
+
+
+;; ---------------------------------------------------------------------------
+;; Switching banks
+
+(def banked
+  "`peek-bank` leaves the first byte of the bank numbered in A at $20 + X."
+  (assoc program
+         :code [[:label :reset]
+                [:ldx [:imm 0xFF]] [:txs]
+                (for [[i bank] (map-indexed vector [0 :bank/red :bank/green :bank/blue])]
+                  [[:lda [:imm bank]] [:ldx [:imm i]] [:jsr :peek-bank]])
+                [:lda [:imm 3]] [:sta 0x30]
+                [:label :done] [:jmp :done]
+                [:label :nmi] [:rti]
+                [:label :irq] [:rti]]
+         :fixed [[:label :peek-bank]
+                 mmc3/switch-bank
+                 [:lda 0x8000] [:sta 0x20 :x]
+                 [:lda [:imm 0]] mmc3/switch-bank
+                 [:rts]]
+         :banks [[:red [[:label :red-data] [:db 0x11]]]
+                 [:green [[:label :green-data] [:db 0x22]]]
+                 [:blue [[:label :blue-data] [:db 0x33]]]]))
+
+(deftest banks-switch
+  (let [{:keys [rom banks labels] :as built} (mmc3/mmc3 banked)
+        m (running built)]
+    (is (= [[:red 2] [:green 3] [:blue 4]] (map (juxt :name :number) banks)))
+    (is (= (+ 16 (* 8 8192) 8192) (count rom)) "seven banks, rounded up to eight")
+    (is (<= 0xC000 (:peek-bank labels)) "what switches banks isn't in the part that's switched")
+    (is (= [(nth (:prg built) 0) 0x11 0x22 0x33] (map #(ram m %) (range 0x20 0x24))))
+    (is (= 3 (ram m 0x30)) "and the program carried on")))
+
+(deftest the-most-banks
+  (let [banks (for [i (range 60)] [(keyword (str "b" i)) [[:db (+ 100 i)]]])
+        m (running (mmc3/mmc3 (assoc banked
+                                     :banks banks
+                                     :code [[:label :reset]
+                                            [:ldx [:imm 0xFF]] [:txs]
+                                            [:lda [:imm :bank/b0]] [:ldx [:imm 0]] [:jsr :peek-bank]
+                                            [:lda [:imm :bank/b59]] [:ldx [:imm 1]] [:jsr :peek-bank]
+                                            [:label :done] [:jmp :done]
+                                            [:label :nmi] [:rti]
+                                            [:label :irq] [:rti]])))]
+    (is (= [100 159] [(ram m 0x20) (ram m 0x21)]))
+    (is (thrown-with-msg? js/Error #"4, 8, 16, 32 or 64" (mmc3/mmc3 (assoc banked :banks (conj banks [:more [[:db 1]]])))))))
+
+(deftest tiles-switch
+  (let [;; 32 pieces of 1 KB, each all its own number
+        chr (vec (mapcat #(repeat 1024 %) (range 32)))
+        showing (fn [code]
+                  (let [m (running (mmc3/mmc3 (assoc program :chr chr
+                                                     :code [[:label :reset] [:ldx [:imm 0xFF]] [:txs]
+                                                            code
+                                                            [:label :done] [:jmp :done]
+                                                            [:label :nmi] [:rti]
+                                                            [:label :irq] [:rti]])))]
+                    (mapv #(memory/video-read (:cart m) (* 1024 %)) (range 8))))]
+    (is (= [0 1 2 3 4 5 6 7] (showing [])) "at reset, the first 8 KB")
+    (is (= [20 21 22 23 4 5 6 7] (showing [[:lda [:imm 5]] (sub/call mmc3/select-tiles)])))
+    (is (= [0 1 30 31 4 5 6 7] (showing [[:lda [:imm 30]] (mmc3/switch-tiles 0x0800)])))
+    (is (= [0 1 2 3 4 17 6 9] (showing [[:lda [:imm 17]] (mmc3/switch-tiles 0x1400)
+                                        [:lda [:imm 9]] (mmc3/switch-tiles 0x1C00)])))
+    (is (thrown-with-msg? js/Error #"Tiles are switched at" (mmc3/switch-tiles 0x0400)))))
+
+(deftest mirroring
+  (doseq [wanted [:vertical :horizontal]]
+    (is (= wanted (cartridge/current-mirroring (:cart (running (mmc3/mmc3 (assoc program :mirroring wanted)))) :other)))))
+
+;; ---------------------------------------------------------------------------
+;; A whole game on one: cartridj.runtime
+
+(def ^:private solid (chr/tile (repeat 8 "11111111")))
+(def ^:private stripes (chr/tile (repeat 8 "1.2.3.1.")))
+(def ^:private metatiles {:air {:tiles [0 0 0 0]} :post {:tiles [1 2 1 2] :palette 0}})
+
+(def ^:private level-rows
+  ;; posts every 8 columns in the top three rows, and every 5 in the rest
+  (vec (for [row (range 15)]
+         (apply str (for [col (range 48)]
+                      (cond (< row 3) (if (zero? (mod col 8)) "#" ".")
+                            (= row 3) "."
+                            :else (if (zero? (mod col 5)) "#" ".")))))))
+
+(def ^:private game
+  {:name "split.nes"
+   :mapper :mmc3
+   :split {:line 64 :x :far/x}
+   :variables [[:far {:x :u16}] [:copied-a [:array 4 :u8]] [:copied-b [:array 4 :u8]]]
+   :tiles [chr/blank solid stripes]
+   :sprite-tiles [solid]
+   :tile-banks [[:other [solid chr/blank chr/blank]]]
+   :palettes (vec (take 32 (cycle [0x0F 0x16 0x2A 0x12])))
+   :metatiles metatiles
+   :levels {:posts (screen/level {:metatiles metatiles :legend {\. :air \# :post} :rows level-rows})}
+   :bank-tables {:one {:table-a [1 2 3 4]} :two {:filler (vec (repeat 200 0x02)) :table-b [5 6 7 8]}}
+   ;; clocks the chip's line counter (by changing the PPU's address) with another bank in
+   ;; place of the first 8 KB, which is all $02: a 6502 stops dead if it runs one
+   :fixed [[:label :count-lines]
+           [:lda [:imm :bank/two]] mmc3/switch-bank
+           [:ldx [:imm 250]]
+           [:label :count-more]
+           [:lda [:imm 0x10]] [:sta :ppuaddr] [:lda [:imm 0]] [:sta :ppuaddr]
+           [:sta :ppuaddr] [:sta :ppuaddr]
+           [:dex] [:bne :count-more]
+           [:lda [:imm 0]] mmc3/switch-bank
+           [:rts]]
+   :initial :level
+   :states [[:level {:enter [(rt/draw-screen (rt/level :posts))]
+                     :update [(rt/when-pressed :start (rt/transition :copying))]}]
+            [:copying {:enter [(rt/draw-screen
+                                [:jsr :count-lines]
+                                (rt/copy-from-bank :one :table-a :copied-a 4)
+                                (rt/copy-from-bank :two :table-b :copied-b 4)
+                                (rt/show-tiles :other :mmc3))]}]]})
+
+(def ^:private built (delay (rt/program game)))
+(defn- at [name] (get (:symbols @built) name))
+(defn- poke16! [m name v]
+  (aset ^js (:ram m) (at name) (bit-and v 0xFF))
+  (aset ^js (:ram m) (inc (at name)) (bit-shift-right v 8)))
+
+(deftest a-game-with-a-split
+  (let [m (running @built)
+        line (fn [pic y from n] (vec (for [x (range from (+ from n))] (aget pic (+ x (* 256 y))))))
+        still (picture-of m)]
+    (is (< 1 (count (set (line still 20 0 256)))) "there's something to scroll")
+    (doseq [[far camera] [[0 0] [3 7] [50 100] [129 31] [8 255]]]
+      (poke16! m :far/x far)
+      (poke16! m :camera/x camera)
+      (dotimes [_ 3] (machine/frame! m))
+      (let [pic (picture-of m)
+            wrong (for [y (concat (range 8 63) (range 64 232))
+                        :let [shift (if (< y 64) far camera), n (- 256 shift)]
+                        :when (not= (line pic y 0 n) (line still y shift n))]
+                    y)]
+        (is (= [] (vec wrong)) (str "lines in the wrong place, with the top at " far " and the rest at " camera))))))
+
+(deftest banks-and-a-split-together
+  (let [m (running @built)
+        state #(ram m (at :rt/state))]
+    (is (<= 0xC000 (:irq (:labels @built))) "the interrupt's handler is always there")
+    (is (= 0 (state)))
+    (machine/button! m 1 :start true)
+    (dotimes [_ 4] (machine/frame! m))
+    (is (= 1 (state)))
+    (is (= [1 2 3 4] (map #(ram m (+ (at :copied-a) %)) (range 4))))
+    (is (= [5 6 7 8] (map #(ram m (+ (at :copied-b) %)) (range 4))))
+    (is (= (first solid) (memory/video-read (:cart m) 0)) "the other tiles are showing")
+    (let [frame (ram m (at :rt/frame))]
+      (machine/frame! m)
+      (is (= (bit-and 0xFF (inc frame)) (ram m (at :rt/frame))) "and it's still running"))))
+
+(deftest game-mistakes
+  (is (thrown-with-msg? js/Error #":split needs an :mmc3" (rt/program (assoc game :mapper :mmc1))))
+  (is (thrown-with-msg? js/Error #"multiple of 8" (rt/program (assoc-in game [:split :line] 60))))
+  (is (thrown-with-msg? js/Error #"repeat every 32 columns: row 1 doesn't at column 40"
+                        (rt/program (assoc game :levels {:posts (screen/level {:metatiles metatiles :legend {\. :air \# :post}
+                                                                              :rows (update level-rows 1 #(str (subs % 0 40) "." (subs % 41)))})}))))
+  (is (thrown-with-msg? js/Error #":select-tiles, which is for an MMC1"
+                        (rt/program (assoc-in game [:states 1 1 :enter] [(rt/draw-screen (rt/show-tiles :other))])))))
+
+(deftest mistakes
+  (is (thrown-with-msg? js/Error #"KB of tiles" (mmc3/mmc3 (assoc program :chr (vec (repeat 12288 0))))))
+  (is (thrown-with-msg? js/Error #"1 to 239" (mmc3/interrupt-after 240)))
+  (is (thrown-with-msg? js/Error #"No :irq" (mmc3/mmc3 (update program :vectors dissoc :irq))))
+  (is (thrown-with-msg? js/Error #"both bank" (mmc3/mmc3 (assoc program :banks [[:a [[:label :same] [:db 1]]]
+                                                                              [:b [[:label :same] [:db 2]]]]))))
+  (is (thrown-with-msg? js/Error #"holds 8192" (mmc3/mmc3 (assoc program :banks [[:big [[:db (vec (repeat 8193 0))]]]]))))
+  (is (thrown-with-msg? js/Error #"need 5 in all" (mmc3/mmc3 (assoc program :prg-banks 4 :banks [[:a [[:db 1]]]])))))

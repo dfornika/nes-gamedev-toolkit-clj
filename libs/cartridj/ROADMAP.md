@@ -129,7 +129,8 @@ different modes of a game, forces it, not before.
   runtime and the vectors in the fixed bank; the bank-select routine (five
   serial writes); a trampoline for calling code in another bank; an assembler
   that gives each bank its own addresses; debug info that knows about banks.
-- **MMC3 later**, if the IRQ is wanted (split screens, parallax). With the
+- **MMC3** (**done**: `cartridj.mmc3`. 8 KB banks of program, tiles switched 1 or 2 KB at a
+  time, and the IRQ, for `program`'s `:split`. Not yet: its RAM at $6000, see Saves). With the
   interface above, games don't change: the header, the reset code, the
   bank-select routines and the layout do. Its scanline counter is the hard
   part of emulating it. A status bar at the top of the screen doesn't need it:

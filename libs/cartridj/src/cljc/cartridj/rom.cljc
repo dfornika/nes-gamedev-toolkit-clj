@@ -49,6 +49,38 @@
                 0 0 0 0 0 0 0 0]]
     (-> header (into prg) (into chr))))
 
+(defn pad-bank
+  "`bytes` filled out with $FF to a whole bank of `size`, or an error if they don't fit."
+  [bytes label size]
+  (when (> (count bytes) size)
+    (throw (ex-info (str "Bank " (pr-str label) " is " (count bytes) " bytes: a bank holds " size) {:bank label})))
+  (into (vec bytes) (repeat (- size (count bytes)) 0xFF)))
+
+(defn switchable-banks
+  "For a cartridge that switches banks: assemble `banks`, [[name forms] ...], each to
+  be seen at $8000, `size` bytes of it, and numbered from `first-number`. Returns
+
+    :banks    [{:name :number :bytes (a whole bank) :size (what's used) :labels} ...]
+    :owner    {label bank-name}: which bank each label is in
+    :symbols  `symbols`, and the banks' numbers (:bank/name) and labels, for
+              the program's code"
+  [banks first-number size symbols]
+  (let [symbols (merge symbols
+                       (into {} (map-indexed (fn [i [n _]] [(keyword "bank" (name n)) (+ i first-number)]) banks)))
+        assembled (vec (for [[i [n forms]] (map-indexed vector banks)
+                             :let [{:keys [bytes labels]} (asm/assemble forms {:org 0x8000 :symbols symbols})]]
+                         {:name n :number (+ i first-number) :bytes (pad-bank bytes n size) :size (count bytes) :labels labels}))]
+    {:banks assembled
+     :owner (reduce (fn [seen {:keys [name labels]}]
+                      (reduce (fn [seen label]
+                                (if-let [other (get seen label)]
+                                  (throw (ex-info (str "The label " label " is in both bank " other " and bank " name) {:label label}))
+                                  (assoc seen label name)))
+                              seen (remove asm/generated-label? (keys labels))))
+                    {} assembled)
+     ;; (only the labels the code can use: the generated ones are each bank's own)
+     :symbols (merge symbols (into {} (comp (mapcat :labels) (remove (comp asm/generated-label? key))) assembled))}))
+
 (defn nrom
   "Assemble a program and pack it into an NROM cartridge.
 
