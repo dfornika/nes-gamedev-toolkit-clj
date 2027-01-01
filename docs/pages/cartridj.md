@@ -95,6 +95,7 @@ reads image files, when you run it, and writes data that the game is built from:
 | --- | --- |
 | [`asset-tools.animations`](reference/asset-tools.animations.html) | Animated characters, from one Aseprite file each (with its tags and timing) or a sheet of frames |
 | [`asset-tools.sprites`](reference/asset-tools.sprites.html) | Characters, one PNG for each picture |
+| [`asset-tools.blocks`](reference/asset-tools.blocks.html) | A sheet of background blocks, a text file that says which are solid, and maps drawn with them as text |
 | [`asset-tools.sheets`](reference/asset-tools.sheets.html) | A PNG with a grid of tiles |
 | [`asset-tools.pictures`](reference/asset-tools.pictures.html) | Something big drawn freehand, cut into blocks for you |
 | [`asset-tools.ase`](reference/asset-tools.ase.html) | Reading Aseprite and LibreSprite files directly |
