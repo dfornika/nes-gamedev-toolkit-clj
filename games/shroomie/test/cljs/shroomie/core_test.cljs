@@ -13,7 +13,8 @@
             [shroomie.mushroom :as mushroom]
             [shroomie.pictures :as pictures]
             [shroomie.raccoon :as raccoon]
-            [shroomie.things :as things]))
+            [shroomie.things :as things]
+            [shroomie.title :as title]))
 
 (def built (shroomie/build))
 
@@ -564,6 +565,31 @@
         (do (is (<= 46 (- (apply max xs) (apply min xs)) 50))
             (is (<= 6 (- (apply max ys) (apply min ys)) 9)))))))
 
+(deftest the-title-picture
+  (is (<= (count title/tiles) 256))
+  (let [m (frames/machine (:rom built))
+        ;; the middle of the big Shroomie: nothing there moves
+        middle (fn [] (let [pic (frames/picture m)] (vec (for [y (range 110 160), x (range 60 90)] (aget pic (+ x (* 256 y)))))))]
+    (go! m 20 #{} #{})
+    (let [drawn (frames/picture m), late (atom 0), frame (atom nil)]
+      (go! m 300 #{} #{} #(do (when (= @frame (peek-at m :rt/frame)) (swap! late inc)) (reset! frame (peek-at m :rt/frame))))
+      (is (= 0 @late))
+      (is (not= (vec drawn) (vec (frames/picture m))) "things move"))
+    (let [on-title (middle)]
+      (go! m 2 #{:start} #{}) (go! m 30 #{} #{})
+      (is (not= on-title (middle)))
+      (testing "the game has its own tiles and colors back, after the last screen too"
+        (let [before (vec (take (* 256 40) (frames/picture m)))]
+            (poke! m :boss/state (raccoon-state :gone))
+            (put! m forest/door 176) (go! m 40 #{} #{})
+            (is (= :won (state m)))
+            (go! m 2 #{:start} #{}) (go! m 30 #{} #{})
+            (is (= :title (state m)))
+            (is (= on-title (middle)))
+            (go! m 2 #{:start} #{}) (go! m 30 #{} #{})
+            (is (= before (vec (take (* 256 40) (frames/picture m)))))
+            (is (= :waiting (raccoon m)) "and the raccoon's back in his clearing"))))))
+
 (deftest one-player-or-two
   (doseq [[presses wanted] {[] :absent
                             [:down] :playing
@@ -572,12 +598,15 @@
                             [:down :down :down] :playing}]
     (testing (str "after pressing " presses)
       (let [m (frames/machine (:rom built))
-            sprites (fn [] (count (filter #(< (peek-at m :oam (* 4 %)) 240) (range 64))))]
+            sprite? #(< (peek-at m :oam (* 4 %)) 240)
+            sprites (fn [] (count (filter sprite? (range 64))))
+            spores (fn [] (count (filter #(and (sprite? %) (= pictures/spore (peek-at m :oam (inc (* 4 %))))) (range 64))))
+            raccoon-sprites (fn [] (count (:sprites (nth art/raccoon (peek-at m :boss/pose)))))]
         (go! m 20 #{} #{})
         (doseq [button presses] (go! m 3 #{button} #{}) (go! m 3 #{} #{}))
         (is (= :title (state m)))
-        (is (= (if (= wanted :playing) 12 8) (sprites)) "the second mushroom is there if he's playing")
-        (is (= (if (= wanted :playing) 123 107) (apply min (map #(peek-at m :oam (* 4 %)) (range 12)))) "the acorn's by the choice")
+        (is (= (if (= wanted :playing) 4 0) (- (sprites) (+ 4 4 (spores) (raccoon-sprites)))) "the second mushroom is there if he's playing")
+        (is (= (if (= wanted :playing) 99 83) (peek-at m :oam (if (= wanted :playing) 32 16))) "the acorn's by the choice")
         (go! m 2 #{:start} #{}) (go! m 30 #{} #{})
         (is (= [:playing :playing wanted] [(state m) (mode m :player) (mode m :partner)]))
         (go! m 120 #{} #{:right :a})
