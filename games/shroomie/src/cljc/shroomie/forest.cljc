@@ -15,10 +15,9 @@
   "Number the 8x8 tiles of a 16x16 drawing, adding those `tiles` hasn't got. [tiles numbers]"
   [tiles pixels]
   (reduce (fn [[tiles numbers] tile]
-            (let [i (.indexOf #?(:clj ^java.util.List tiles :cljs (to-array tiles)) tile)]
-              (if (neg? i)
-                [(conj tiles tile) (conj numbers (count tiles))]
-                [tiles (conj numbers i)])))
+            (if-let [i (first (keep-indexed (fn [i t] (when (= t tile) i)) tiles))]
+              [tiles (conj numbers i)]
+              [(conj tiles tile) (conj numbers (count tiles))]))
           [tiles []]
           (chr/tiles pixels)))
 
@@ -40,9 +39,9 @@
           chars))
 
 (def ^:private tree-only
-  "The blocks that are only on the second map."
+  "The blocks that are only on the second and third maps."
   (let [in (fn [rows] (set (apply concat rows)))]
-    (vec (sort (remove (in art/rows) (filter (in art/climb-rows) (keys art/blocks)))))))
+    (vec (sort (remove (in art/rows) (filter (in (concat art/climb-rows art/hollow-rows)) (keys art/blocks)))))))
 
 (def ^:private shared "(The font's first tile is blank, and so is the forest's.)"
   (let [both (set (apply concat art/climb-rows))]
@@ -58,13 +57,13 @@
 (def tiles "For the first map and the screens." (:tiles in-forest))
 
 (def tree-tiles
-  "For the second map: what they share has the same numbers in both, and the rest is instead of the first's."
+  "For the second map and the third: what they share has the same numbers in both, and the rest is instead of the first's."
   (:tiles in-tree))
 
 (def metatiles (merge (:metatiles in-forest) (:metatiles in-tree)))
 
 (def legend
-  (into {\. :nothing \P :nothing \* :nothing \% :nothing \& :nothing \C :nothing \R :nothing \^ :nothing}
+  (into {\. :nothing \P :nothing \* :nothing \% :nothing \& :nothing \C :nothing \R :nothing \^ :nothing \! :nothing}
         (for [ch (keys art/blocks)] [ch (block-name ch)])))
 
 ;; ---------------------------------------------------------------------------
@@ -113,7 +112,10 @@
                               ch))
                           row)))
 
-(def climb (tall/level {:metatiles metatiles :legend legend :rows (mapv bark-behind art/climb-rows)}))
+(let [[up down] (tall/stack (tall/level {:metatiles metatiles :legend legend :rows (mapv bark-behind art/climb-rows)})
+                            (tall/level {:metatiles metatiles :legend legend :rows art/hollow-rows}))]
+  (def climb up)
+  (def hollow "The third map, inside it: see below." down))
 
 (def climb-height "In blocks." (:height climb))
 
@@ -133,30 +135,45 @@
 (def climb-door (rest (first (on-climb {\E :it}))))
 
 ;; ---------------------------------------------------------------------------
+;; The third map: down inside it, a room at a time
+
+(def rooms
+  "Each screen of the third map: {:in the column they drop in at, :door its trapdoor's first, and :things in it,
+  [[type column row] ...]}. The last has no trapdoor."
+  (vec (for [[room rows] (map-indexed vector (partition 15 art/hollow-rows))
+             :let [all (objects/in-drawing (vec rows) {\q :in \D :door \! :key \* :acorn \% :beetle \& :bee \^ :fungus})
+                   column (fn [what] (some (fn [[t x _]] (when (= t what) (quot x 16))) all))]]
+         {:in (column :in) :door (column :door)
+          :things (vec (for [[t x y] all :when (not (#{:in :door} t))] [t (quot x 16) (+ (* 15 room) (quot y 16))]))})))
+
+(def hollow-acorns (vec (filter #(= :acorn (first %)) (mapcat :things rooms))))
+
+(def bed "Its column, in the last room."
+  (some #(let [i (.indexOf ^String % "u")] (when-not (neg? i) i)) art/hollow-rows))
+
+;; ---------------------------------------------------------------------------
 ;; Screens that stand still
 
-(defn- clearing
-  "A screen of forest, with words in the middle. (Its blocks' palettes have to suit
-  the words: color 1 of :leaves is a bright green.)"
-  [text]
-  (screen/screen
-   {:metatiles metatiles :legend legend :text text
-    :rows ["ssscdsssssssssss"
-           "sssssssssscdssss"
-           "wxyzwxyzwxyzwxyz"
-           "WXYZWXYZWXYZWXYZ"
-           "i..............i"
-           "i..............i"
-           "i..............i"
-           "i..............i"
-           "i..............i"
-           "i..............i"
-           "i..............i"
-           "i.op.,.....,op.i"
-           "================"
-           "################"
-           "################"]}))
-
 (def screens
-  {:won   (clearing [[9 9 "HOME AT LAST!"] [8 12 "ACORNS"] [18 12 (str "OF " (+ (count acorns) (count climb-acorns)))] [11 16 "PRESS START"]])
-   :card  (clearing [[7 9 "HOME AT LAST? NO:"] [5 12 "HIS BED IS UP THE TREE"]])})
+  "A clearing in the forest, with room for words in the middle (shroomie.menu). (Its blocks' palettes have to suit
+  them: color 1 of :leaves is a bright green.) Nobody walks about there, so what's solid isn't kept."
+  {:clearing (dissoc (screen/screen
+                      {:metatiles metatiles :legend legend
+                       :rows ["ssscdsssssssssss"
+                              "sssssssssscdssss"
+                              "wxyzwxyzwxyzwxyz"
+                              "WXYZWXYZWXYZWXYZ"
+                              "i..............i"
+                              "i..............i"
+                              "i..............i"
+                              "i..............i"
+                              "i..............i"
+                              "i..............i"
+                              "i..............i"
+                              "i.op.,.....,op.i"
+                              "================"
+                              "################"
+                              "################"]})
+                     :solid)})
+
+(def all-acorns "How many there are." (count (concat acorns climb-acorns hollow-acorns)))

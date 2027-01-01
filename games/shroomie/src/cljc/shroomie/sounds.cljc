@@ -31,6 +31,16 @@
           part [[note (- (* beat beats) 3)] [:rest 3]]]
       part)))
 
+(def hollow-tune
+  "Dim and careful, for going down."
+  (let [beat 11]
+    (for [[note beats] [[:a2 1] [:e3 1] [:a3 1] [:c4 1]  [:b3 1] [:a3 1] [:e3 2]
+                        [:f3 1] [:c3 1] [:f3 1] [:a3 1]  [:g3 1] [:f3 1] [:c3 2]
+                        [:d3 1] [:a3 1] [:d4 1] [:f4 1]  [:e4 1] [:d4 1] [:a3 2]
+                        [:e3 1] [:b3 1] [:e4 1] [:d4 1]  [:c4 1] [:b3 1] [:e3 2]]
+          part [[note (- (* beat beats) 3)] [:rest 3]]]
+      part)))
+
 (def tune
   (let [beat 15]
     (for [[note beats] [[:c3 1] [:g3 1] [:e3 1] [:g3 1]  [:c3 1] [:g3 1] [:e3 2]

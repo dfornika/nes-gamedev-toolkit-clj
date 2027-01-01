@@ -3,9 +3,9 @@
   aseprite-live watches it) into the data in shroomie.art:
 
     forest.aseprite, forest.txt   the background's blocks, and what each one is
-    level.txt, climb.txt          the maps
+    level.txt, climb.txt, hollow.txt   the maps
     mushroom.aseprite             Shroomie, and his animations
-    acorn, beetle, bee, fungus.aseprite
+    acorn, beetle, bee, fungus, key.aseprite
     raccoon.aseprite              the raccoon, made from detailed/raccoon.aseprite
                                   (detailed/finish-raccoon.lua says how)
     title.png, title.edn          the title picture, made from detailed/title.aseprite
@@ -48,6 +48,7 @@
                 "sheet" (update acc :sheet conj x)
                 "solid" (assoc acc :solid (set x))
                 "one-way" (assoc acc :one-way (set x))
+                "hazard" (assoc acc :hazard (set x))
                 "things" (assoc acc :things (set x))
                 (throw (ex-info (str "forest.txt: what's " (pr-str what) "?") {})))))
           {:palettes [] :sheet []}
@@ -71,13 +72,13 @@
   (let [number (into (assoc {nil "."} backdrop ".") (map vector colors ["1" "2" "3"]))]
     (mapv #(apply str (map number %)) pixels)))
 
-(defn- block [char pixels {:keys [palettes backdrop solid one-way]}]
+(defn- block [char pixels {:keys [palettes backdrop solid one-way hazard]}]
   (let [used (disj (set (flatten pixels)) nil backdrop)
         [name colors] (first (filter #(every? (set (second %)) used) palettes))]
     (when-not name
       (throw (ex-info (str "forest.aseprite: the block " char " fits none of the palettes: it has " (str/join " " used)) {})))
     {:palette name
-     :kind (cond (solid char) :solid (one-way char) :one-way :else :empty)
+     :kind (cond (solid char) :solid (one-way char) :one-way (hazard char) :hazard :else :empty)
      :pixels (drawing pixels colors backdrop)}))
 
 (def raccoon-palette "Black, gray and white. (His scarf is the red mushroom's red.)" [0x0F 0x00 0x30])
@@ -131,11 +132,11 @@
                            [c ch] (map-indexed vector row)
                            :when (not= ch \_)]
                        [ch (block ch (cell picture c r (str "forest.aseprite, block " ch)) about)]))
-        [rows climb] (for [file ["level.txt" "climb.txt"]]
+        [rows climb hollow] (for [file ["level.txt" "climb.txt" "hollow.txt"]]
                        (remove str/blank? (str/split-lines (slurp (str assets file)))))
-        unknown (remove (into (conj things \.) (keys blocks)) (set (apply concat (concat rows climb))))
+        unknown (remove (into (conj things \.) (keys blocks)) (set (apply concat (concat rows climb hollow))))
         sprites (animations/characters
-                 (for [[name palette] [[:mushroom :mushroom] [:acorn :acorn] [:beetle :beetle] [:bee :acorn] [:fungus :acorn]]]
+                 (for [[name palette] [[:mushroom :mushroom] [:acorn :acorn] [:beetle :beetle] [:bee :acorn] [:fungus :acorn] [:key :acorn]]]
                    {:name name :palette palette :file (str assets (clojure.core/name name) ".aseprite")}))
         ;; the sprite palettes, by number, as he finds them: see shroomie.pictures
         [red nut] (map (:palettes sprites) [:mushroom :acorn])
@@ -143,7 +144,7 @@
                                    :palettes [red (assoc red 1 0x11) nut raccoon-palette]})
         numbers (fn [colors where] (mapv #(nes-color % where) colors))]
     (when (seq unknown)
-      (throw (ex-info (str "level.txt or climb.txt has characters that aren't in forest.txt: " (str/join " " unknown)) {})))
+      (throw (ex-info (str "level.txt, climb.txt or hollow.txt has characters that aren't in forest.txt: " (str/join " " unknown)) {})))
     (spit output
           (str "(ns shroomie.art\n"
                "  \"Shroomie's art and map, as data.\n\n"
@@ -160,6 +161,7 @@
                "})\n\n"
                "(def rows\n  \"The map: P is where Shroomie starts, * an acorn, % a beetle, & a bee, C the later start,\n  R the raccoon, ^ springy fungus, . nothing.\"\n  [" (lines 3 rows) "])\n\n"
                "(def climb-rows\n  \"The second map, up the great tree. (C: later starts, as many as you like.)\"\n  [" (lines 3 climb) "])\n\n"
+               "(def hollow-rows\n  \"The third map, down inside it: a room is 15 rows. (!: its key.)\"\n  [" (lines 3 hollow) "])\n\n"
                "(def sprite-tiles\n  [" (lines 3 (:tiles sprites)) "])\n\n"
                "(def characters\n  \"As asset-tools.animations gives them: each picture's tiles, and which are flipped.\"\n  {"
                (str/join "\n\n   " (for [[n {:keys [tags frames]}] (:characters sprites)]

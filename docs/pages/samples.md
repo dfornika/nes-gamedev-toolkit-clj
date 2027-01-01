@@ -65,5 +65,6 @@ A level six screens wide, which scrolls.
 [Source](https://github.com/dfornika/nes-gamedev-toolkit-clj/blob/main/games/shroomie/src/cljc/shroomie/core.cljc).
 One player or two at once, with one camera, and a sky that scrolls slower than the forest (on an
 MMC3 cartridge). Down and A rolls, through cracked bricks, and A again leaps out of it. The second level scrolls upward, to the top
-of a great tree. Its art and animations come straight from Aseprite files. It's not in
-NES.cljs's list yet, so build it yourself.
+of a great tree, and the third goes down inside it, room by room. Its art and animations come straight from Aseprite files. It's not in
+NES.cljs's list yet, so build it yourself. `clojure -T:build dev-rom` makes one with a level select after the title, and
+Select to go back to it.

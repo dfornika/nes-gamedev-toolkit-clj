@@ -31,7 +31,8 @@
    :air-drag 0.04                                 ; on that speed, once his cap's open, till it's 2
    :punt-speed 3.5                                ; up, for the other mushroom, rolled into
    :spring-speed 6                                ; up, off springy fungus: about 6 blocks
-   :bump-speed 2.5})                              ; up, off the raccoon
+   :bump-speed 2.5                                ; up, off the raccoon
+   :cap-speed 4.5})                               ; up, off a cap in the air (shroomie.cap)
 
 (def body
   "Shroomie, as cartridj.platformer wants a body described. He's a bit
@@ -70,9 +71,12 @@
              :rolling [:enum rolls]        ; rolled up, or jumping out of it
              :roll-time :u8                ; until he stops
              :throwing :u8                 ; counts down through a throw
+             :late :u8                     ; for this long he can still jump, having run off an edge
+             :early :u8                    ; for this long he'll jump if he lands, A having been pressed
+             :bounced :bool                ; off a cap, since he was last on the ground
              :palette :u8))
 
-(def ^:private player-size 29)             ; bytes
+(def ^:private player-size 32)             ; bytes
 
 (def variables
   [[:player player-fields {:doc "The mushroom whose turn it is: the first, except during the second's turn"}]
@@ -121,6 +125,7 @@
 (def whip-frames "How much of that is after he's let go." 8)
 (def splat-frames 16)
 (def roll-frames "How long a roll lasts: about 5 blocks." 32)
+(def ^:private kind-frames "How late, or early, A can be and still be a jump." 6)
 (def ^:private soft-landing-frames 10)      ; down from a glide: not flat, just a wobble
 
 (def pick-pose
@@ -225,45 +230,52 @@
 ;; ---------------------------------------------------------------------------
 ;; Moving
 
+(def put-one
+  (sub/sub
+   :put-one
+   "Put the mushroom in :player at the start, standing still with his cap on. Uses A."
+   [(gen/move :player/x [:imm 0])
+    [:lda :checkpoint]
+    (gen/if-flag :zero
+      (gen/move16 player-x [:imm (:x forest/start)])
+      (gen/move16 player-x [:imm (:x forest/checkpoint)]))
+    (gen/move16 :player/y [:imm (gen/fixed (:y forest/start))])
+    (gen/move16 :player/vx [:imm 0])
+    (gen/move16 :player/vy [:imm 0])
+    [:lda [:imm 0]]
+    (for [field [:facing :landed :timer :thrown :cap :throwing :rolling :late :early :bounced]]
+      [:sta (keyword "player" (name field))])
+    (gen/move :player/on-ground [:imm 1])
+    (gen/move :player/safe [:imm 60])]))
+
 (def put-at-start
   (sub/sub
    :put-at-start
    "Put both mushrooms where the map has them (or at the checkpoint), standing still, the second a little
   behind. One who was hurt or away is back; one who's absent stays so."
-   (let [put (sub/sub
-              :put-one
-              "Put the mushroom in :player at the start. Uses A."
-              [(gen/move :player/x [:imm 0])
-               [:lda :checkpoint]
-               (gen/if-flag :zero
-                 (gen/move16 player-x [:imm (:x forest/start)])
-                 (gen/move16 player-x [:imm (:x forest/checkpoint)]))
-               (gen/move16 :player/y [:imm (gen/fixed (:y forest/start))])
-               (gen/move16 :player/vx [:imm 0])
-               (gen/move16 :player/vy [:imm 0])
-               [:lda [:imm 0]]
-               [:sta :player/facing] [:sta :player/landed] [:sta :player/timer] [:sta :player/thrown]
-               [:sta :player/cap] [:sta :player/throwing] [:sta :player/rolling]
-               (gen/move :player/on-ground [:imm 1])
-               (gen/move :player/safe [:imm 60])])]
-     [(call swap-players)
-      (call put)
-      (gen/subtract (gen/lo player-x) [:imm 12])
-      (gen/move :player/palette [:imm 1])
-      [:lda :player/mode]
-      (gen/when-flag :not-zero (gen/move :player/mode (mode :playing)))
-      (call swap-players)
-      (call put)
-      (gen/move :player/palette [:imm 0])
-      (gen/move :player/mode (mode :playing))])))
+   [(call swap-players)
+    (call put-one)
+    (gen/subtract (gen/lo player-x) [:imm 12])
+    (gen/move :player/palette [:imm 1])
+    [:lda :player/mode]
+    (gen/when-flag :not-zero (gen/move :player/mode (mode :playing)))
+    (call swap-players)
+    (call put-one)
+    (gen/move :player/palette [:imm 0])
+    (gen/move :player/mode (mode :playing))]))
 
 (def ^:private glide
   "Holding A while he falls opens his cap, and he comes down at :glide-speed, until A's let
-  go or he lands. (The speed's set to just less than that: move-body adds gravity's part.)"
+  go or he lands. (The speed's set to just less than that: move-body adds gravity's part.) But not
+  if he's just about to land, and A was for jumping as he does: see :early."
   (let [{:keys [glide-speed gravity]} physics
         no (asm/genlabel "not-gliding")
         done (asm/genlabel "glided")]
-    [[:lda :player/on-ground] [:bne no]
+    [[:lda :player/early]
+     (gen/when-flag :not-zero
+       (rt/probe player-x 8 (gen/whole :player/y) 32)
+       (rt/on-kinds rt/landable [[:jmp no]]))
+     [:lda :player/on-ground] [:bne no]
      (when-rolling [:jmp no])
      [:lda :player/cap] [:ora :player/throwing] [:bne no]
      [:lda :pad/held] [:and [:imm (hw/buttons :a)]] [:beq no]
@@ -300,16 +312,27 @@
      (gen/move16 :player/vx [:imm (gen/fixed (- (:roll-speed physics)))]))
    (sound/play (:roll sounds))])
 
+(defn- spring-up
+  "He jumps at `speed`, if he's on the ground or only just off it."
+  [speed]
+  [[:lda :player/on-ground] [:ora :player/late]
+   (gen/when-flag :not-zero
+     (gen/move16 :player/vy [:imm (gen/fixed (- speed))])
+     [:lda [:imm 0]] [:sta :player/late] [:sta :player/early]
+     (sound/play (:jump sounds)))])
+
 (def ^:private press-a
   "A jumps. With Down, it's a roll, if he's on the ground and has his cap to roll up in. And in
-  a roll it's a leap, which keeps the roll's speed; or if he's rolled off an edge, he unrolls."
+  a roll it's a leap, which keeps the roll's speed; or if he's long since rolled off an edge, he unrolls.
+
+  A jump can be a little late, or a little early: see :late and :early."
   (let [{:keys [jump-speed leap-speed]} physics
         done (asm/genlabel "pressed")
         jump (asm/genlabel "jump")]
-    (rt/when-pressed :a
+    [(rt/when-pressed :a
       (when-rolling
         (gen/move :player/rolling (roll :leaping))
-        (platformer/jump body leap-speed (sound/play (:jump sounds)))
+        (spring-up leap-speed)
         [:jmp done])
       [:lda :pad/held] [:and [:imm (hw/buttons :down)]] [:beq jump]
       [:lda :player/on-ground] [:beq jump]
@@ -317,8 +340,12 @@
       start-roll
       [:jmp done]
       [:label jump]
-      (platformer/jump body jump-speed (sound/play (:jump sounds)))
-      [:label done])))
+      (gen/move :player/early [:imm kind-frames])
+      [:label done])
+     [:lda :player/early]
+     (gen/when-flag :not-zero
+       [:dec :player/early]
+       (spring-up jump-speed))]))
 
 (def ^:private keep-rolling
   "Before he moves: a roll ends when its time's up, or if something's in the way (shroomie.bricks
@@ -375,9 +402,13 @@
           [:lda (gen/hi :player/vx)] [:clc] [:adc [:imm 2]] [:cmp [:imm 4]]
           (gen/when-flag :carry (platformer/slow-down :player/vx air-drag))))
       (platformer/move-body body)
+      [:lda :player/late]
+      (gen/when-flag :not-zero [:dec :player/late])
       [:lda :player/on-ground]
       (gen/when-flag :not-zero
+        (gen/move :player/late [:imm kind-frames])
         (gen/move :player/thrown [:imm 0])
+        (gen/move :player/bounced [:imm 0])
         [:lda :player/rolling] [:cmp (roll :leaping)]
         (gen/when-flag :equal (gen/move :player/rolling (roll :no))))
       ;; in a pit: below the bottom row of blocks
@@ -393,6 +424,7 @@
 
 (defn throw-up "Send the mushroom in :player up at `speed`, having landed on something." [speed]
   [(gen/move16 :player/vy [:imm (gen/fixed (- speed))])
+   (gen/move :player/late [:imm 0])
    (gen/move :player/thrown [:imm 1])])
 
 (def be-hurt

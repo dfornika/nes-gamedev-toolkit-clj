@@ -12,6 +12,7 @@
             [shroomie.core :as shroomie]
             [shroomie.art :as art]
             [shroomie.forest :as forest]
+            [shroomie.levels :as levels]
             [shroomie.mushroom :as mushroom]
             [shroomie.pictures :as pictures]
             [shroomie.raccoon :as raccoon]
@@ -27,7 +28,7 @@
 (defn- word [m name & [i]] (+ (peek-at m name i) (* 256 (peek-at m name (inc (or i 0))))))
 (defn- x-of [m] (word m :player/x 1))
 (defn- y-of [m] (peek-at m :player/y 1))
-(defn- state [m] (get {0 :title 1 :playing 2 :card 3 :climbing 4 :won} (peek-at m :rt/state)))
+(defn- state [m] (get {0 :title 1 :playing 2 :card 3 :climbing 4 :downstairs 5 :hollow 6 :won} (peek-at m :rt/state)))
 (defn- found [m] (+ (* 10 (peek-at m :found)) (peek-at m :found 1)))
 (defn- pose [m] (peek-at m :player/pose))
 
@@ -36,7 +37,8 @@
   (poke! m :player/y 0 y)
   (poke! m :player/vx 0 0)
   (poke! m :player/vy 0 0)
-  (poke! m :player/on-ground 0))
+  (poke! m :player/on-ground 0)
+  (poke! m :player/late 0))                        ; (he hasn't just run off anything)
 
 (defn- raccoon-state [s] (second (raccoon/state s)))
 
@@ -94,6 +96,7 @@
 (deftest the-cartridge
   (is (= 4 (bit-shift-right (nth (:rom built) 6) 4)) "an MMC3")
   (is (<= (count forest/tiles) 256))
+  (is (apply distinct? (remove #{(first forest/tiles)} forest/tiles)) "each tile's there once, so this is the same cartridge that Clojure builds")
   (is (= 128 (:columns forest/level))))
 
 (deftest starting
@@ -344,8 +347,16 @@
       (is (= (inc i) (found m))))
     (is (= :playing (state m)) "that isn't the end: he has to get home")))
 
+(defn- to-room!
+  "On the third map: start in this room."
+  [m room]
+  (poke! m :hollow/room room)
+  (poke! m :rt/state 0xFF)
+  (go! m 20 #{} #{})
+  m)
+
 (defn- at-home!
-  "In the tree: at the top, by his own door."
+  "From the second map: to the top, and then down to his bed."
   [m]
   (let [[column row] forest/climb-door]
     (poke! m :climb/reached (dec (count forest/climb-starts)))
@@ -356,6 +367,12 @@
         (poke! m :player/y 0 90) (poke! m :player/vy 0 0) (poke! m :player/safe 2)
         (go! m 1 #{} #{}) (recur (inc n))))
     (put! m (* 16 column) (* 16 row))
+    (go! m 20 #{} #{})
+    (is (= :downstairs (state m)) "the top of the tree is the attic")
+    (go! m 170 #{} #{})
+    (is (= :hollow (state m)))
+    (to-room! m (dec (count forest/rooms)))
+    (put! m (+ 8 (* 16 forest/bed)) 208)
     (go! m 20 #{} #{})))
 
 (deftest home
@@ -866,8 +883,8 @@
                          [[7 21]] [[3 18]] [[6 15]] [[10 12]] [[11 8] 12]]]
       (is (or (hop! m to spring) (hop! m to spring)) (str "to the branch at " to ", from x " (x-of m))))
     (is (= 2 (peek-at m :climb/reached)))
-    (go! m 200 #{:left} #{})
-    (is (= :won (state m)) "home")
+    (until! m #{:left} #(= :downstairs (state m)))
+    (is (= :downstairs (state m)) "through his door")
     (is (pos? (found m)))))
 
 (deftest springy-fungus
@@ -925,12 +942,227 @@
   (let [rows (:rows {:rows (repeat 30 "................")})
         level #(tall/level {:metatiles forest/metatiles :legend forest/legend :rows %})]
     (is (= 30 (:height (level rows))))
+    (is (= [0 31 62] (map :base (tall/stack (level rows) (level rows) (level rows)))))
+    (is (thrown-with-msg? js/Error #"270 rows between them; there's room for 247" (apply tall/stack (repeat 9 (level rows)))))
+    (is (thrown-with-msg? js/Error #"make them with cartridj.tall/stack" (tall/code {:a (level rows) :b (level rows)})))
     (is (thrown-with-msg? js/Error #"30 to 240 rows of 16" (level (rest rows))))
     (is (thrown-with-msg? js/Error #"30 to 240 rows of 16" (level (cons "..." rows))))
-    (is (thrown-with-msg? js/Error #"isn't in the :legend" (level (cons "!..............." rows))))
+    (is (thrown-with-msg? js/Error #"isn't in the :legend" (level (cons "?..............." rows))))
     (is (thrown-with-msg? js/Error #":tall-levels and :levels together need an :mmc3"
                           (rt/program {:name "x" :initial :a :states [[:a {}]] :tiles forest/tiles :palettes pictures/palettes
                                        :metatiles forest/metatiles :levels {:l forest/level} :tall-levels {:t forest/climb}})))))
+
+;; ---------------------------------------------------------------------------
+;; Down inside it
+
+(defn- toward [m x] (let [d (- x (x-of m))] (cond (> d 2) #{:right} (< d -2) #{:left} :else #{})))
+
+(defn- in-hollow
+  "On the third map, in this room, landed, with one playing or two."
+  ([room] (in-hollow room (playing)))
+  ([room m]
+   (poke! m :boss/state (raccoon-state :gone))
+   (poke! m :rt/next 5)
+   (go! m 5 #{} #{})
+   (to-room! m room)
+   (until! m #(pos? (peek-at m :player/on-ground)))
+   m))
+
+(defn- walk! "To `x`, on the ground." [m x & [f]]
+  (loop [n 0] (when (and (seq (toward m x)) (< n 200)) (go! m 1 (toward m x) #{} f) (recur (inc n))))
+  (go! m 12 #{} #{} f))
+
+(defn- jump!
+  "Jump (or step off, if not `jump?`) and steer to `x`, hopping off his cap at frame `hop` if there is one, and
+  gliding for the frames `glide?` says, until he lands or the room changes. `via` is [x n]: to there for n frames."
+  [m x {:keys [jump? hop glide? f via] :or {jump? true glide? (constantly false)}}]
+  (let [room (peek-at m :hollow/room)]
+    (loop [n 0]
+      (when (and (< n 300) (= room (peek-at m :hollow/room)) (= :playing (mode m :player))
+                 (or (< n 24) (zero? (peek-at m :player/on-ground))))
+        (go! m 1 (into (toward m (if (and via (< n (second via))) (first via) x)) (cond (and hop (<= hop n (+ hop 2))) [:down :b]
+                                          (or (and jump? (< n 24)) (glide? n)) [:a]))
+             #{} f)
+        (recur (inc n))))
+    (when (not= room (peek-at m :hollow/room)) (go! m 90 #{} #{} f))
+    (go! m 10 #{} #{} f)))
+
+(defn- until-foe! "Wait until a foe of this type is between `from` and `to`, going right." [m type [from to] f]
+  (loop [n 0]
+    (when (and (< n 300) (not-any? (fn [s] (and (<= from (first (thing-at m s)) to) (zero? (peek-at m :thing/dir s)))) (things-of m type)))
+      (go! m 1 #{} #{} f) (recur (inc n)))))
+
+(defn- off-foe!
+  "Jump, come down on the nearest foe of this type, and bounce off it to `x`, hopping off his cap `hop` frames
+  later if that's given, and then gliding (and `back` frames after, to `home`). He waits until the foe's between `from` and `to`, going right."
+  [m type [from to] x {:keys [hop back home f]}]
+  (until-foe! m type [from to] f)
+  (let [hit (atom nil)
+        nearest #(first (sort-by (fn [s] (Math/abs (- (first (thing-at m s)) (x-of m)))) (things-of m type)))]
+    (loop [n 0]
+      (when (and (< n 300) (= :playing (mode m :player)) (or (< n 6) (zero? (peek-at m :player/on-ground))))
+        (when (and (nil? @hit) (some #(pos? (peek-at m :thing/timer %)) (things-of m type))) (reset! hit n))
+        (let [k (if @hit (- n @hit) n)]
+          (go! m 1 (into (toward m (if (or @hit (nil? (nearest))) (if (and back (> k back)) home x) (first (thing-at m (nearest)))))
+                         (cond (and hop @hit (<= hop k (+ hop 2))) [:down :b]
+                               (or (< k 24) (and @hit (> k (+ (or hop 0) 40)))
+                                   (and (nearest) (< 0 (- (second (thing-at m (nearest))) (y-of m)) 20))) [:a]))
+               #{} f))
+        (recur (inc n))))
+    (go! m 10 #{} #{} f)))
+
+(defn- play-room!
+  "As a player would, with the buttons alone: into the next room."
+  [m & [f]]
+  (let [go (fn [x & {:as how}] (jump! m x (assoc how :f f))), walk #(walk! m % f)]
+    (case (peek-at m :hollow/room)
+      0 (do (walk 125) (go 172 :hop 20) (walk 176) (go 176) (walk 160) (go 104 :jump? false))
+      1 (do (walk 150) (go 205 :hop 22) (go 150 :jump? false) (walk 90) (go 36 :hop 20) (walk 24) (go 90 :jump? false)
+            (walk 160) (go 200))
+      2 (do (walk 188) (off-foe! m :bee [105 120] 28 {:hop 40 :f f}) (walk 24)
+            (off-foe! m :beetle [64 90] 70 {:f f}) (walk 66) (walk 90) (go 200 :glide? #(< 30 %)))
+      3 (do (walk 192) (go 88 :jump? false :glide? #(< 20 % 74)) (walk 84) (go 24 :hop 20) (go 39) (walk 24)
+            (go 90 :jump? false) (walk 100) (go 152 :jump? false))
+      4 (do (walk 120) (off-foe! m :bee [76 90] 32 {:hop 30 :back 56 :home 130 :f f})
+            (walk 170) (until-foe! m :bee [202 208] f) (go 208 :hop 76) (walk 190) (go 152 :jump? false))
+      5 (do (walk 60)))))
+
+(deftest the-rooms-can-be-played
+  (let [m (in-hollow 0)]
+    (doseq [room (range (dec (count forest/rooms)))]
+      (is (= room (peek-at m :hollow/room)))
+      (play-room! m)
+      (is (= [(inc room) 0 (* 15 (inc room))] (map #(peek-at m %) [:hollow/room :hollow/door :tall/top])) (str "through room " room))
+      (is (= [(inc room) :playing] [(found m) (mode m :player)]) "with its acorn"))
+    (play-room! m)
+    (is (= :won (state m)) "in bed")))
+
+(deftest thorns-and-trying-again
+  (let [m (in-hollow 1)
+        start [(+ 8 (* 16 (:in (forest/rooms 1)))) 16]
+        here #(set (for [slot (range (:size things/pool)) :when (pos? (peek-at m :thing/type slot))] (thing-at m slot)))
+        full (here), closed (frames/picture m)
+        door-open? #(let [[c] [(:door (forest/rooms 1))]] (= [0 0] [(peek-at m :tall-kinds (+ 14 (* 16 c))) (peek-at m :tall-kinds (+ 30 (* 16 c)))]))]
+    (is (= 2 (count full)))
+    (is (not (door-open?)))
+    (put! m 195 64) (go! m 4 #{} #{})
+    (put! m 24 90) (go! m 4 #{} #{})
+    (is (= [1 2 #{}] [(found m) (peek-at m :hollow/door) (here)]) "the acorn and the key")
+    (is (door-open?))
+    (put! m 30 190)
+    (is (until! m #(= :hurt (mode m :player))) "in the thorns")
+    (let [frames (atom 0)]
+      (until! m #(do (swap! frames inc) (= :playing (mode m :player))))
+      (is (< @frames 25) "and soon back"))
+    (is (= start [(x-of m) (y-of m)]))
+    (is (= [0 0 full] [(found m) (peek-at m :hollow/door) (here)]) "and the room's as it was")
+    (is (not (door-open?)))
+    (go! m 90 #{} #{})
+    (let [now (frames/picture m)]
+      (is (= [] (take 3 (for [y (range 222 240), x (range 256) :when (not= (aget closed (+ x (* 256 y))) (aget now (+ x (* 256 y))))] [x y]))) "the trapdoor too"))))
+
+(deftest falling-to-the-next-room
+  (let [m (in-hollow 1), c (:door (forest/rooms 1)), late (atom 0), ys (atom [])]
+    (put! m 24 90) (go! m 4 #{} #{})
+    (put! m (+ 3 (* 16 c)) 190)
+    (until! m #(pos? (peek-at m :hollow/falling)))
+    (go! m 48 #{:left :a} #{} #(do (swap! ys conj (y-of m)) (when (zero? (peek-at m :rt/ready)) (swap! late inc))))
+    (is (= [2 0 30 0] (map #(peek-at m %) [:hollow/room :hollow/falling :tall/top :tall/fine])))
+    (is (apply >= (filter pos? (take-nth 4 @ys))) "up the screen he goes")
+    (is (< 15 (y-of m) 40))
+    (is (= 0 @late))
+    (go! m 60 #{} #{})
+    (is (= 80 (y-of m)) "on the next room's first ledge")
+    (is (= (count (:things (forest/rooms 2))) (count (filter #(pos? (peek-at m :thing/type %)) (range (:size things/pool))))))
+    (put! m (* 16 (:in (forest/rooms 2))) 40) (go! m 60 #{:a} #{})
+    (is (= 2 (peek-at m :hollow/room)) "and there's no going back")))
+
+(deftest two-in-the-hollow
+  (let [m (in-hollow 1 (both)), late (atom 0), check #(when (zero? (peek-at m :rt/ready)) (swap! late inc))]
+    (is (= [:playing :playing] [(mode m :player) (mode m :partner)]))
+    (put-partner! m 24 90) (go! m 4 #{} #{} check)
+    (is (= 2 (peek-at m :hollow/door)) "either can get the key")
+    (put-partner! m 130 176)
+    (put! m 30 190)
+    (until! m #(= :hurt (mode m :player)))
+    (until! m #(= :playing (mode m :player)))
+    (is (= 2 (peek-at m :hollow/door)) "one's hurt, but the other's still got it open")
+    (put! m 100 176)
+    (put-partner! m (+ 8 (* 16 (:door (forest/rooms 1)))) 195)
+    (go! m 90 #{} #{} check)
+    (is (= 2 (peek-at m :hollow/room)))
+    (is (= [:playing :playing] [(mode m :player) (mode m :partner)]))
+    (go! m 120 #{:a} #{:b} check)
+    (is (every? #(< 10 % 120) [(y-of m) (second (partner-at m))]) "and down they both go")
+    (is (= 0 @late))))
+
+(deftest enemies-in-the-hollow
+  (let [foes (fn [m] (vec (for [slot (range (:size things/pool)) :when (#{2 3} (peek-at m :thing/type slot))] slot)))
+        late (atom 0), check (fn [m] #(when (zero? (peek-at m :rt/ready)) (swap! late inc)))]
+    (is (= [2 3] (map (:types things/pool) [:beetle :bee])))
+    (doseq [[room start] [[2 [188 80]] [4 [130 208]]], two? [false true]]
+      (testing (str "room " room (when two? " with two"))
+        (let [m (if two? (in-hollow room (both)) (in-hollow room)), [x y] start]
+          (is (= 2 (count (foes m))))
+          (put! m x y)
+          (when two? (put-partner! m (+ x 10) y))
+          (go! m 200 #{} #{} (check m))
+          (is (= [2 :playing] [(count (foes m)) (mode m :player)]) "they leave you alone where you land")
+          (doseq [slot (foes m)] (aset ^js (:ram m) (+ (addr :thing/type) slot) 0))
+          (put! m 40 190)
+          (is (until! m #(= :hurt (mode m :player))))
+          (is (= 0 (count (foes m))))
+          (until! m #(= :playing (mode m :player)))
+          (is (= 2 (count (foes m))) "they're back for the next try, whoever else is there")
+          (go! m 60 #{:a :left} #{:a :b} (check m)))))
+    (is (= 0 @late))))
+
+(deftest no-getting-stuck
+  ;; the third room's key is for bouncing off the bee to, but with no enemies left there's still a way: from
+  ;; the floor to the platform, and from there
+  (doseq [hop [16 24 32]]
+    (let [m (in-hollow 2)]
+      (doseq [type [:bee :beetle], slot (things-of m type)] (aset ^js (:ram m) (+ (addr :thing/type) slot) 0))
+      (put! m 146 208) (go! m 6 #{} #{})
+      (jump! m 96 {:hop 30})
+      (is (= [160 :playing] [(y-of m) (mode m :player)]) "on the platform")
+      (walk! m 94)
+      (jump! m 24 {:hop hop :glide? #(< 23 %)})
+      (is (= [80 2] [(y-of m) (peek-at m :hollow/door)]) (str "up to the key, hopping at " hop)))))
+
+(deftest hopping-off-his-cap
+  (let [height (fn [hop] (let [m (in-hollow 0), top (atom 255), caps (atom #{}), hops (atom 0), was (atom 0)]
+                           (go! m 1 #{:a} #{})
+                           (dotimes [n 150]
+                             (go! m 1 (if (hop n) #{:down :b} (if (< n 20) #{:a} #{})) #{})
+                             (when (and (= 1 (peek-at m :player/bounced)) (zero? @was)) (swap! hops inc))
+                             (reset! was (peek-at m :player/bounced))
+                             (swap! caps conj (cap-of m :player)) (swap! top min (y-of m)))
+                           {:top (- 208 @top) :caps @caps :hops @hops :cap (cap-of m :player) :bounced (peek-at m :player/bounced)}))
+        once (height #{24 25}), twice (height #{24 25 60 61}), none (height #{})]
+    (is (< 50 (:top none) 60))
+    (is (< 95 (:top once) 115) "twice as high")
+    (is (= [1 #{:on :out :back} :on 0] ((juxt :hops :caps :cap :bounced) once)) "and his cap comes back")
+    (is (= [1 (:top once)] ((juxt :hops :top) twice)) "once, until he's been on the ground")))
+
+(deftest jumping-a-little-late-or-early
+  (let [jumps? (fn [x dir wait y]
+                 (let [m (no-foes! (in-tree))]
+                   (put! m x y) (go! m 1 dir #{})
+                   (if (seq dir)
+                     (do (until! m #(pos? (peek-at m :player/on-ground)))
+                         (loop [n 0] (when (and (< n 200) (pos? (peek-at m :player/on-ground))) (go! m 1 dir #{}) (recur (inc n)))))
+                     (until! m #(>= (y-of m) (- 176 wait))))
+                   (go! m (if (seq dir) wait 0) dir #{})
+                   (let [from (y-of m)]
+                     (go! m 14 #{:a} #{})
+                     (< (y-of m) (- from 3)))))]
+    (testing "just off the end of a branch"
+      (is (jumps? 60 #{:right} 2 125))
+      (is (not (jumps? 60 #{:right} 9 125))))
+    (testing "just before he lands"
+      (is (jumps? 110 #{} 8 120))
+      (is (not (jumps? 110 #{} 40 100))))))
 
 (deftest the-title-picture
   (is (<= (count title/tiles) 256))
@@ -1085,3 +1317,50 @@
               :mapper :mmc3 :split {:line 64 :x :far/x} :metatiles forest/metatiles :levels {:l level}}]
     (is (thrown-with-msg? js/Error #"repeat every 32 columns: row 0" (rt/program game)))
     (is (thrown-with-msg? js/Error #":split needs an :mmc3" (rt/program (dissoc game :mapper))))))
+
+;; ---------------------------------------------------------------------------
+;; The development cartridge, whose variables are at the same addresses (its own come last)
+
+(def dev-built (delay (shroomie/build {:dev true})))
+
+(defn- choosing "On the level select, with one playing or two." [& [second?]]
+  (let [m (frames/machine (:rom @dev-built))]
+    (go! m 20 #{} #{})
+    (when second? (go! m 2 #{:down} #{}) (go! m 2 #{} #{}))
+    (go! m 2 #{:start} #{}) (go! m 20 #{} #{})
+    m))
+
+(defn- press! [m button] (go! m 2 #{button} #{}) (go! m 4 #{} #{}))
+
+(deftest the-level-select
+  (let [names (:symbols built)
+        levels-state (count [:title :playing :card :climbing :downstairs :hollow :won])
+        choice #(aget ^js (:ram %) (:levels/choice (:symbols @dev-built)))]
+    (is (nil? (:levels/choice names)) "it's not in the game itself")
+    (is (= (select-keys names [:player/x :thing/type :hollow/room :climb/reached :checkpoint])
+           (select-keys (:symbols @dev-built) [:player/x :thing/type :hollow/room :climb/reached :checkpoint])))
+    (testing "each place, one after another, coming back with Select each time"
+      (let [m (choosing true)]
+        (doseq [[i [text state-name part]] (map-indexed vector levels/places)]
+          (testing text
+            (is (= [levels-state i] [(peek-at m :rt/state) (choice m)]))
+            (go! m 2 #{(if (even? i) :start :a)} #{}) (go! m 30 #{} #{})
+            (is (= state-name (state m)))
+            (is (= [:playing :playing] [(mode m :player) (mode m :partner)]))
+            (is (= 0 (found m)))
+            (is (= part (peek-at m (case state-name :playing :checkpoint :climbing :climb/reached :hollow :hollow/room))))
+            (case state-name
+              :playing (is (= (:x (if (zero? part) forest/start forest/checkpoint)) (x-of m)))
+              :climbing (do (is (= :gone (raccoon m)))
+                            (is (= (second (forest/climb-starts part)) (quot (height m (y-of m)) 16)))
+                            (is (= (count forest/climb-acorns) (count (things-of m :acorn)))))
+              :hollow (do (is (= :gone (raccoon m)))
+                          (is (= (* 15 part) (peek-at m :tall/top)))
+                          (is (= (count (filter #(= :acorn (first %)) (:things (forest/rooms part)))) (count (things-of m :acorn))))))
+            (press! m :select) (go! m 20 #{} #{})
+            (press! m :down)))
+        (is (= 0 (choice m)) "round to the first")
+        (press! m :up)
+        (is (= (dec (count levels/places)) (choice m)))
+        (press! m :b) (go! m 20 #{} #{})
+        (is (= :title (state m)))))))

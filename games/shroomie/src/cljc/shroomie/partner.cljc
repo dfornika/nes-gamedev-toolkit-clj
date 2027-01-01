@@ -14,6 +14,7 @@
    (gen/move16 :partner/vy [:imm (gen/fixed (- (:punt-speed mushroom/physics)))])
    (gen/move :partner/on-ground [:imm 0])
    (gen/move :partner/thrown [:imm 1])
+   (gen/move :partner/late [:imm 0])
    (gen/move :partner/rolling (mushroom/roll :leaping))
    (sound/play (:throw sounds))])
 
@@ -52,6 +53,8 @@
         (gen/move16 :player/vx [:imm 0])
         (gen/move16 :player/vy [:imm 0])
         (gen/move :player/thrown [:imm 0])
+        (gen/move :player/late [:imm 0])
+        (gen/move :player/early [:imm 0])
         (gen/move :player/cap (mushroom/cap :on))
         (gen/move :player/throwing [:imm 0])
         (gen/move :player/rolling (mushroom/roll :no))

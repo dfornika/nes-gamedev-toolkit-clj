@@ -3,12 +3,14 @@
   (:require [cartridj.hardware :as hw]
             [cartridj.runtime :as rt]
             [cartridj.sound :as sound]
+            [shroomie.forest :as forest]
             [shroomie.mushroom :as mushroom]
             [shroomie.pictures :as pictures]
             [shroomie.raccoon :as raccoon]
             [shroomie.sounds :refer [sounds]]
             [shroomie.things :as things]
             [shroomie.title :as title]
+            [shroomie.words :as words]
             [zeropage.gen :as gen]
             [zeropage.sub :as sub :refer [call]]))
 
@@ -27,14 +29,14 @@
       (call mushroom/draw-shroomie))
     (call mushroom/swap-players)]))
 
-(defn- idle-screen
-  "A screen with the mushrooms standing on it, `x` and `x2` across. `colors` is the code that
-  switches in its tiles and colors, and `update` is what else happens there."
-  [name colors [x x2] & update]
+(defn idle-screen
+  "A screen with the mushrooms standing on it, `x` and `x2` across. `draw` is the code that draws
+  it, colors and all, and `update` is what else happens there."
+  [name draw [x x2] & update]
   {:enter [(call mushroom/put-at-start)
            (gen/move :player/safe [:imm 0])
            (gen/move :partner/safe [:imm 0])
-           (rt/draw-screen colors (rt/background name))]
+           (rt/draw-screen draw)]
    :update [(call (draw-waiting (keyword (str (clojure.core/name name) "-waiting")) x x2))
             update]})
 
@@ -62,24 +64,36 @@
 
 (def ^:private begin
   (rt/when-pressed :start
-    things/scatter-acorns
+    (things/scatter-acorns)
     (gen/move :checkpoint [:imm 0])
     (rt/transition :playing)))
 
-(def title
-  (-> (idle-screen :title title/show [152 130] choose-players (call title/move) begin)
+(defn title
+  "Start goes to the first map, or to the state `next` if there is one."
+  [next]
+  (-> (idle-screen :title [title/show (rt/background :title)] [152 130] choose-players (call title/move)
+                   (if next (rt/when-pressed :start (rt/transition next)) begin))
       (update :enter conj title/put-raccoon)
       (update :update #(into [raccoon/show-tiles] %))))
 
-(def card
-  "Between the two maps, for two seconds and a bit."
-  (-> (idle-screen :card (title/show-game) [120 98]
+(def tables
+  {:words-card (words/table [[7 9 "HOME AT LAST? NO:"] [5 12 "HIS BED IS UP THE TREE"]])
+   :words-downstairs (words/table [[6 9 "THIS IS THE ATTIC!"] [5 12 "THE BED IS DOWNSTAIRS"]])
+   :words-won (words/table [[9 9 "HOME AT LAST!"] [8 12 "ACORNS"] [18 12 (str "OF " forest/all-acorns)] [11 16 "PRESS START"]])})
+
+(defn- clearing "The clearing, with the words in this table." [label]
+  [(title/show-game) (rt/background :clearing) (words/write label)])
+
+(defn card
+  "The screen `name`, between two maps, for two seconds and a bit. Then the state `next`."
+  [name next]
+  (-> (idle-screen name (clearing (keyword (str "words-" (clojure.core/name name)))) [120 98]
                    [:dec :player/timer]
-                   (gen/when-flag :zero (rt/transition :climbing)))
+                   (gen/when-flag :zero (rt/transition next)))
       (update :enter conj (gen/move :player/timer [:imm 150]))))
 
 (def won
-  (update (idle-screen :won (title/show-game) [120 98]
+  (update (idle-screen :won (clearing :words-won) [120 98]
                        (rt/sprite-text 120 95 (for [i [0 1]] [[:lda [:+ :found i]]]) 2)
                        (rt/when-pressed :start (rt/transition :title)))
           :enter #(vector (rt/stop-music) %)))

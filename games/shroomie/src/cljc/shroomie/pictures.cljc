@@ -33,7 +33,7 @@
         (chr/tile ["........" "........" "...33..." "..3333.." "..3333.." "...33..." "........" "........"])
         (chr/tile ["........" "..1111.." ".133331." ".1333221" ".1332221" "..11111." "........" "........"])))
 
-(def ^:private characters [:mushroom :acorn :beetle :bee :fungus])
+(def ^:private characters [:mushroom :acorn :beetle :bee :fungus :key])
 
 (def ^:private first-picture
   (zipmap characters (reductions + 0 (map #(count (:frames (art/characters %))) characters))))

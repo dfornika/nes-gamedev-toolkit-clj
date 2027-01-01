@@ -14,10 +14,10 @@
             [zeropage.sub :as sub :refer [call]]))
 
 (def pool
-  "Acorns, enemies and springy fungus. An enemy's :timer is how long it'll still be lying there squashed,
+  "Acorns, enemies, springy fungus and keys. An enemy's :timer is how long it'll still be lying there squashed,
   0 if it isn't; :phase and :bob are for bees (`update-foes`). On the second map, which is taller than
   the screen, :y-hi isn't 0 if it's out of reach, above or below (see cartridj.tall)."
-  (objects/pool :thing 32 [:acorn :beetle :bee :fungus]
+  (objects/pool :thing 32 [:acorn :beetle :bee :fungus :key]
                 (array-map :x :u8 :x-hi :u8 :y :u8 :y-hi :u8 :dir :u8 :timer :u8 :phase :u8 :bob :u8)))
 
 (def variables
@@ -42,8 +42,9 @@
 ;; ---------------------------------------------------------------------------
 ;; Putting them in the forest
 
-(def scatter-acorns
+(defn scatter-acorns
   "All the acorns where the map has them, and none found. (And no enemies: `bring-foes-back`.)"
+  []
   [(gen/fill :found 2 [:imm 0])
    (objects/clear pool)
    (gen/fill :thing/y-hi (:size pool) [:imm 0])
@@ -109,13 +110,14 @@
   on, and be hurt by the others."
    [(objects/each pool
       (here
-        (mushroom/mode= :player/mode :playing         ; (still)
-          (gen/when-close [mushroom/player-x (gen/whole :player/y)] [thing-x (thing :y)] 13
+        (gen/when-close [mushroom/player-x (gen/whole :player/y)] [thing-x (thing :y)] 13
+          (mushroom/mode= :player/mode :playing         ; (still)
             (objects/by-type pool
               {:acorn (collect)
                :beetle (call meet-foe)
                :bee (call meet-foe)
-               :fungus (call bounce)})))))]))
+               :fungus (call bounce)
+               :key [(objects/remove-it pool) (sound/play (:join sounds)) (gen/move :hollow/door [:imm 1])]})))))]))
 
 (def meet-cap
   (sub/sub
@@ -227,10 +229,18 @@
                 [:sta :draw/flip]
                 (gen/move :draw/y (thing :y))
                 (call pictures/draw-picture)])
-         acorn [(gen/move :draw/picture [:imm (pictures/picture :acorn)])
-                (gen/move :draw/palette [:imm 2])
-                (gen/move :draw/flip [:imm 0])]]
-     [acorn
+         still (fn [character]
+                [(gen/move :draw/picture [:imm (pictures/picture character)])
+                 (gen/move :draw/palette [:imm 2])
+                 (gen/move :draw/flip [:imm 0])])
+         bobbing (fn [character]
+                   [(still character)
+                    [:lda :rt/frame] (repeat 5 [:lsr :a])     ; its lowest bit is now the carry: up or down
+                    (gen/with-operand :lda (thing :y))
+                    [:sbc [:imm 0]]
+                    [:sta :draw/y]
+                    (call pictures/draw-picture)])]
+     [(still :acorn)
       (gen/move :rt/sx [:imm 12])
       [:lda :tall/fine] [:clc] [:adc [:imm 12]] [:sta :draw/y]     ; (this stays where it is)
       (call pictures/draw-picture)
@@ -239,12 +249,8 @@
         (here
          (rt/on-screen thing-x
           (objects/by-type pool
-            {:acorn [acorn
-                     [:lda :rt/frame] (repeat 5 [:lsr :a])     ; its lowest bit is now the carry: up or down
-                     (gen/with-operand :lda (thing :y))
-                     [:sbc [:imm 0]]
-                     [:sta :draw/y]
-                     (call pictures/draw-picture)]
+            {:acorn (bobbing :acorn)
+             :key (bobbing :key)
              :beetle (foe :beetle :walk 3 3)
              :bee (foe :bee :fly 2 2)
              :fungus [(gen/with-operand :lda (thing :timer))
