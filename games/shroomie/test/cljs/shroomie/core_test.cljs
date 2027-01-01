@@ -952,7 +952,7 @@
     (is (thrown-with-msg? js/Error #"isn't in the :legend" (level (cons "?..............." rows))))
     (is (thrown-with-msg? js/Error #":tall-levels and :levels together need an :mmc3"
                           (rt/program {:name "x" :initial :a :states [[:a {}]] :tiles forest/tiles :palettes pictures/palettes
-                                       :metatiles forest/metatiles :levels {:l (dissoc forest/level :bank)} :tall-levels {:t forest/climb}})))))
+                                       :metatiles forest/metatiles :levels {:l (dissoc forest/level :bank)} :tall-levels {:t (dissoc forest/climb :bank)}})))))
 
 ;; ---------------------------------------------------------------------------
 ;; Down inside it

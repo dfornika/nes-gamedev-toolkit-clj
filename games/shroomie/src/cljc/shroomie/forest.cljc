@@ -114,10 +114,12 @@
                               ch))
                           row)))
 
-(let [[up down] (tall/stack (tall/level {:metatiles metatiles :legend legend :rows (mapv bark-behind art/climb-rows)})
-                            (tall/level {:metatiles metatiles :legend legend :rows art/hollow-rows}))]
-  (def climb up)
-  (def hollow "The third map, inside it: see below." down))
+(defn- up-and-down "A tall level. It's kept in a bank too, and copied to the cartridge's RAM when it starts." [rows]
+  (assoc (tall/level {:metatiles metatiles :legend legend :rows rows}) :bank :tall-maps))
+
+(def climb (up-and-down (mapv bark-behind art/climb-rows)))
+
+(def hollow "The third map, inside it: see below." (up-and-down art/hollow-rows))
 
 (def climb-height "In blocks." (:height climb))
 

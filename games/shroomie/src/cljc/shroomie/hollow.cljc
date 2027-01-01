@@ -244,7 +244,8 @@
    (rt/draw-screen
     (title/show-game)
     (rt/show-tiles :tree :mmc3)
-    (tall/start forest/hollow :climb/row (mmc3/mirror :horizontal))
+    mmc3/turn-on-ram
+    (rt/banked-tall-level :hollow forest/hollow :climb/row (mmc3/mirror :horizontal))
     (gen/move :climb/sky [:imm 0xFF]))
    (rt/play-song :hollow)])
 
