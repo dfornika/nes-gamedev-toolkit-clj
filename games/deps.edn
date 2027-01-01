@@ -5,7 +5,7 @@
 ;; tests that check a game the way the emulator reads it (nes.rom, nes.inspect.overlay).
 {:paths ["../libs/zeropage/test/cljs" "../libs/cartridj/test/cljs"
          "catch/test/cljs" "hello/test/cljs" "hopper/test/cljs" "tower/test/cljs"
-         "star-run/test/cljs" "ladder/test/cljs" "alienscape/test/cljs" "poco/test/cljs"
+         "star-run/test/cljs" "shroomie/test/cljs" "ladder/test/cljs" "alienscape/test/cljs" "poco/test/cljs"
          ;; the headless frame runner and hot-swapping (dev tools: no game uses them)
          "live/src" "live/test"]
  :deps {io.github.dfornika/zeropage {:local/root "../libs/zeropage"}
@@ -15,6 +15,7 @@
         io.github.dfornika/hopper {:local/root "hopper"}
         io.github.dfornika/tower {:local/root "tower"}
         io.github.dfornika/star-run {:local/root "star-run"}
+        io.github.dfornika/shroomie {:local/root "shroomie"}
         io.github.dfornika/ladder {:local/root "ladder"}
         io.github.dfornika/alienscape {:local/root "alienscape"}
         io.github.dfornika/platform-kit {:local/root "platform-kit"}

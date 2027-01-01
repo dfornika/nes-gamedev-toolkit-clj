@@ -22,3 +22,5 @@ target/
 .calva/
 # where the Windows copy of poco's art is (bin/fetch-art remembers it)
 /games/poco/.art-dir
+# asset packs (or links to them): bought art, not ours to share
+/resources/external/

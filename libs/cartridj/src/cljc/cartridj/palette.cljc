@@ -112,8 +112,8 @@
      (apply min-key
             (fn [n] (let [[r2 g2 b2] (rgb-palette n)]
                       (+ (* (- r r2) (- r r2)) (* (- g g2) (- g g2)) (* (- b b2) (- b b2)))))
-            ;; the last three of each row repeat black
-            (for [n (range 64) :when (< (mod n 16) 13)] n))))
+            ;; the last three of each row repeat black: $0F stands for them all
+            (for [n (range 64) :when (or (= n 0x0F) (< (mod n 16) 13))] n))))
   ([rgb]
    (nearest rgb rgb-palette-jsnes)))
 

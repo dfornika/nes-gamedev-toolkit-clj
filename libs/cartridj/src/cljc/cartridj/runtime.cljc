@@ -108,6 +108,32 @@
     [:and :pad/held]
     [:sta :pad/pressed]]))
 
+;; A second controller, for a game with :controllers 2 (see `program`).
+
+(def ^:private read-pad-2
+  (sub/sub
+   :read-pad-2
+   "Read controller 2 into :pad2/held and :pad2/pressed. It took its
+  snapshot when `read-pad` told controller 1 to: they share the wire."
+   [[:lda :pad2/held] [:pha]
+    (gen/move :pad2/held [:imm 1])
+    (gen/do-while :no-carry
+                  [:lda :joy2]
+                  [:lsr :a]
+                  [:rol :pad2/held])
+    [:pla]
+    [:eor [:imm 0xFF]]
+    [:and :pad2/held]
+    [:sta :pad2/pressed]]))
+
+(defn swap-controllers
+  "Make controller 2 the one that :pad/held, `when-held` and the rest are about, and 1
+  the other. Do it again to change back, before the frame ends: so the same
+  code can move both players. For a game with :controllers 2. Uses A and X."
+  []
+  (for [[a b] [[:pad/held :pad2/held] [:pad/pressed :pad2/pressed]]]
+    [[:lda a] [:ldx b] [:sta b] [:stx a]]))
+
 (defn when-held
   "Run `body` while `button` (:a :b :select :start :up :down :left
   :right) is down."
@@ -792,9 +818,10 @@
    [:lda [:imm 0x80]] [:sta :triangle]
    [:lda [:imm 0]] [:sta [:+ :triangle 3]]])
 
-(defn- main-loop [exits enters updates music? levels?]
+(defn- main-loop [exits enters updates music? levels? two-pads?]
   [[:label :main]
    (call read-pad)
+   (when two-pads? (call read-pad-2))
    (when music? (call music-step))
 
    ;; a transition was asked for: leave one state, arrive in the other
@@ -1025,12 +1052,14 @@
                 the level's rows above the line have to repeat every 32 columns (that's
                 checked), and the line should be at the top of a palette's 32-pixel area.
                 Line `line` - 1 should be all one color, as it's drawn partly each way
+    :controllers 1 (default) or 2: with 2, :pad2/held and :pad2/pressed are the second
+                controller's buttons, and see `swap-controllers`
     :overlays   [{:name :doc :draw (fn [variables] shapes)} ...]: things for a
                 debugger to draw over the picture, from the game's variables
                 (NES.cljs: see nes.inspect.overlay). Passed through as they are
 
   Returns what rom/nrom returns, with :name."
-  [{:keys [name states initial variables tiles sprite-tiles palettes screens levels metatiles tables songs overlays prg-size mapper bank-tables tile-banks fixed split]}]
+  [{:keys [name states initial variables tiles sprite-tiles palettes screens levels metatiles tables songs overlays prg-size mapper bank-tables tile-banks fixed split controllers]}]
   (let [states (vec states)
         state-names (mapv first states)
         _ (when-not (some #{initial} state-names)
@@ -1054,6 +1083,8 @@
             (when-not (contains? #{:mmc1 :mmc3} mapper)
               (throw (ex-info ":fixed needs an :mmc1 or :mmc3 cartridge" {}))))
         levels? (boolean (seq levels))
+        _ (when-not (contains? #{nil 1 2} controllers)
+            (throw (ex-info (str ":controllers is 1 or 2, not " (pr-str controllers)) {:controllers controllers})))
         _ (when split
             (when-not (= [:mmc3 true true] [mapper (boolean sprite-tiles) levels?])
               (throw (ex-info ":split needs an :mmc3 cartridge, :sprite-tiles and :levels" {})))
@@ -1078,7 +1109,8 @@
                                                (map #(state-sub :enter %) states)
                                                (map #(state-sub :update %) states)
                                                (seq songs)
-                                               levels?)
+                                               levels?
+                                               (= 2 controllers))
                                     (nmi levels? split)
                                     (when-not split irq)
                                     [:label :palettes]
@@ -1129,6 +1161,8 @@
                                                                 [[:music {:at :u16 :start :u16 :wait :u8 :on :bool}]])
                                                               (when split
                                                                 [[:split {:x :u8 :side :u8}]])
+                                                              (when (= 2 controllers)
+                                                                [[:pad2 {:held [:bits hw/button-bits] :pressed [:bits hw/button-bits]}]])
                                                               variables))
                              :chr (into (chr/bank (if sprite-tiles
                                                     (into (vec tiles) (concat (repeat (- 256 (count tiles)) chr/blank) sprite-tiles))

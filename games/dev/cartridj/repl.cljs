@@ -29,5 +29,6 @@
             [ladder.core]
             [platform-kit.core]
             [poco.core]
+            [shroomie.core]
             [star-run.core]
             [tower.core]))

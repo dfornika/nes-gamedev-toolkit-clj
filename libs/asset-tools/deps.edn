@@ -5,6 +5,8 @@
  :deps {io.github.dfornika/cartridj {:local/root "../cartridj"}}
  :aliases {;; pixel art into the NES's colors, to clean up by hand: see asset-tools.convert
            :convert {:exec-fn asset-tools.convert/convert-file!}
+           ;; will it fit the NES? For a picture or a folder of them: see asset-tools.check
+           :check {:exec-fn asset-tools.check/check!}
            :test {:extra-paths ["test/clj"]
                   :extra-deps {io.github.cognitect-labs/test-runner {:git/tag "v0.5.1" :git/sha "dfb30dd"}}
                   :main-opts ["-m" "cognitect.test-runner" "-d" "test/clj"]}}}
