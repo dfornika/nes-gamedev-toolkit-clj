@@ -71,7 +71,7 @@
 (defn title
   "Start goes to the first map, or to the state `next` if there is one."
   [next]
-  (-> (idle-screen :title [title/show (rt/background :title)] [152 130] choose-players (call title/move)
+  (-> (idle-screen :title [title/show (rt/banked-background :title)] [152 130] choose-players (call title/move)
                    (if next (rt/when-pressed :start (rt/transition next)) begin))
       (update :enter conj title/put-raccoon)
       (update :update #(into [raccoon/show-tiles] %))))
@@ -82,7 +82,7 @@
    :words-won (words/table [[9 9 "HOME AT LAST!"] [8 12 "ACORNS"] [18 12 (str "OF " forest/all-acorns)] [11 16 "PRESS START"]])})
 
 (defn- clearing "The clearing, with the words in this table." [label]
-  [(title/show-game) (rt/background :clearing) (words/write label)])
+  [(title/show-game) (rt/banked-background :clearing) (words/write label)])
 
 (defn card
   "The screen `name`, between two maps, for two seconds and a bit. Then the state `next`."

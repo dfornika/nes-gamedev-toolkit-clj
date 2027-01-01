@@ -69,7 +69,9 @@
 ;; ---------------------------------------------------------------------------
 ;; The map
 
-(def level (screen/level {:metatiles metatiles :legend legend :rows art/rows}))
+(def level
+  "It's kept in a bank, and copied to the cartridge's RAM: see shroomie.bricks."
+  (assoc (screen/level {:metatiles metatiles :legend legend :rows art/rows}) :bank :pictures))
 
 (def level-width (* 16 (:columns level)))
 
@@ -157,23 +159,24 @@
 (def screens
   "A clearing in the forest, with room for words in the middle (shroomie.menu). (Its blocks' palettes have to suit
   them: color 1 of :leaves is a bright green.) Nobody walks about there, so what's solid isn't kept."
-  {:clearing (dissoc (screen/screen
-                      {:metatiles metatiles :legend legend
-                       :rows ["ssscdsssssssssss"
-                              "sssssssssscdssss"
-                              "wxyzwxyzwxyzwxyz"
-                              "WXYZWXYZWXYZWXYZ"
-                              "i..............i"
-                              "i..............i"
-                              "i..............i"
-                              "i..............i"
-                              "i..............i"
-                              "i..............i"
-                              "i..............i"
-                              "i.op.,.....,op.i"
-                              "================"
-                              "################"
-                              "################"]})
-                     :solid)})
+  {:clearing (-> (screen/screen
+                  {:metatiles metatiles :legend legend
+                   :rows ["ssscdsssssssssss"
+                          "sssssssssscdssss"
+                          "wxyzwxyzwxyzwxyz"
+                          "WXYZWXYZWXYZWXYZ"
+                          "i..............i"
+                          "i..............i"
+                          "i..............i"
+                          "i..............i"
+                          "i..............i"
+                          "i..............i"
+                          "i..............i"
+                          "i.op.,.....,op.i"
+                          "================"
+                          "################"
+                          "################"]})
+                 (dissoc :solid)
+                 (assoc :bank :pictures))})
 
 (def all-acorns "How many there are." (count (concat acorns climb-acorns hollow-acorns)))

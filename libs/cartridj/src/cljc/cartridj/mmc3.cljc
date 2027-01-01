@@ -208,7 +208,8 @@
   off (as the CPU starts): a program that wants them has a CLI of its own.
 
   Returns what `nrom` returns (without :source), plus :banks, [{:name :number
-  :labels :size}], :mapper, :mirroring and :chr. :prg is the program's 32 KB, as
+  :labels :size}], :mapper, :mirroring and :chr, and :free, how many of the program's bytes are
+  left. :prg is the program's 32 KB, as
   the CPU sees it at reset."
   [{:keys [code banks fixed vectors symbols memory chr prg-banks mirroring]
     :or {symbols {} mirroring :horizontal}}]
@@ -240,6 +241,7 @@
                                          [code
                                           (when pad [:org 0xC000])
                                           [:label :mmc3-fixed] fixed
+                                          [:label :mmc3-end]
                                           [:org reset-at]
                                           (reset-code mirroring (:reset vectors))
                                           [:org 0xFFFA]
@@ -251,7 +253,9 @@
                                                   (< (:mmc3-fixed (:labels first-try)) 0xC000))
                                            (assemble-with true)
                                            first-try)
-          bytes (vec bytes)]
+          bytes (vec bytes)
+          ;; (the padding, if there is any, comes before :mmc3-fixed)
+          free (+ (- reset-at (:mmc3-end labels)) (max 0 (- (:mmc3-fixed labels) (:mmc3-fixed (:labels first-try)))))]
       {:rom (rom/ines {:prg (-> (subvec bytes 0 (* 2 prg-bank-size))
                                 (into (mapcat :bytes) assembled)
                                 (into (repeat (* prg-bank-size (- prg-banks wanted)) 0xFF))
@@ -266,5 +270,6 @@
        :mapper 4
        :mirroring mirroring
        :chr chr
+       :free free
        :banks (mapv #(select-keys % [:name :number :labels :size]) assembled)
        :label-banks owner})))

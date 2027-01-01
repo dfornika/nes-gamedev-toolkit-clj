@@ -1,8 +1,8 @@
 (ns shroomie.bricks
   "Cracked bricks, which a rolling mushroom goes through.
 
-  The map's in the ROM, where nothing can change, so when the forest's drawn it's copied
-  to the cartridge's RAM (cartridj.runtime/changeable-level), and a smashed brick is rubbed out
+  The map's in the ROM, where nothing can change (in a bank of its own, which isn't even there most of
+  the time), so it's copied to the cartridge's RAM (cartridj.runtime/banked-level), and a smashed brick is rubbed out
   of the copy. Starting again brings them all back."
   (:require [cartridj.mmc3 :as mmc3]
             [cartridj.runtime :as rt]
@@ -32,9 +32,9 @@
                                (bit-and 0xFF (Math/round (double (- (* 3 t) (* 0.16 t t))))))))})
 
 (def start
-  "Inside draw-screen, once the forest's drawn."
+  "Inside draw-screen: draw the forest, with all its bricks."
   [mmc3/turn-on-ram
-   (rt/changeable-level :forest forest/level mmc3/ram)
+   (rt/banked-level :forest forest/level mmc3/ram)
    (gen/move :smash/timer [:imm 0])
    (gen/fill :mend 2 [:imm 0])])
 

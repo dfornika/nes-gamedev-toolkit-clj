@@ -351,6 +351,42 @@
    ;; and from now on, this is the screen `solid-at` asks about
    (gen/move16 :rt/map [:imm (keyword "solid" (clojure.core/name name))])])
 
+(defn banked-background
+  "What `background` does, for a screen with a :bank (see `program`)."
+  [name]
+  (let [n (clojure.core/name name)]
+    [(set-video-address (:nametable-0 hw/video))
+     (gen/move16 :rt/pointer [:imm (keyword "banked-screen" n)])
+     [:lda [:imm (keyword "screen-bank" n)]]
+     [:jsr :unpack-from-bank]
+     (gen/move16 :camera/x [:imm 0])
+     (gen/move :scroll/on [:imm 0])
+     (gen/move16 :rt/map [:imm (keyword "solid" n)])]))
+
+(defn- unpack-from-bank
+  "`unpack-to-video` for bytes in the bank numbered in A. It's for a program's last bank, as it
+  switches banks with `switch-bank`."
+  [switch-bank]
+  [[:label :unpack-from-bank]
+   switch-bank
+   [:label :unpack-from-bank-run]
+   [:ldy [:imm 0]]
+   [:lda [:ind :rt/pointer] :y]
+   [:beq :unpack-from-bank-done]
+   [:tax]
+   [:iny]
+   [:lda [:ind :rt/pointer] :y]
+   [:label :unpack-from-bank-again]
+   [:sta :ppudata]
+   [:dex]
+   [:bne :unpack-from-bank-again]
+   (gen/add16 :rt/pointer [:imm 2])
+   [:jmp :unpack-from-bank-run]
+   [:label :unpack-from-bank-done]
+   [:lda [:imm 0]]
+   switch-bank
+   [:rts]])
+
 ;; ---------------------------------------------------------------------------
 ;; Bumping into the background
 ;;
@@ -554,17 +590,14 @@
       (call prepare-column)
       [:label done]])))
 
-(defn level
-  "Inside `draw-screen`: start the level called `name` (one of the game's
-  :levels): draw the 32 columns around where the camera is (so set the
-  camera first, with `follow`), and from then on keep drawing as it moves.
-  Uses A, X and Y."
-  [name]
+(defn- level-from
+  "`level`, whose metatile numbers, palette bytes and kinds are at these addresses."
+  [name ids attrs kinds]
   (let [n (clojure.core/name name)
         again (asm/genlabel "draw-column")]
-    [(gen/move16 :scroll/ids [:imm (keyword "level-ids" n)])
-     (gen/move16 :scroll/attrs [:imm (keyword "level-attrs" n)])
-     (gen/move16 :rt/map [:imm (keyword "level-kinds" n)])
+    [(gen/move16 :scroll/ids [:imm ids])
+     (gen/move16 :scroll/attrs [:imm attrs])
+     (gen/move16 :rt/map [:imm kinds])
      (gen/move :scroll/last [:imm (keyword "level-last" n)])
      (call ring-start)
      [:sta :scroll/left]
@@ -578,6 +611,38 @@
      [:cmp [:imm 32]]
      [:bne again]
      (gen/move :scroll/on [:imm 1])]))
+
+(defn level
+  "Inside `draw-screen`: start the level called `name` (one of the game's
+  :levels): draw the 32 columns around where the camera is (so set the
+  camera first, with `follow`), and from then on keep drawing as it moves.
+  Uses A, X and Y."
+  [name]
+  (let [n (clojure.core/name name)]
+    (level-from name (keyword "level-ids" n) (keyword "level-attrs" n) (keyword "level-kinds" n))))
+
+(defn banked-level
+  "Inside `draw-screen`: what `level` does, for a level with a :bank (see `program`). The whole of it
+  is copied to RAM at address `ram` and used from there, so `change-block` can change it, as with
+  `changeable-level`, and starting it again puts everything back. `a-level` is the level itself (from
+  cartridj.screen/level). It takes 36 bytes for each column of blocks, rounded up to 256: the cartridge's
+  RAM, which has to be on already (cartridj.mmc3/turn-on-ram). Uses A, X and Y."
+  [name {:keys [columns]} ram]
+  (let [n (clojure.core/name name)
+        size (* 16 columns)
+        pages (quot (+ (* 36 columns) 255) 256)]
+    (when (> pages 32)
+      (throw (ex-info (str "The level " n " is too wide to keep in 8 KB of RAM: " columns " columns") {:columns columns})))
+    [(gen/move16 :rt/pointer [:imm (keyword "banked-level" n)])
+     (gen/move16 :rt/cursor [:imm ram])
+     (gen/move :rt/temp [:imm pages])
+     (gen/do-while :not-zero
+       [:ldx [:imm 0]]                     ; 256 bytes
+       [:lda [:imm (keyword "level-bank" n)]]
+       [:jsr :copy-from-bank]
+       [:inc [:+ :rt/pointer 1]] [:inc [:+ :rt/cursor 1]]
+       [:dec :rt/temp])
+     (level-from name (+ ram size) (+ ram (* 2 size)) ram)]))
 
 (defn changeable-level
   "Inside `draw-screen`, right after (level name): copy the level's map from the ROM to RAM
@@ -1090,12 +1155,15 @@
     :screens    {name screen}: backgrounds (see cartridj.screen), drawn
                 with (background name) inside draw-screen. One without a
                 :solid map takes 256 bytes less, for where nothing asks
-                `solid-at`
+                `solid-at`. On an :mmc1 or :mmc3 cartridge, one with a :bank (any name; see
+                :bank-tables, which can use the same one) is kept in that bank, all but its :solid map,
+                and drawn with (banked-background name)
     :levels     {name level}: levels wider than the screen (see
                 cartridj.screen/level), started with (level name) inside
                 draw-screen. They need :metatiles too: the map the levels
                 were made from. The cartridge is then wired for vertical
-                mirroring, so the background can scroll sideways
+                mirroring, so the background can scroll sideways. One with a
+                :bank is kept there, and started with `banked-level`
     :tables     {label bytes}: other data to put in the ROM, each under its label
     :songs      {name notes}: tunes (see cartridj.sound/song), started
                 with (play-song name) and stopped with (stop-music)
@@ -1158,6 +1226,24 @@
         _ (when (seq fixed)
             (when-not (contains? #{:mmc1 :mmc3} mapper)
               (throw (ex-info ":fixed needs an :mmc1 or :mmc3 cartridge" {}))))
+        banked (concat (for [[n s] screens :when (:bank s)]
+                         [(:bank s) (keyword "banked-screen" (clojure.core/name n)) (screen/pack (screen/nametable s))])
+                       (for [[n l] levels :when (:bank l)]
+                         [(:bank l) (keyword "banked-level" (clojure.core/name n)) (concat (:kinds l) (:ids l) (:attributes l))]))
+        _ (when (seq banked)
+            (when-not (contains? #{:mmc1 :mmc3} mapper)
+              (throw (ex-info "Screens and levels with a :bank need an :mmc1 or :mmc3 cartridge" {}))))
+        bank-tables (reduce (fn [tables [bank label bytes]]
+                              (if (some #(= bank (first %)) tables)
+                                (mapv (fn [[n in-bank]] [n (if (= n bank) (concat in-bank [[label bytes]]) in-bank)]) tables)
+                                (conj tables [bank [[label bytes]]])))
+                            (vec bank-tables)
+                            banked)
+        ;; (banks are numbered in order, after the program's own first ones)
+        bank-number (into {} (map-indexed (fn [i [n _]] [n (+ i (if (= :mmc1 mapper) 1 2))]) bank-tables))
+        bank-symbols (fn [what things]
+                       (into {} (for [[n t] things :when (:bank t)]
+                                  [(keyword what (clojure.core/name n)) (bank-number (:bank t))])))
         levels? (boolean (seq levels))
         tall? (boolean (seq tall-levels))
         _ (when-not (contains? #{nil 1 2} controllers)
@@ -1180,7 +1266,10 @@
             (throw (ex-info ":levels and :tall-levels need :metatiles too: the map the levels were made from" {})))]
     (assoc (build-cartridge mapper
                             ;; the split's interrupt can come while another bank is switched in
-                            [fixed (when split (split-irq))]
+                            [fixed
+                             (when (some #(:bank (second %)) screens)
+                               (unpack-from-bank (if (= :mmc1 mapper) mmc1/switch-bank mmc3/switch-bank)))
+                             (when split (split-irq))]
                             {:code [(reset-code initial)
                                     (when split [[:cli]])
                                     (main-loop (when (some #(:exit (second %)) states)   ; most games have none
@@ -1195,8 +1284,9 @@
                                     [:label :palettes]
                                     [:db palettes]
                                     (for [[screen-name s] screens]
-                                      [[:label (keyword "screen" (clojure.core/name screen-name))]
-                                       [:db (screen/pack (screen/nametable s))]
+                                      [(when-not (:bank s)
+                                         [[:label (keyword "screen" (clojure.core/name screen-name))]
+                                          [:db (screen/pack (screen/nametable s))]])
                        ;; what's solid, a column at a time (see `solid-at`)
                                        (when (:solid s)
                                          [[:label (keyword "solid" (clojure.core/name screen-name))]
@@ -1208,6 +1298,7 @@
                                          [:label :metatiles/bl] [:db bl]
                                          [:label :metatiles/br] [:db br]]))
                                     (for [[level-name l] levels
+                                          :when (not (:bank l))
                                           :let [n (clojure.core/name level-name)]]
                                       [[:label (keyword "level-ids" n)] [:db (:ids l)]
                                        [:label (keyword "level-kinds" n)] [:db (:kinds l)]
@@ -1225,6 +1316,8 @@
                              :symbols (merge hw/registers
                              ;; PPUCTRL: NMI on, and sprites from the second pattern table if they have one
                                              {:ctrl-base (if sprite-tiles 0x88 0x80)}
+                                             (bank-symbols "screen-bank" screens)
+                                             (bank-symbols "level-bank" levels)
                                              (into {} (for [[n s] screens :when (not (:solid s))]
                                                         [(keyword "solid" (clojure.core/name n)) 0]))
                              ;; the first 8 KB of tiles is banks 0 and 1

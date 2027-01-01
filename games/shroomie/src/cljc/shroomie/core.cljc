@@ -144,7 +144,7 @@
    :sprite-tiles pictures/sprite-tiles
    :tile-banks (conj raccoon/tile-banks [:title title/tiles] [:tree forest/tree-tiles])    ; (his come first: raccoon/show-tiles)
    :palettes pictures/palettes
-   :screens (assoc forest/screens :title (dissoc title/screen :solid))
+   :screens (assoc forest/screens :title (-> title/screen (dissoc :solid) (assoc :bank :pictures)))
    :levels {:forest forest/level}
    :tall-levels {:climb forest/climb :hollow forest/hollow}
    :metatiles forest/metatiles
@@ -159,7 +159,7 @@
               (gen/move16 :focus/x mushroom/player-x)
               (gen/move :boss/state (raccoon/state :waiting))
               (call camera/look)
-              (rt/draw-screen (title/show-game) (rt/level :forest) bricks/start)
+              (rt/draw-screen (title/show-game) bricks/start)
               (call raccoon/put-back)
               (rt/play-song :tune)]
       :update [raccoon/show-tiles
