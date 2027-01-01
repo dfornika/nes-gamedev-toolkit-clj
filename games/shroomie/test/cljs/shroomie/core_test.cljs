@@ -8,7 +8,11 @@
             [cartridj.runtime :as rt]
             [cartridj.screen :as screen]
             [shroomie.core :as shroomie]
-            [shroomie.art :as art]))
+            [shroomie.art :as art]
+            [shroomie.forest :as forest]
+            [shroomie.mushroom :as mushroom]
+            [shroomie.pictures :as pictures]
+            [shroomie.things :as things]))
 
 (def built (shroomie/build))
 
@@ -30,6 +34,14 @@
   (poke! m :player/vy 0 0)
   (poke! m :player/on-ground 0))
 
+(defn- thing-at [m slot] [(+ (peek-at m :thing/x slot) (* 256 (peek-at m :thing/x-hi slot))) (peek-at m :thing/y slot)])
+
+(defn- over!
+  "Keep him above the thing in this slot, as a player would steer."
+  [m slot]
+  (let [[x _] (thing-at m slot)]
+    (poke! m :player/x 0 (bit-and x 0xFF) (bit-shift-right x 8))))
+
 (defn- playing []
   (let [m (frames/machine (:rom built))]
     (frames/run! m [[20 #{}] [2 #{:start}] [30 #{}]])
@@ -38,15 +50,13 @@
 (defn- things-of
   "The slots that have a thing of this type in them."
   [m type]
-  (filter #(= (get-in shroomie/things [:types type]) (peek-at m :thing/type %)) (range (:size shroomie/things))))
-
-(defn- thing-at [m slot] [(+ (peek-at m :thing/x slot) (* 256 (peek-at m :thing/x-hi slot))) (peek-at m :thing/y slot)])
+  (filter #(= (get-in things/pool [:types type]) (peek-at m :thing/type %)) (range (:size things/pool))))
 
 (defn- no-foes! [m]
   (doseq [type [:beetle :bee], slot (things-of m type)] (aset ^js (:ram m) (+ (addr :thing/type) slot) 0))
   m)
 
-(defn- mode [m who] (shroomie/modes (peek-at m (keyword (name who) "mode"))))
+(defn- mode [m who] (mushroom/modes (peek-at m (keyword (name who) "mode"))))
 
 (defn- go!
   "`n` frames with these buttons on controllers 1 and 2, calling `f` after each."
@@ -74,8 +84,8 @@
 
 (deftest the-cartridge
   (is (= 4 (bit-shift-right (nth (:rom built) 6) 4)) "an MMC3")
-  (is (<= (count shroomie/tiles) 256))
-  (is (= 64 (:columns shroomie/level))))
+  (is (<= (count forest/tiles) 256))
+  (is (= 64 (:columns forest/level))))
 
 (deftest starting
   (let [m (frames/machine (:rom built))]
@@ -83,8 +93,8 @@
     (is (= :title (state m)))
     (frames/run! m [[2 #{:start}] [30 #{}]])
     (is (= :playing (state m)))
-    (is (= [(:x shroomie/start) (:y shroomie/start)] [(x-of m) (y-of m)]))
-    (is (= 14 (count shroomie/acorns) (peek-at m :acorns-left)))))
+    (is (= [(:x forest/start) (:y forest/start)] [(x-of m) (y-of m)]))
+    (is (= 14 (count forest/acorns) (peek-at m :acorns-left)))))
 
 (deftest the-sky-scrolls-at-half-speed
   ;; lines of the picture with no sprites on them: the sky and the treetops (40 to 63), the top of
@@ -118,7 +128,7 @@
 
 (deftest jumping-is-squishy
   (let [m (no-foes! (playing))
-        {:keys [stand crouch spring rise float fall splat rebound settle]} shroomie/pose
+        {:keys [stand crouch spring rise float fall splat rebound settle]} mushroom/pose
         seen (atom []) top (atom 255)]
     (put! m 24 176)
     (frames/run! m [[40 #{}]])
@@ -126,7 +136,7 @@
     (frames/run! m [[3 #{:down}]])
     (is (= crouch (pose m)))
     (frames/run! m [[2 #{}]])
-    (frames/run! m [[40 #{:a}] [60 #{}]] (fn [_] (swap! seen conj (pose m)) (swap! top min (y-of m))))
+    (frames/run! m [[26 #{:a}] [74 #{}]] (fn [_] (swap! seen conj (pose m)) (swap! top min (y-of m))))
     (is (= [spring rise float fall splat rebound settle]
            (remove #(< % 4) (dedupe @seen))) "stretched, round at the top, then flat")
     (is (<= 48 (- 176 @top) 60) "a full jump clears three blocks")
@@ -136,14 +146,69 @@
       (frames/run! m [[3 #{:a}] [60 #{}]] (fn [_] (swap! top min (y-of m))))
       (is (< 8 (- 176 @top) 40)))))
 
+(defn- gliding? [m who] (pos? (peek-at m (keyword (name who) "gliding"))))
+
+(deftest his-cap-is-a-parachute
+  (let [m (no-foes! (playing))
+        glide (:glide mushroom/pose)
+        ;; how many frames it takes to come down after a full jump
+        fall (fn [buttons] (put! m 24 176) (frames/run! m [[20 #{}] [26 #{:a}]])
+               (loop [n 0 ys [(y-of m)] poses #{}]
+                 (if (or (pos? (peek-at m :player/on-ground)) (> n 200))
+                   {:frames n :ys ys :poses poses}
+                   (do (frames/run! m [[1 buttons]])
+                       (recur (inc n) (conj ys (y-of m)) (conj poses (pose m)))))))
+        dropped (fall #{}) floated (fall #{:a})]
+    (is (> (:frames floated) (* 1.7 (:frames dropped))) (str (:frames dropped) " frames down, or floating " (:frames floated)))
+    (is (every? #(<= 0 % 1) (drop 8 (map - (rest (:ys floated)) (:ys floated)))) "a pixel a frame, no jerking")
+    (is (every? (:poses floated) (range glide (+ 4 glide))) "he swings")
+    (is (not-any? (:poses dropped) (range glide (+ 4 glide))))
+    (testing "he lands softly, and holding on doesn't make him jump again"
+      (let [seen (atom #{})]
+        (frames/run! m [[20 #{:a}]] (fn [_] (swap! seen conj (pose m))))
+        (is (= 176 (y-of m)))
+        (is (not (gliding? m :player)))
+        (is (not (@seen (:splat mushroom/pose))))
+        (is (@seen (:rebound mushroom/pose)))))
+    (testing "letting go closes it, and pressing again opens it, however fast he's falling"
+      (put! m 24 40)
+      (frames/run! m [[15 #{}]])
+      (is (not (gliding? m :player)))
+      (let [y (y-of m)]
+        (frames/run! m [[20 #{:a}]])
+        (is (gliding? m :player))
+        (is (<= 19 (- (y-of m) y) 21)))
+      (let [y (y-of m)]
+        (frames/run! m [[12 #{}]])
+        (is (not (gliding? m :player)))
+        (is (> (- (y-of m) y) 18))))
+    (testing "not on the way up"
+      (put! m 24 176)
+      (frames/run! m [[20 #{}] [20 #{:a}]] (fn [_] (is (not (gliding? m :player))))))))
+
+(deftest two-parachutes
+  (let [m (no-foes! (playing))]
+    (go! m 2 #{} #{:start}) (go! m 200 #{} #{})
+    (is (= [:playing :playing] [(mode m :player) (mode m :partner)]))
+    (go! m 26 #{:a} #{:a})
+    (go! m 20 #{} #{:a})
+    (is (= [false true] [(gliding? m :player) (gliding? m :partner)]) "each has a cap of his own")
+    (is (zero? (peek-at m :partner/thrown)) "and doesn't bounce off one who's falling away from him")
+    (testing "but gliding down onto one who's standing there does bounce"
+      (go! m 100 #{} #{})
+      (go! m 2 #{} #{:a}) (go! m 24 #{} #{:a})
+      (let [thrown (atom false)]
+        (go! m 70 #{} #{:a} #(when (pos? (peek-at m :partner/thrown)) (reset! thrown true)))
+        (is @thrown)))))
+
 (deftest the-ends-of-the-map
   (let [m (no-foes! (playing))]
     (frames/run! m [[60 #{:left}]])
     (is (<= 0 (x-of m) 4))
     (put! m 980 170)
     (frames/run! m [[350 #{:right}]])           ; (the camera catches up, 3 pixels a frame)
-    (is (<= (- shroomie/level-width 20) (x-of m) (- shroomie/level-width 16)))
-    (is (= (- shroomie/level-width 256) (word m :camera/x)))))
+    (is (<= (- forest/level-width 20) (x-of m) (- forest/level-width 16)))
+    (is (= (- forest/level-width 256) (word m :camera/x)))))
 
 (deftest a-pit
   (let [m (playing)]
@@ -153,12 +218,12 @@
     (put! m (+ 4 (* 21 16)) 190)
     (frames/run! m [[130 #{}]])
     (is (= :playing (state m)))
-    (is (= [(:x shroomie/start) (:y shroomie/start)] [(x-of m) (y-of m)]) "back to the start")
+    (is (= [(:x forest/start) (:y forest/start)] [(x-of m) (y-of m)]) "back to the start")
     (is (= [1 13] [(found m) (peek-at m :acorns-left)]) "with the acorn he had")))
 
 (deftest every-acorn
   (let [m (no-foes! (playing))]
-    (doseq [[i [_ x y]] (map-indexed vector shroomie/acorns)]
+    (doseq [[i [_ x y]] (map-indexed vector forest/acorns)]
       (put! m x y)
       (frames/run! m [[1 #{}]])
       (is (= (inc i) (found m))))
@@ -176,7 +241,8 @@
           [x y] (thing-at m slot)
           landed (atom nil)]
       (put! m x (- y 40))
-      (go! m 70 held #{} #(when (and (nil? @landed) (pos? (peek-at m :thing/timer slot))) (reset! landed (y-of m))))
+      (go! m 90 held #{} #(when (nil? @landed)        ; (with A held he floats down, and they don't wait)
+                              (if (pos? (peek-at m :thing/timer slot)) (reset! landed (y-of m)) (over! m slot))))
       (is (some? @landed) (str type " is squashed"))
       (is (= :playing (mode m :player)))
       (is (empty? (filter #{slot} (things-of m type))) "and then gone")))
@@ -200,13 +266,13 @@
     (is (= :playing (mode m :player)) "not while he's blinking")
     (poke! m :player/safe 0)
     (aset ^js (:ram m) (+ (addr :thing/type) (last (things-of m :bee))) 0)
-    (is (= (dec (count shroomie/foes)) (foes)))
+    (is (= (dec (count forest/foes)) (foes)))
     (go! m 2 #{} #{})
     (is (= :hurt (mode m :player)))
     (go! m 200 #{} #{})
-    (is (= [:playing (:x shroomie/start) (:y shroomie/start)] [(mode m :player) (x-of m) (y-of m)]) "back to the start")
+    (is (= [:playing (:x forest/start) (:y forest/start)] [(mode m :player) (x-of m) (y-of m)]) "back to the start")
     (is (= [1 13] [(found m) (peek-at m :acorns-left)]) "with the acorn he had")
-    (is (= (count shroomie/foes) (foes)) "and the enemies are all back")))
+    (is (= (count forest/foes) (foes)) "and the enemies are all back")))
 
 (deftest enemies-stay-where-they-belong
   (let [m (playing)
@@ -223,7 +289,7 @@
       (if (= type :beetle)
         (do (is (= #{y0} (set ys)) "a beetle stays on the ground")
             (is (< 60 (- (apply max xs) (apply min xs))) "and gets about")
-            (is (< -1 (apply min xs) (apply max xs) (- shroomie/level-width 15))))
+            (is (< -1 (apply min xs) (apply max xs) (- forest/level-width 15))))
         (do (is (<= 46 (- (apply max xs) (apply min xs)) 50))
             (is (<= 6 (- (apply max ys) (apply min ys)) 9)))))))
 
@@ -297,7 +363,7 @@
       (put! m (+ 4 (* 21 16)) 190) (put-partner! m (+ 4 (* 21 16)) 170)
       (go! m 160 #{} #{})
       (is (= [:playing :playing] [(mode m :player) (mode m :partner)]))
-      (is (= [(:x shroomie/start) (- (:x shroomie/start) 12)] [(x-of m) (first (partner-at m))])))))
+      (is (= [(:x forest/start) (- (:x forest/start) 12)] [(x-of m) (first (partner-at m))])))))
 
 (deftest a-mushroom-is-a-trampoline
   (let [m (no-foes! (both)) top (atom 255) poses (atom #{})]
@@ -306,7 +372,7 @@
     (go! m 90 #{} #{} #(do (swap! poses conj (peek-at m :partner/pose))
                            (when (neg? (- (y-of m) 130)) (swap! top min (y-of m)))))
     (is (< @top (- 176 16 64)) "higher than his own jump would take him")
-    (is (contains? @poses (:splat shroomie/pose)) "and the other's squashed")))
+    (is (contains? @poses (:splat mushroom/pose)) "and the other's squashed")))
 
 (deftest frames-finish-in-time
   ;; a picture ends as vertical blank begins: the main loop should be done, and waiting
@@ -329,9 +395,9 @@
 
 (deftest the-sky-has-to-repeat
   (let [rows (update (vec art/rows) 0 #(str (subs % 0 40) "cd" (subs % 42)))
-        level (screen/level {:metatiles shroomie/metatiles :legend shroomie/legend :rows rows})
+        level (screen/level {:metatiles forest/metatiles :legend forest/legend :rows rows})
         game {:name "x" :initial :a :states [[:a {}]] :variables [[:far {:x :u16}]]
-              :tiles shroomie/tiles :sprite-tiles shroomie/sprite-tiles :palettes shroomie/palettes
-              :mapper :mmc3 :split {:line 64 :x :far/x} :metatiles shroomie/metatiles :levels {:l level}}]
+              :tiles forest/tiles :sprite-tiles pictures/sprite-tiles :palettes pictures/palettes
+              :mapper :mmc3 :split {:line 64 :x :far/x} :metatiles forest/metatiles :levels {:l level}}]
     (is (thrown-with-msg? js/Error #"repeat every 32 columns: row 0" (rt/program game)))
     (is (thrown-with-msg? js/Error #":split needs an :mmc3" (rt/program (dissoc game :mapper))))))
