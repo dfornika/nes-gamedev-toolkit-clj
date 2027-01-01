@@ -1,0 +1,25 @@
+(ns shroomie.sounds
+  "Shroomie's sound effects, and the tune.")
+
+(def sounds
+  {:jump  {:channel :pulse1 :hz 180 :duty 2 :decay 4
+           :sweep {:period 1 :shift 3 :up? true}}       ; boing
+   :open  {:channel :pulse1 :hz 260 :duty 1 :decay 3
+           :sweep {:period 2 :shift 4 :up? true}}       ; his cap, like an umbrella
+   :acorn {:channel :pulse2 :hz 1180 :duty 1 :decay 2}
+   :stomp {:channel :pulse1 :hz 420 :duty 2 :decay 3
+           :sweep {:period 1 :shift 2 :up? false}}
+   :hurt  {:channel :pulse1 :hz 300 :duty 3 :decay 6
+           :sweep {:period 2 :shift 3 :up? false}}
+   :join  {:channel :pulse2 :hz 660 :duty 2 :decay 5}
+   :fall  {:channel :pulse1 :hz 500 :duty 1 :decay 9
+           :sweep {:period 3 :shift 4 :up? false}}})
+
+(def tune
+  (let [beat 15]
+    (for [[note beats] [[:c3 1] [:g3 1] [:e3 1] [:g3 1]  [:c3 1] [:g3 1] [:e3 2]
+                        [:f3 1] [:a3 1] [:c4 1] [:a3 1]  [:f3 1] [:a3 1] [:c4 2]
+                        [:g3 1] [:b3 1] [:d4 1] [:b3 1]  [:g3 1] [:b3 1] [:d4 2]
+                        [:e4 1] [:c4 1] [:g3 1] [:e3 1]  [:c3 2] [:rest 2]]
+          part [[note (- (* beat beats) 3)] [:rest 3]]]  ; a gap, so each note is plucked
+      part)))

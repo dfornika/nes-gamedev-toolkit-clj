@@ -1,0 +1,69 @@
+(ns shroomie.menu
+  "The title, where you choose one player or two, and the screen for when you've won."
+  (:require [cartridj.hardware :as hw]
+            [cartridj.runtime :as rt]
+            [cartridj.sound :as sound]
+            [shroomie.mushroom :as mushroom]
+            [shroomie.pictures :as pictures]
+            [shroomie.sounds :refer [sounds]]
+            [shroomie.things :as things]
+            [zeropage.gen :as gen]
+            [zeropage.sub :as sub :refer [call]]))
+
+(def draw-waiting
+  (sub/sub
+   :draw-waiting
+   "The mushrooms standing in the middle of a screen: the second only if there is one."
+   [(call mushroom/pick-pose)
+    (gen/move :rt/sx [:imm 120])
+    (call mushroom/draw-shroomie)
+    (call mushroom/swap-players)
+    [:lda :player/mode]
+    (gen/when-flag :not-zero
+      (call mushroom/pick-pose)
+      (gen/move :rt/sx [:imm 98])
+      (call mushroom/draw-shroomie))
+    (call mushroom/swap-players)]))
+
+(defn- idle-screen
+  "A screen with the mushrooms standing on it. `update` is what else happens there."
+  [name & update]
+  {:enter [(call mushroom/put-at-start)
+           (gen/move :player/safe [:imm 0])
+           (gen/move :partner/safe [:imm 0])
+           (rt/draw-screen (rt/background name))]
+   :update [(call draw-waiting)
+            update]})
+
+(def ^:private choose-players
+  "The title's menu. What's chosen is :partner/mode: :absent for one player, :playing for two.
+  Up, Down and Select change it; so does the second player's Start, to two."
+  [[:lda :pad/pressed]
+   [:and [:imm (bit-or (hw/buttons :up) (hw/buttons :down) (hw/buttons :select))]]
+   (gen/when-flag :not-zero
+     [:lda :partner/mode] [:eor [:imm 1]] [:sta :partner/mode]
+     (sound/play (:join sounds)))
+   [:lda :pad2/pressed] [:and [:imm (hw/buttons :start)]]
+   (gen/when-flag :not-zero
+     (sound/play (:join sounds))
+     (gen/move :partner/mode (mushroom/mode :playing)))
+   ;; an acorn points at it
+   (gen/move :draw/y [:imm 108])
+   [:lda :partner/mode]
+   (gen/when-flag :not-zero (gen/move :draw/y [:imm 124]))
+   (gen/move :draw/picture [:imm (pictures/picture :acorn)])
+   (gen/move :draw/palette [:imm 2])
+   (gen/move :draw/flip [:imm 0])
+   (gen/move :rt/sx [:imm 74])
+   (call pictures/draw-picture)])
+
+(def ^:private begin
+  (rt/when-pressed :start
+    things/scatter-acorns
+    (rt/transition :playing)))
+
+(def title (idle-screen :title choose-players begin))
+
+(def won
+  (update (idle-screen :won (rt/when-pressed :start (rt/transition :title)))
+          :enter #(vector (rt/stop-music) %)))
