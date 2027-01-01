@@ -124,5 +124,20 @@ most. Check the art's license first: a converted picture is still its artist's.
 ## Cartridges
 
 By default a game has 16 KB for its program. `:prg-size 32768` doubles that. For
-more, `:mapper :mmc1` builds a cartridge with switchable banks, as many later
-NES games had.
+more, `:mapper` builds a cartridge with a chip that switches banks, as many later
+NES games had:
+
+| | `:mmc1` | `:mmc3` |
+| --- | --- | --- |
+| Program | 32 KB | 32 KB |
+| Extra banks for tables (`:bank-tables`) | 16 KB each, up to 14 | 8 KB each, up to 60 |
+| Background tile sets (`:tile-banks`) | Yes | Yes, or 1 or 2 KB at a time with `cartridj.mmc3/switch-tiles` |
+| A sky that scrolls by itself (`:split`) | No | Yes |
+
+With `:split {:line 64 :x :far/x}`, the lines of a level above line 64 scroll to
+your own variable `:far/x` instead of the camera. Set it to half the camera's x
+and the sky looks further away. The level's rows up there have to repeat every 32
+columns, and the build tells you if they don't.
+
+In an `:mmc3` game, write `(rt/show-tiles :cave :mmc3)` to change tile sets.
+Battery saves aren't supported on either chip yet.

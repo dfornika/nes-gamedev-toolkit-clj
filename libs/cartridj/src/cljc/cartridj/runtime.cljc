@@ -74,6 +74,7 @@
             [cartridj.memory :as memory]
             [cartridj.rom :as rom]
             [cartridj.mmc1 :as mmc1]
+            [cartridj.mmc3 :as mmc3]
             [cartridj.screen :as screen]
             [cartridj.sound :as sound]))
 
@@ -819,7 +820,50 @@
    [:beq :wait-for-frame]
    [:jmp :main]])
 
-(defn- nmi [levels?]
+(defn- split-scroll
+  "The end of the NMI handler, for a game with a :split (see `program`): the picture
+  starts scrolled to the split's own :x, and if a level is showing, `split-irq` is
+  to come at its :line. The camera is copied for it, since by then the main
+  loop may have moved it on, for the next frame."
+  [{:keys [line x]}]
+  [mmc3/no-interrupt
+   [:lda :scroll/on]
+   (gen/if-flag :zero
+                [[:lda :rt/ctrl] [:sta :ppuctrl]
+                 [:lda [:imm 0]] [:sta :ppuscroll] [:sta :ppuscroll]]
+                [(gen/move :split/x :camera/x)
+                 [:lda [:+ :camera/x 1]] [:and [:imm 1]] [:sta :split/side]
+                 [:lda [:+ x 1]] [:and [:imm 1]] [:ora :rt/ctrl] [:sta :ppuctrl]
+                 [:lda x] [:sta :ppuscroll]
+                 [:lda [:imm 0]] [:sta :ppuscroll]
+                 (mmc3/interrupt-after (dec line))])])
+
+(defn- split-irq
+  "The interrupt handler for a game with a :split: scroll the rest of the picture to
+  the camera. It comes at the end of the line two above the split's. What's written to
+  PPUSCROLL counts from the next line on (except its low three bits, which count
+  at once), so this waits, to write it well along the line in between."
+  []
+  (let [wait (asm/genlabel "wait")
+        done (asm/genlabel "split")]
+    [[:label :irq]
+     [:pha]
+     mmc3/no-interrupt
+     [:lda :rt/ctrl]
+     [:beq done]                         ; in the middle of draw-screen: leave the PPU alone
+     [:txa] [:pha]
+     [:ldx [:imm 9]]
+     [:label wait] [:dex] [:bne wait]
+     [:lda :rt/ctrl] [:ora :split/side] [:sta :ppuctrl]
+     [:bit :ppustatus]
+     [:lda :split/x] [:sta :ppuscroll]
+     [:lda [:imm 0]] [:sta :ppuscroll]
+     [:pla] [:tax]
+     [:label done]
+     [:pla]
+     [:rti]]))
+
+(defn- nmi [levels? split]
   [[:label :nmi]
    [:pha] [:txa] [:pha] [:tya] [:pha]   ; the main loop was using these
 
@@ -856,12 +900,14 @@
    ;; bit picks which of the two screens' worth of background (nametables,
    ;; side by side: see `level`) the picture starts in.
    [:bit :ppustatus]
-   [:lda [:+ :camera/x 1]]
-   [:and [:imm 1]]
-   [:ora :rt/ctrl]
-   [:sta :ppuctrl]
-   [:lda :camera/x] [:sta :ppuscroll]
-   [:lda [:imm 0]] [:sta :ppuscroll]
+   (if split
+     (split-scroll split)
+     [[:lda [:+ :camera/x 1]]
+      [:and [:imm 1]]
+      [:ora :rt/ctrl]
+      [:sta :ppuctrl]
+      [:lda :camera/x] [:sta :ppuscroll]
+      [:lda [:imm 0]] [:sta :ppuscroll]])
    [:lda :rt/mask] [:sta :ppumask]
 
    [:inc :rt/frame]
@@ -888,10 +934,12 @@
 (defn show-tiles
   "Draw the background from the tiles called `name` in the program's
   :tile-banks from now on, or from its `:tiles` if that's nil. For code
-  that runs with the picture off, such as inside `draw-screen`."
-  [name]
-  [[:lda [:imm (if name (keyword "tiles" (clojure.core/name name)) 0)]]
-   (sub/call mmc1/select-tiles)])
+  that runs with the picture off, such as inside `draw-screen`. `mapper`
+  is the program's: :mmc1 (the default) or :mmc3."
+  ([name] (show-tiles name :mmc1))
+  ([name mapper]
+   [[:lda [:imm (if name (keyword "tiles" (clojure.core/name name)) 0)]]
+    (sub/call (if (= :mmc3 mapper) mmc3/select-tiles mmc1/select-tiles))]))
 
 (defn- tile-bank-bytes
   "The CHR ROM for :tile-banks, after the first 8 KB: 4 KB each, and filled out
@@ -910,13 +958,14 @@
           (partition 2 (concat tile-banks (repeat (- total wanted) [nil []]))))))
 
 (defn- build-cartridge
-  "The cartridge for `program`: NROM, or MMC1 (see its :mapper and :fixed)."
+  "The cartridge for `program`: NROM, MMC1 or MMC3 (see its :mapper and :fixed)."
   [mapper fixed args]
   (case mapper
     (nil :nrom) (rom/nrom args)
     :mmc1 (mmc1/mmc1 (assoc args :home true
                             :fixed [(mmc1/copy-from-bank :rt/pointer :rt/cursor) fixed]))
-    (throw (ex-info (str ":mapper is :mmc1 or left out, not " (pr-str mapper)) {:mapper mapper}))))
+    :mmc3 (mmc3/mmc3 (assoc args :fixed [(mmc3/copy-from-bank :rt/pointer :rt/cursor) fixed]))
+    (throw (ex-info (str ":mapper is :mmc1, :mmc3 or left out, not " (pr-str mapper)) {:mapper mapper}))))
 
 (defn program
   "Build a game (see the namespace docstring) into a cartridge.
@@ -935,7 +984,7 @@
                 the background's from the start of `:tiles`. Without it,
                 both use `:tiles`
     :tile-banks [[name tiles] ...]: other sets of 256 tiles for the background, for an
-                :mmc1 cartridge with :sprite-tiles. `(show-tiles name)` puts one in the
+                :mmc1 or :mmc3 cartridge with :sprite-tiles. `(show-tiles name mapper)` puts one in the
                 place of `:tiles`. Tiles that every screen needs (the font) should be
                 in all of them, with the same numbers
     :palettes   32 colors: four background palettes, then four for sprites
@@ -952,25 +1001,36 @@
                 with (play-song name) and stopped with (stop-music)
     :prg-size   16384 (default) or 32768: how much room the program has
     :bank-tables {bank-name {label bytes}}: tables kept in banks of their own
-                rather than with the program, for an :mmc1 cartridge. Each
+                rather than with the program, for an :mmc1 cartridge (16 KB
+                banks) or an :mmc3 one (8 KB). Each
                 is read with `copy-from-bank`: its label is where it is at
                 $8000 once the bank is switched in, and its bank's number
                 is the symbol :bank/bank-name
-    :fixed      code for an :mmc1 cartridge's last bank, which is always there: routines
+    :fixed      code for an :mmc1 or :mmc3 cartridge's last bank, which is always there: routines
                 (from a label to an RTS, called with JSR) that switch another bank in with
-                `cartridj.mmc1/switch-bank` to read it where it is, and switch bank 0 back in
+                `switch-bank` (cartridj.mmc1's or cartridj.mmc3's) to read it where it is, and switch bank 0 back in
                 before they return. They run with the NMI off, and can't call subroutines
     :mapper     nil (default: an NROM cartridge, `prg-size` as above) or
                 :mmc1: an MMC1 cartridge (see cartridj.mmc1), with the
                 program starting at $8000 in the first bank and running on
                 into the last: 32 KB, as with :prg-size 32768, but with a
-                chip that can switch more banks in
+                chip that can switch more banks in. Or :mmc3: an MMC3 cartridge
+                (see cartridj.mmc3), with the same 32 KB for the program, smaller
+                banks (and more of them), and what a :split needs
+    :split      {:line n :x variable}, for an :mmc3 cartridge with :sprite-tiles and :levels:
+                while a level is showing, the lines above `line` (a multiple of 8) are scrolled
+                to the 16-bit variable `x`, which the game sets, instead of the camera's
+                x. At half the camera's x, say, they look further away. There are only 32
+                columns of blocks in the PPU, and only the right ones for the camera: so
+                the level's rows above the line have to repeat every 32 columns (that's
+                checked), and the line should be at the top of a palette's 32-pixel area.
+                Line `line` - 1 should be all one color, as it's drawn partly each way
     :overlays   [{:name :doc :draw (fn [variables] shapes)} ...]: things for a
                 debugger to draw over the picture, from the game's variables
                 (NES.cljs: see nes.inspect.overlay). Passed through as they are
 
   Returns what rom/nrom returns, with :name."
-  [{:keys [name states initial variables tiles sprite-tiles palettes screens levels metatiles tables songs overlays prg-size mapper bank-tables tile-banks fixed]}]
+  [{:keys [name states initial variables tiles sprite-tiles palettes screens levels metatiles tables songs overlays prg-size mapper bank-tables tile-banks fixed split]}]
   (let [states (vec states)
         state-names (mapv first states)
         _ (when-not (some #{initial} state-names)
@@ -988,24 +1048,39 @@
             (when (> (count sprite-tiles) 256)
               (throw (ex-info (str ":sprite-tiles are " (count sprite-tiles) ": 256 at most") {}))))
         _ (when (seq tile-banks)
-            (when-not (= [:mmc1 true] [mapper (boolean sprite-tiles)])
-              (throw (ex-info ":tile-banks need an :mmc1 cartridge, and :sprite-tiles" {}))))
+            (when-not (contains? #{[:mmc1 true] [:mmc3 true]} [mapper (boolean sprite-tiles)])
+              (throw (ex-info ":tile-banks need an :mmc1 or :mmc3 cartridge, and :sprite-tiles" {}))))
         _ (when (seq fixed)
-            (when-not (= :mmc1 mapper)
-              (throw (ex-info ":fixed needs an :mmc1 cartridge" {}))))
+            (when-not (contains? #{:mmc1 :mmc3} mapper)
+              (throw (ex-info ":fixed needs an :mmc1 or :mmc3 cartridge" {}))))
         levels? (boolean (seq levels))
+        _ (when split
+            (when-not (= [:mmc3 true true] [mapper (boolean sprite-tiles) levels?])
+              (throw (ex-info ":split needs an :mmc3 cartridge, :sprite-tiles and :levels" {})))
+            (when-not (contains? (set (range 16 240 8)) (:line split))
+              (throw (ex-info (str "A :split's :line is a multiple of 8 from 16 to 232, not " (pr-str (:line split))) {})))
+            (doseq [[level-name {:keys [columns ids]}] levels
+                    row (range (quot (+ 15 (:line split)) 16))
+                    col (range 32 columns)]
+              (when-not (= (nth ids (+ row (* 16 col))) (nth ids (+ row (* 16 (- col 32)))))
+                (throw (ex-info (str "The level " level-name "'s rows above the :split have to repeat every 32 columns: row "
+                                     row " doesn't at column " col)
+                                {:level level-name :row row :column col})))))
         _ (when (and levels? (not metatiles))
             (throw (ex-info ":levels needs :metatiles too: the map the levels were made from" {})))]
-    (assoc (build-cartridge mapper fixed
+    (assoc (build-cartridge mapper
+                            ;; the split's interrupt can come while another bank is switched in
+                            [fixed (when split (split-irq))]
                             {:code [(reset-code initial)
+                                    (when split [[:cli]])
                                     (main-loop (when (some #(:exit (second %)) states)   ; most games have none
                                                  (map #(state-sub :exit %) states))
                                                (map #(state-sub :enter %) states)
                                                (map #(state-sub :update %) states)
                                                (seq songs)
                                                levels?)
-                                    (nmi levels?)
-                                    irq
+                                    (nmi levels? split)
+                                    (when-not split irq)
                                     [:label :palettes]
                                     [:db palettes]
                                     (for [[screen-name s] screens]
@@ -1052,6 +1127,8 @@
                              :memory (memory/allocate (concat (runtime-variables state-names)
                                                               (when (seq songs)
                                                                 [[:music {:at :u16 :start :u16 :wait :u8 :on :bool}]])
+                                                              (when split
+                                                                [[:split {:x :u8 :side :u8}]])
                                                               variables))
                              :chr (into (chr/bank (if sprite-tiles
                                                     (into (vec tiles) (concat (repeat (- 256 (count tiles)) chr/blank) sprite-tiles))
