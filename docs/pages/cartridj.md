@@ -182,6 +182,8 @@ when it starts, and then it can change as you play: `rt/changeable-level`, `rt/w
 `rt/changeable-level`. It can be up to 227 columns wide.) Shroomie's cracked bricks (`shroomie.bricks`)
 work this way.
 
+Battery saves aren't supported on either chip yet.
+
 ## Crowds, and changes of color
 
 The NES draws 64 sprites. If a game might ask for more, draw what matters most first and put
@@ -190,5 +192,3 @@ there's no room, instead of drawing it over the first sprites.
 
 `(rt/load-colors :night-colors)`, inside `rt/draw-screen`, changes all the palettes to those in one of
 your `:tables`.
-
-Battery saves aren't supported on either chip yet.
