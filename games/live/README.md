@@ -50,7 +50,8 @@ drive nes-cljs's console (`nes.machine`) from outside.
   on main, publishes it to GitHub Pages, in the `demo` folder of the
   documentation site (`docs/`).
 
-Their tests run with the games' (`npm run test:node`, from `games/`).
+Their tests run with the games' (`npm run test:node`, from `games/`; or only these,
+`./run-tests.sh cartridj`).
 The reference frames are in `test/frames`; after a change that's meant to
 change the pictures, save new ones with
 
