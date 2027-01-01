@@ -16,12 +16,11 @@
 (def pool
   "Acorns and enemies. An enemy's :timer is how long it'll still be lying there squashed,
   0 if it isn't; :phase and :home are for bees (`update-foes`)."
-  (objects/pool :thing 24 [:acorn :beetle :bee]
+  (objects/pool :thing 32 [:acorn :beetle :bee]
                 (array-map :x :u8 :x-hi :u8 :y :u8 :dir :u8 :timer :u8 :phase :u8 :home :u8)))
 
 (def variables
-  [[:acorns-left :u8]
-   [:found [:array 2 :u8] {:doc "Acorns collected: two decimal digits"}]
+  [[:found [:array 2 :u8] {:doc "Acorns collected: two decimal digits"}]
    (:variable pool)])
 
 (def tables
@@ -39,7 +38,6 @@
 (def scatter-acorns
   "All the acorns where the map has them, and none found. (And no enemies: `bring-foes-back`.)"
   [(gen/fill :found 2 [:imm 0])
-   (gen/move :acorns-left [:imm (count forest/acorns)])
    (objects/clear pool)
    (objects/spawn-all pool :acorn-places)])
 
@@ -68,18 +66,12 @@
          (mushroom/throw-up (:stomp-speed mushroom/physics))
          (rt/when-held :a (gen/move16 :player/vy [:imm (gen/fixed (- (:jump-speed mushroom/physics)))]))
          (sound/play (:stomp sounds))]
-        [[:lda :player/safe]
-         (gen/when-flag :zero
-           (gen/move :player/mode (mushroom/mode :hurt))
-           (gen/move16 :player/vy [:imm (gen/fixed (- (:hurt-speed mushroom/physics)))])
-           (sound/play (:hurt sounds)))]))]))
+        (call mushroom/be-hurt)))]))
 
 (defn- collect "Pick up the acorn in slot X." []
   [(objects/remove-it pool)
    (sound/play (:acorn sounds))
-   (gen/inc-decimal :found 2)
-   [:dec :acorns-left]
-   (gen/when-flag :zero (rt/transition :won))])
+   (gen/inc-decimal :found 2)])
 
 (def meet-things
   (sub/sub

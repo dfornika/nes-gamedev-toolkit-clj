@@ -1,7 +1,8 @@
 (ns shroomie.core
   "Shroomie: a small, squishy platformer, for one mushroom or two together. They run
-  and bounce through a forest four screens wide, collecting acorns. Mind the pits, the
-  beetles and the bees (jump on those).
+  and bounce through a forest eight screens wide, collecting acorns, and home
+  to a mushroom house. Mind the pits, the beetles and the bees (jump on those), and
+  the raccoon: throw your cap at him, and jump on him while he's dizzy.
 
   The art and the map are drawn in resources/assets, at the top of the
   repository; `clojure -T:build art` turns them into shroomie.art.
@@ -25,6 +26,7 @@
     cap       throwing his cap
     partner   what two of them do for each other
     things    acorns and enemies
+    raccoon   the one who's in the way
     camera    following them both
     menu      the title, and the screen for when you've won
 
@@ -41,11 +43,23 @@
             [shroomie.mushroom :as mushroom]
             [shroomie.partner :as partner]
             [shroomie.pictures :as pictures]
+            [shroomie.raccoon :as raccoon]
             [shroomie.sounds :as sounds]
             [shroomie.things :as things]
             [zeropage.asm :as asm]
             [zeropage.gen :as gen]
             [zeropage.sub :as sub :refer [call]]))
+
+(def go-home
+  (sub/sub
+   :go-home
+   "The mushroom in :player has won if he's at the door of the house."
+   [[:lda :player/on-ground]
+    (gen/when-flag :not-zero
+      (gen/compare16 mushroom/player-x [:imm (- forest/door 4)])
+      (gen/when-flag :carry
+        (sound/play (:join sounds/sounds))
+        (rt/transition :won)))]))
 
 (def take-turn
   (sub/sub
@@ -61,7 +75,9 @@
         (mushroom/mode= :player/mode :playing         ; (not in a pit)
           (call partner/meet-partner)
           (call things/meet-things)
-          (call mushroom/pick-pose))
+          (call raccoon/meet)
+          (call mushroom/pick-pose)
+          (call go-home))
         [:jmp done])
       (mushroom/mode= :player/mode :hurt              ; up, then down through everything
         (call mushroom/pick-pose)
@@ -93,14 +109,15 @@
     :mapper :mmc3
     :controllers 2
     :split {:line 64 :x :far/x}          ; the map's top four rows: the sky and treetops
-    :variables (into [] cat [mushroom/variables pictures/variables camera/variables things/variables])
+    :variables (into [] cat [mushroom/variables pictures/variables camera/variables things/variables raccoon/variables])
     :tiles forest/tiles
     :sprite-tiles pictures/sprite-tiles
+    :tile-banks raccoon/tile-banks
     :palettes pictures/palettes
     :screens forest/screens
     :levels {:forest forest/level}
     :metatiles forest/metatiles
-    :tables (merge things/tables pictures/tables)
+    :tables (merge things/tables pictures/tables raccoon/tables)
     :songs {:tune sounds/tune}
     :initial :title
     :states
@@ -108,15 +125,19 @@
      [:playing
       {:enter [(call mushroom/put-at-start)
                (call things/bring-foes-back)
-               (gen/move16 :focus/x [:imm (:x forest/start)])
+               (gen/move16 :focus/x mushroom/player-x)
+               (gen/move :boss/state (raccoon/state :waiting))
                (call camera/look)
                (rt/draw-screen (rt/level :forest))
+               (call raccoon/put-back)
                (rt/play-song :tune)]
-       :update [(call take-turn)
+       :update [raccoon/show-tiles
+                (call take-turn)
                 (call mushroom/swap-players)
                 (call take-turn)
                 (call mushroom/swap-players)
                 (call things/update-foes)
+                (call raccoon/act)
                 (call camera/look)
                 (call mushroom/draw-player)
                 (call cap/draw)
@@ -124,5 +145,7 @@
                 (call mushroom/draw-player)
                 (call cap/draw)
                 (call mushroom/swap-players)
+                (call raccoon/draw)
+                (call raccoon/draw-nuts)
                 (call things/draw-things)]}]
      [:won menu/won]]}))

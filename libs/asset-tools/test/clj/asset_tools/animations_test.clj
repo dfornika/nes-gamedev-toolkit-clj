@@ -93,3 +93,19 @@
   (is (thrown-with-msg? Exception #"multiples of 8" (animations/characters [{:name :x :file (sheet "rrr" "rrr")}])))
   (is (thrown-with-msg? Exception #":go is frames 0 to 4, and it has 0 to 0"
                         (animations/characters [{:name :x :file (sheet "rr" "rr") :tags {:go [0 4]}}]))))
+
+(deftest poses
+  (let [palettes [[0x0F 0x15 0x36] [0x0F 0x11 0x36]]
+        ;; 16x8 each: one tile and its mirror image; a blue one and nothing
+        file (sheet "krrk" "krrk" "bb.." "bb..")
+        made (animations/poses {:file file :cell [16 8] :palettes palettes})]
+    (is (= [16 8] (:size made)))
+    (is (= [[{:x 0 :y 0 :tile 0 :flips 0 :palette 0} {:x 8 :y 0 :tile 0 :flips 0x40 :palette 0}]
+            [{:x 0 :y 0 :tile 0 :flips 0 :palette 1}]]
+           (map :sprites (:poses made))))
+    (is (= [[(vec (repeat 8 "11112222"))] [(vec (repeat 8 "22222222"))]] (map :tiles (:poses made)))
+        "each picture's tiles are numbered from 0")
+    (is (thrown-with-msg? Exception #"fits none of the palettes"
+                          (animations/poses {:file (sheet "rb" "rb") :palettes palettes})))
+    (is (thrown-with-msg? Exception #"needs 2 tiles, and there's room for 1"
+                          (animations/poses {:file (sheet "kkrk" "kkrk") :palettes palettes :most 1})))))

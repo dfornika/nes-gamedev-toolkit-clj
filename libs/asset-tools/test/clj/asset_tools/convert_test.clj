@@ -119,3 +119,20 @@
       (is (empty? (:problems (pictures/picture (png/read-image (str out ".png")) (keys named) named backdrop)))))
     (is (.exists (io/file (str out "-compare.png"))))
     (is (thrown-with-msg? Exception #"write over the original" (convert/convert-file! {:in (str file) :out (str (io/file dir "art"))})))))
+
+(deftest sprites
+  (let [k [0 0 0 255], r [220 60 90 255], w [255 255 255 255], n [0 0 0 0]
+        ;; 16x8: the left tile black and red, the right black and white, each with a hole
+        image {:width 16 :height 8
+               :pixels (vec (repeat 8 (vec (concat [n] (repeat 3 k) (repeat 4 r) (repeat 4 k) (repeat 3 w) [n]))))}
+        options {:block 8 :solid? true :vivid 1 :stretch? false :max-palettes 2
+                 :backdrop 0x0F :palettes [[0x0F 0x00 0x30] [0x0F 0x15 0x36]]}
+        {:keys [block-palettes colors size]} (convert/convert image options)]
+    (is (= [2 1] size))
+    (is (= [[1 0]] block-palettes) "each 8x8 tile has a palette of its own")
+    (is (= (concat [nil] (repeat 3 0x0F) (repeat 4 0x15) (repeat 4 0x0F) (repeat 3 0x30) [nil]) (first colors)))
+    (testing "the backdrop isn't used, even for its own color"
+      (let [made (convert/convert image (assoc options :backdrop 0x30))]
+        (is (= 0x30 (get-in made [:colors 0 13])) "(from the palette)")
+        (is (= [[1 0]] (:block-palettes made)))))
+    (is (thrown? Exception (convert/convert image (assoc options :block 4))))))

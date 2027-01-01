@@ -12,6 +12,7 @@
             [shroomie.forest :as forest]
             [shroomie.mushroom :as mushroom]
             [shroomie.pictures :as pictures]
+            [shroomie.raccoon :as raccoon]
             [shroomie.things :as things]))
 
 (def built (shroomie/build))
@@ -33,6 +34,11 @@
   (poke! m :player/vx 0 0)
   (poke! m :player/vy 0 0)
   (poke! m :player/on-ground 0))
+
+(defn- raccoon-state [s] (second (raccoon/state s)))
+
+(defn- look-at! "The camera's there already." [m x]
+  (poke! m :focus/x (bit-and x 0xFF) (bit-shift-right x 8)))
 
 (defn- thing-at [m slot] [(+ (peek-at m :thing/x slot) (* 256 (peek-at m :thing/x-hi slot))) (peek-at m :thing/y slot)])
 
@@ -85,7 +91,7 @@
 (deftest the-cartridge
   (is (= 4 (bit-shift-right (nth (:rom built) 6) 4)) "an MMC3")
   (is (<= (count forest/tiles) 256))
-  (is (= 64 (:columns forest/level))))
+  (is (= 128 (:columns forest/level))))
 
 (deftest starting
   (let [m (frames/machine (:rom built))]
@@ -94,7 +100,7 @@
     (frames/run! m [[2 #{:start}] [30 #{}]])
     (is (= :playing (state m)))
     (is (= [(:x forest/start) (:y forest/start)] [(x-of m) (y-of m)]))
-    (is (= 14 (count forest/acorns) (peek-at m :acorns-left)))))
+    (is (= 22 (count forest/acorns) (count (things-of m :acorn))))))
 
 (deftest the-sky-scrolls-at-half-speed
   ;; lines of the picture with no sprites on them: the sky and the treetops (40 to 63), the top of
@@ -285,14 +291,16 @@
 
 (deftest hitting-things-with-it
   (doseq [type [:beetle :bee]]
-    (let [m (playing) slot (first (things-of m type)), hit (atom false)]
+    (let [m (playing) slot (first (things-of m type)), hit (atom false), gone (atom false)]
       (poke! m :player/safe 200)
       ;; (in the air beside it, held there)
       (throw! m #{} #(let [[x y] (thing-at m slot)]
                        (when (= :on (cap-of m :player)) (put! m (- x 40) y))
-                       (when (pos? (peek-at m :thing/timer slot)) (reset! hit true))))
+                       (when (pos? (peek-at m :thing/timer slot)) (reset! hit true))
+                       ;; (looked for now: there's a pit under the bee, and if he falls in they're all back)
+                       (when (and @hit (zero? (peek-at m :thing/type slot))) (reset! gone true))))
       (is @hit (str type))
-      (is (empty? (filter #{slot} (things-of m type))))))
+      (is @gone (str type))))
   (testing "it fetches acorns"
     (let [m (no-foes! (playing))
           ;; the first along the ground, by itself
@@ -306,8 +314,11 @@
   (let [m (no-foes! (playing))]
     (frames/run! m [[60 #{:left}]])
     (is (<= 0 (x-of m) 4))
-    (put! m 980 170)
-    (frames/run! m [[350 #{:right}]])           ; (the camera catches up, 3 pixels a frame)
+    (poke! m :boss/state (raccoon-state :gone))
+    ;; in the air, over his house (the camera catches up, 3 pixels a frame)
+    (put! m 1700 60)
+    (look-at! m 1700)
+    (go! m 300 #{:right} #{} #(do (poke! m :player/y 0 60) (poke! m :player/vy 0 0)))
     (is (<= (- forest/level-width 20) (x-of m) (- forest/level-width 16)))
     (is (= (- forest/level-width 256) (word m :camera/x)))))
 
@@ -320,7 +331,7 @@
     (frames/run! m [[130 #{}]])
     (is (= :playing (state m)))
     (is (= [(:x forest/start) (:y forest/start)] [(x-of m) (y-of m)]) "back to the start")
-    (is (= [1 13] [(found m) (peek-at m :acorns-left)]) "with the acorn he had")))
+    (is (= [1 21] [(found m) (count (things-of m :acorn))]) "with the acorn he had")))
 
 (deftest every-acorn
   (let [m (no-foes! (playing))]
@@ -328,12 +339,171 @@
       (put! m x y)
       (frames/run! m [[1 #{}]])
       (is (= (inc i) (found m))))
-    (frames/run! m [[20 #{}]])
-    (is (= :won (state m)))
+    (is (= :playing (state m)) "that isn't the end: he has to get home")))
+
+(deftest home
+  (let [m (no-foes! (playing))]
+    (poke! m :boss/state (raccoon-state :gone))
+    (put! m (- forest/door 40) 176)
+    (look-at! m (- forest/door 40))
+    (go! m 10 #{} #{})
+    (is (= :playing (state m)))
+    (go! m 60 #{:right} #{})
+    (is (= :won (state m)) "at the door of his house")
     (frames/run! m [[2 #{:start}] [20 #{}]])
     (is (= :title (state m)) "and then there's the choice again")
     (frames/run! m [[2 #{:start}] [20 #{}]])
-    (is (= [:playing 0 14] [(state m) (found m) (peek-at m :acorns-left)]))))
+    (is (= [:playing 0 22] [(state m) (found m) (count (things-of m :acorn))]))))
+
+(deftest the-wide-pit-needs-his-cap
+  ;; the first pit past column 64: jump at its edge, and hold A or don't
+  (let [solid? #(= :solid (:kind (forest/metatiles (forest/legend (get-in art/rows [12 %])))))
+        edge (first (remove solid? (range 64 128)))
+        far (first (filter solid? (range edge 128)))
+        over? (fn [gliding?]
+                (let [m (no-foes! (playing))]
+                  (put! m (- (* 16 edge) 60) 176)
+                  (go! m 30 #{} #{})
+                  (while (< (x-of m) (- (* 16 edge) 10)) (go! m 1 #{:right} #{}))
+                  (go! m 24 #{:right :a} #{})
+                  (go! m 90 (if gliding? #{:right :a} #{:right}) #{})
+                  (and (= :playing (mode m :player)) (>= (+ 12 (x-of m)) (* 16 far)))))]
+    (is (= 6 (- far edge)))
+    (is (over? true))
+    (is (not (over? false)))))
+
+;; ---------------------------------------------------------------------------
+;; The raccoon
+
+(defn- raccoon [m] (raccoon/states (peek-at m :boss/state)))
+(defn- across "Where he is on the screen." [m] (- (x-of m) (word m :camera/x)))
+
+(defn- until!
+  "Frames until `ready?` (or 600), with these buttons. Was it?"
+  ([m ready?] (until! m #{} ready?))
+  ([m held ready?]
+   (loop [n 600]
+     (cond (ready?) true
+           (zero? n) false
+           :else (do (go! m 1 held #{}) (recur (dec n)))))))
+
+(defn- at-the-raccoon
+  "Arrived in his clearing, and he's just landed."
+  ([] (at-the-raccoon (playing)))
+  ([m]
+   (put! m (- forest/arena-focus 30) 176)
+   (look-at! m (- forest/arena-focus 30))
+   (until! m #{:right} #(= :landing (raccoon m)))
+   (until! m #(= :standing (raccoon m)))
+   m))
+
+(defn- stun! [m]
+  (poke! m :boss/state (raccoon-state :dizzy))
+  (poke! m :boss/timer 100))
+
+(defn- land-on! [m]
+  (put! m (+ forest/arena (peek-at m :boss/x 1) 16) 110)
+  (until! m #(or (not= 0 (bit-and 0x80 (peek-at m :player/vy 1))) (not= :playing (mode m :player)))))
+
+(deftest he-drops-in
+  (let [m (at-the-raccoon)]
+    (is (= [forest/arena 1] [(word m :camera/x) (peek-at m :checkpoint)]))
+    (is (= [204 (- 192 48)] [(peek-at m :boss/x 1) (peek-at m :boss/y)]) "on the ground"))
+  (testing "and they can't get past him, or back"
+    (doseq [[button side] [[:left 3] [:right 238]]]
+      (let [m (at-the-raccoon)]
+        (go! m 250 #{button} #{} #(do (poke! m :player/safe 200) (poke! m :player/y 0 60) (poke! m :player/vy 0 0)))
+        (is (= forest/arena (word m :camera/x)))
+        (is (<= (- side 3) (across m) (+ side 3)))))))
+
+(deftest he-throws-and-charges
+  (let [m (at-the-raccoon), seen (atom [])]
+    (go! m 700 #{} #{}
+         #(do (poke! m :player/safe 200)
+              (when (not= (raccoon m) (peek @seen)) (swap! seen conj (raccoon m)))))
+    (let [throw [:standing :winding-up :thrown]]
+      (is (= (concat throw throw [:standing :pawing :charging] throw) (take 12 @seen)))))
+  (testing "a bad acorn lands where he was"
+    (let [m (at-the-raccoon)]
+      (go! m 20 #{:left} #{})
+      (is (until! m #(= :hurt (mode m :player))))))
+  (testing "but not if he's gone on"
+    (let [m (at-the-raccoon)]
+      (until! m #(= :thrown (raccoon m)))
+      (go! m 30 #{:left} #{})
+      (until! m #(= [0 0] [(peek-at m :nut-on) (peek-at m :nut-on 1)]))
+      (is (= :playing (mode m :player)))))
+  (testing "a charge hurts, and goes from one side to the other"
+    (let [m (at-the-raccoon)]
+      (poke! m :boss/throws 0)
+      (until! m #(= :charging (raccoon m)))
+      (is (until! m #(= :hurt (mode m :player))))
+      (is (until! m #(= :standing (raccoon m))))
+      (is (= [4 0] [(peek-at m :boss/x 1) (peek-at m :boss/flip)])))))
+
+(deftest beating-him
+  (testing "his cap makes him dizzy, and comes back"
+    (let [m (at-the-raccoon)]
+      (put! m (+ forest/arena 150) 176) (go! m 5 #{:right} #{}) (go! m 2 #{:b} #{})
+      (is (until! m #(= :dizzy (raccoon m))))
+      (is (until! m #(zero? (peek-at m :player/cap))))
+      (testing "and then touching him does nothing"
+        (put! m (+ forest/arena 195) 176) (go! m 20 #{} #{})
+        (is (= [:dizzy :playing] [(raccoon m) (mode m :player)])))
+      (is (until! m #(not= :dizzy (raccoon m))) "for a while")))
+  (testing "a charge isn't stopped by it"
+    (let [m (at-the-raccoon)]
+      (poke! m :boss/state (raccoon-state :charging)) (poke! m :boss/speed 0 2)
+      (put! m (+ forest/arena 120) 176) (go! m 2 #{:b :right} #{}) (go! m 25 #{} #{})
+      (is (= :charging (raccoon m)))))
+  (testing "landing on him is a bounce, and counts only when he's dizzy"
+    (let [m (at-the-raccoon)]
+      (land-on! m)
+      (is (= [:playing 0 :standing] [(mode m :player) (peek-at m :boss/hits) (raccoon m)]))
+      (doseq [n [1 2 3]]
+        (stun! m)
+        (land-on! m)
+        (is (= [n :squashed] [(peek-at m :boss/hits) (raccoon m)])))
+      (put! m (+ forest/arena 120) 60)
+      (is (until! m #(= :fleeing (raccoon m))))
+      (is (until! m #(= :gone (raccoon m))))
+      (go! m 100 #{:right} #{})
+      (is (< forest/arena (word m :camera/x)) "and the way's clear"))))
+
+(deftest losing-to-him
+  (let [m (at-the-raccoon)]
+    (stun! m) (land-on! m)
+    (put! m (+ forest/arena 120) 230)
+    (go! m 120 #{} #{})
+    (is (= [:playing :waiting 0] [(mode m :player) (raccoon m) (peek-at m :boss/hits)]))
+    (is (= (:x forest/checkpoint) (x-of m)) "near him, not at the start")
+    (is (until! m #{:right} #(= :landing (raccoon m))) "and he's there again"))
+  (testing "a new game begins at the start"
+    (let [m (at-the-raccoon)]
+      (poke! m :boss/state (raccoon-state :gone))
+      (put! m forest/door 176) (go! m 40 #{} #{})
+      (is (= :won (state m)))
+      (frames/run! m [[2 #{:start}] [20 #{}] [2 #{:start}] [20 #{}]])
+      (is (= [:playing (:x forest/start)] [(state m) (x-of m)])))))
+
+(deftest the-raccoon-with-two
+  (testing "if one's hurt the other goes on, and there's time enough in every frame"
+    (let [m (both), x (- forest/arena-focus 20), late (atom 0), frame (atom nil)]
+      (put! m x 176) (put-partner! m (- x 30) 176)
+      (look-at! m x)
+      (go! m 60 #{:right} #{:right})
+      (is (= :landing (raccoon m)))
+      (dotimes [i 420]
+        (poke! m :partner/safe 200) (poke! m :player/safe 200)
+        (go! m 1 (if (even? (quot i 8)) #{:b} #{:a}) (if (odd? (quot i 8)) #{:b} #{:a})
+             #(do (when (= @frame (peek-at m :rt/frame)) (swap! late inc))
+                  (reset! frame (peek-at m :rt/frame)))))
+      (is (= 0 @late))
+      (poke! m :player/safe 0)
+      (poke! m :player/mode 2)
+      (go! m 100 #{} #{} #(poke! m :partner/safe 200))
+      (is (= [:playing :playing] [(mode m :player) (mode m :partner)]))
+      (is (not= :waiting (raccoon m)) "the fight goes on"))))
 
 (deftest squashing-enemies
   (doseq [type [:beetle :bee], held [#{} #{:a}]]
@@ -372,7 +542,7 @@
     (is (= :hurt (mode m :player)))
     (go! m 200 #{} #{})
     (is (= [:playing (:x forest/start) (:y forest/start)] [(mode m :player) (x-of m) (y-of m)]) "back to the start")
-    (is (= [1 13] [(found m) (peek-at m :acorns-left)]) "with the acorn he had")
+    (is (= [1 21] [(found m) (count (things-of m :acorn))]) "with the acorn he had")
     (is (= (count forest/foes) (foes)) "and the enemies are all back")))
 
 (deftest enemies-stay-where-they-belong
@@ -384,7 +554,7 @@
       (poke! m :player/safe 200)
       (frames/frame! m)
       (doseq [[_ slot] slots] (swap! seen update slot conj (thing-at m slot))))
-    (is (= 6 (count slots)))
+    (is (= (count forest/foes) 8 (count slots)))
     (doseq [[type slot] slots
             :let [[x0 y0] (began slot), places (@seen slot), xs (map first places), ys (map second places)]]
       (if (= type :beetle)

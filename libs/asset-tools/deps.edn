@@ -5,6 +5,8 @@
  :deps {io.github.dfornika/cartridj {:local/root "../cartridj"}}
  :aliases {;; pixel art into the NES's colors, to clean up by hand: see asset-tools.convert
            :convert {:exec-fn asset-tools.convert/convert-file!}
+           ;; the same for every frame of a sprite: see asset-tools.convert/convert-sprites!
+           :convert-sprites {:exec-fn asset-tools.convert/convert-sprites!}
            ;; will it fit the NES? For a picture or a folder of them: see asset-tools.check
            :check {:exec-fn asset-tools.check/check!}
            :test {:extra-paths ["test/clj"]
