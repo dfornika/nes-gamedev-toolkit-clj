@@ -33,6 +33,6 @@
                  :release {:compiler-options {:optimizations :simple}}}
           :test {:target :node-test
                  :output-to "target/test/test.js"
-                 :ns-regexp "^(cartridj|catch|hello|hopper|tower|star-run|shroomie|ladder|alienscape|poco)\\..*-test$"
+                 :ns-regexp "^(cartridj|catch|hello|hopper|tower|star-run|shroomie|ladder|alienscape|poco|jukebox)\\..*-test$"
                  :js-options {:js-provider :shadow}
                  :autorun true}}}

@@ -20,7 +20,8 @@
 
   Music is a table of notes, played by cartridj.runtime a note at a
   time (see `song`). It uses the triangle channel, which effects here
-  don't, so the two never cut each other off.
+  don't, so the two never cut each other off. For songs in several parts,
+  with drums, see cartridj.music.
 
   The runtime turns the channels on at reset; without it, write $0F to
   :snd-chn first.

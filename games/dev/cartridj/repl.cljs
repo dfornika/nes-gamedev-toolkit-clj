@@ -26,6 +26,7 @@
             [catch.core]
             [hello.core]
             [hopper.core]
+            [jukebox.core]
             [ladder.core]
             [platform-kit.core]
             [poco.core]

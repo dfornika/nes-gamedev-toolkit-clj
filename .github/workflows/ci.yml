@@ -237,7 +237,7 @@ jobs:
           for game in $GAMES; do
             for ext in nes debug.edn; do
               case $game in
-                poco|shroomie) ;; # not in nes-cljs
+                poco|shroomie|jukebox) ;; # not in nes-cljs
                 ladder)
                   for rung in nil color pulse pad sprite; do
                     check "ladder/target/roms/ladder-$rung.$ext" "ladder-$rung.$ext"
