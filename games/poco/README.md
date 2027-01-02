@@ -33,6 +33,7 @@ Change something, save, run that line again: a new game, in under a second.
 | `src/cljc/poco/talk.cljc` | **What the game says** in its window: finding an item, signs (a screen's `:sign` in `world.cljc`), and people (`:says`). See "Talking". |
 | `src/cljc/poco/story.cljc` | **What the game remembers**, and what people say because of it (their `:talks` in `world.cljc`). See "The story". |
 | `src/cljc/poco/sounds.cljc` | **The sound effects**, as data: each one's channel, pitch, how fast it fades and how it slides. See "Sounds". |
+| `src/cljc/poco/title.cljc` | **The title**: what's on top of the picture. See "The title". |
 | `src/cljc/poco/core.cljc` | **The rules**: walking speed (`pace-speeds`), how fast the legs move (`stride`), the player's feet. |
 | `resources/assets/sprites/{player,enemies}/*.png` | **The player and the enemies**, drawn in Aseprite (16x32, one file per picture; `player.ase`, `teenager-01.ase`... are the Aseprite files they come from). They share the four sprite palettes, so they're imported together. The NPCs and the items are drawn in `sprites/npcs` and `sprites/items`, and aren't in the game yet. | |
 
@@ -252,6 +253,13 @@ D-pad: walk. A: read a sign or talk to someone (face them, close up; A or B clos
 **Shops.** Honey and Milk, in the strip mall at the west end of Prairie Avenue, sells pizza and milk for coins, from the cave or left behind by a beaten teenager: face one and press A. A screen's `:wares` in `world.cljc` say what's for sale, where, and for how much (1 to 9 coins). You can carry one of each thing. The coin counter shows on every screen.
  Select: back to the title.
 Walk through a gap in the trees into the next screen, or into the brick house's door to go inside (and out again through the door at the bottom). There's a stick lying on the floor inside: walk over it to pick it up (then look in the items screen). You start without it; `starting` in `poco.items` says what you begin with. Walking diagonally is no faster than straight: both directions are slowed to 0.7071 (1 / the square root of 2) of the speed. The player takes six frames to get up to speed and coasts for about as long when the D-pad is let go (`pace-speeds`); a door stops them.
+
+**The title** is a picture, `title.png` in `resources/assets/title`, with its four palettes in `title.edn`. Its blue sky is the backdrop, and
+each 16x16 block has to keep to one palette besides; a dark blue that's in all four is what lets things in different ones meet. `build-title.lua`
+there paints it, and says how to run it; `title.aseprite` has it in layers, to change by hand (export it over `title.png`, and don't
+run the script again, as it paints over both). Then `clojure -T:build title` makes it into tiles. It has a set of 256 to itself, and there are
+more in the picture than that, so the ones that look most alike are made the same (it says how far off the worst is). The words PRESS START, the flash
+on the letters, and where the players walk in to are in `title.cljc`, and the code is `title` in `core.cljc`.
 
 **Choosing a player:** Start on the title goes to a stage with a red curtain, where Dan, Brent, Jeff and Tyler stand under an
 arrow. Left and right move it, Start or A begins, and B goes back. They're one drawing in four sets of colors (`players.edn`), and

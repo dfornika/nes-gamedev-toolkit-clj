@@ -21,6 +21,7 @@
             [poco.cave :as cave]
             [poco.choose :as choose]
             [poco.core :as poco]
+            [poco.title :as title]
             [poco.world :as world]
             [nes.cartridge :as cartridge]
             [nes.rom :as nes-rom]
@@ -140,7 +141,8 @@
         tile (fn [bank n] (vec (take 16 (drop (+ (* 4096 bank) (* 16 n)) chr))))
         m (doto (game) (harness/poke-at! :items 0))]   ; (an item they have isn't lying about)
     (testing "every set has the tiles that any screen can need, with the same numbers"
-      (doseq [tiles (conj (map second poco/tile-banks) (:tiles art/tiles))
+      ;; (but the title's: there's no text box there, and nothing to pick up)
+      (doseq [tiles (conj (vals (dissoc (into {} poco/tile-banks) :title-picture)) (:tiles art/tiles))
               :let [shared (count art/shared-tiles)]]
         (is (= art/shared-tiles (vec (take shared tiles))))
         (is (<= (count tiles) 256))))
@@ -807,7 +809,43 @@
     (is (pos? (:tile-bank @(:mmc1 m))) "and back")
     (harness/press! m :select) (harness/frames! m 3)
     (is (= :title (harness/state m)))
-    (is (zero? (:tile-bank @(:mmc1 m))) "the title")))
+    (is (= (get-in (poco/build) [:symbols :tiles/title-picture]) (:tile-bank @(:mmc1 m))) "the title has its own")
+    (harness/press! m :start) (harness/frames! m 3)
+    (is (zero? (:tile-bank @(:mmc1 m))) "where you choose a player")))
+
+(defn- title-sprites
+  "The sprites that are showing: [x y] of each."
+  [m]
+  (let [oam (fn [i field] (harness/peek-at m (+ (harness/address-of m :oam) (* 4 i) field)))]
+    (for [i (range 64) :when (< (oam i 0) 0xEF)] [(oam i 3) (oam i 0)])))
+
+(deftest the-title
+  (let [m (harness/boot! (harness/console (poco/build)))
+        video (fn [address n] (vec (for [i (range n)] (aget (:vram m) (+ address i)))))
+        words #(video (+ 0x2000 (* 32 (second title/words-at)) (first title/words-at)) (count title/words))]
+    (harness/frames! m 2)
+    (is (= :title (harness/state m)))
+    (testing "the picture, in its own colors"
+      (is (= (screen/nametable title/screen-data) (video 0x2000 1024)))
+      (is (<= (count title/tiles) 256))
+      (is (= (drop 2 (take 16 title/colors)) (drop 2 (video 0x3F00 16))) "(all but the one that gleams)")
+      (is (= (map :colors choose/players) (map #(video (+ 0x3F11 (* 4 %)) 3) (range 4)))))
+    (testing "the players walk in from the right, never half at one side and half at the other"
+      (is (empty? (title-sprites m)) "nobody's there yet")
+      (dotimes [_ title/way-in]
+        (harness/frames! m 1)
+        ;; (the 8 pixels at the left don't show sprites)
+        (is (not-any? (fn [[x _]] (< 0 x 60)) (title-sprites m))))
+      (harness/frames! m 2)
+      (is (= (set (mapcat (fn [x] [x (+ x 8)]) title/player-xs)) (set (map first (title-sprites m)))) "and stop in their places")
+      (is (= 32 (count (title-sprites m)))))
+    (testing "PRESS START blinks"
+      (is (= #{title/with-words title/without-words}
+             (set (for [_ (range 70)] (do (harness/frames! m 1) (words)))))))
+    (testing "Start goes on, and sprites show right to the left edge again"
+      (harness/press! m :start) (harness/frames! m 3)
+      (is (= :choose (harness/state m)))
+      (is (= 0x1E (harness/peek-at m :rt/mask))))))
 
 (deftest every-message-fits
   (is (= (count talk/messages) (count talk/starts)))
