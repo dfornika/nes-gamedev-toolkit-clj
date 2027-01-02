@@ -33,7 +33,7 @@ Change something, save, run that line again: a new game, in under a second.
 | `src/cljc/poco/talk.cljc` | **What the game says** in its window: finding an item, signs (a screen's `:sign` in `world.cljc`), and people (`:says`). See "Talking". |
 | `src/cljc/poco/story.cljc` | **What the game remembers**, and what people say because of it (their `:talks` in `world.cljc`). See "The story". |
 | `src/cljc/poco/sounds.cljc` | **The sound effects**, as data: each one's channel, pitch, how fast it fades and how it slides. See "Sounds". |
-| `src/cljc/poco/core.cljc` | **The rules**: walking speed (`walk-speed`), how fast the legs move (`frames-per-step`), the player's feet. |
+| `src/cljc/poco/core.cljc` | **The rules**: walking speed (`pace-speeds`), how fast the legs move (`stride`), the player's feet. |
 | `resources/assets/sprites/{player,enemies}/*.png` | **The player and the enemies**, drawn in Aseprite (16x32, one file per picture; `player.ase`, `teenager-01.ase`... are the Aseprite files they come from). They share the four sprite palettes, so they're imported together. The NPCs and the items are drawn in `sprites/npcs` and `sprites/items`, and aren't in the game yet. | |
 
 After changing the PNGs, turn them into data again:
@@ -168,10 +168,11 @@ doesn't have) is refused, and nothing is copied.
 Name each picture `player-NN.png`. `sprites/player/poses.edn` says which is
 which: for each direction (`:down :up :left :right`) a `:stand` picture and a
 `:walk` cycle of four and a `:swing` of two (08 and 09 facing us, 10 and 11
-facing away, 12 and 13 facing right: the first is the weapon held up while B is held, the second as it comes down when B is let go). Walking with it held up isn't drawn separately: it's the first swing picture down to the knees over the bottom row of the walk's tiles, the feet (poses 7 to 10, `raised-cut` in `art.cljc`), until there are pictures for it. `(poco.art/missing)` lists the ones named but not
+facing away, 12 and 13 facing right: the first is the weapon going up, or held up while B is held, and the second as it comes down). Walking with it held up isn't drawn separately: it's the first swing picture down to the knees over the bottom row of the walk's tiles, the feet (poses 7 to 10, `raised-cut` in `art.cljc`), until there are pictures for it. `(poco.art/missing)` lists the ones named but not
 imported yet; they're drawn as that direction's standing picture, so the
 game always works. Left is drawn as right, mirrored (`:left {:mirror :right}`), so
-side-on art only needs to be made facing right.
+side-on art only needs to be made facing right. Walking diagonally has pictures of its own, half turned
+(`:down-right` and `:up-right`, 14 to 19, in `player-diagonal.ase`); the left ones are mirrored.
 
 **Colors of the sprites:** the NES has four sprite palettes of three colors,
 and every 8x8 tile of a picture has to fit in one of them (the importer says
@@ -246,7 +247,7 @@ That's all there is to it: the build looks at the maps of an area's screens and 
 
 ## In the game
 
-D-pad: walk. A: read a sign or talk to someone (face them, close up; A or B closes the text). People and the teenager can't be walked through. B: hold it to hold the stick (once you've picked it up) or the wooden sword up, and walk about with it up; let go to swing it. The wooden sword, which lies on the floor in front of the dad in the house (it reaches 16 pixels instead of 10, and takes two hits off instead of one: `sword-reach`, `sword-damage`; the swing pictures still show the stick): it hits what's just in front of you, and the teenager wanders about, and explodes after three hits. Start: the items screen (D-pad moves the cursor; A eats the pizza, if you've lost a heart: `:hearts` and `:use` in `items.edn`; Start or B goes back). There's always another slice in the house on Prairie Avenue, unless you're carrying one.
+D-pad: walk. A: read a sign or talk to someone (face them, close up; A or B closes the text). People and the teenager can't be walked through. Going diagonally, you go on facing the way you were. B: swing the stick (once you've picked it up) or the wooden sword. Keep holding it and the weapon stays up, and you can walk about without turning; let go to swing it again. The stick hits what's just in front of you. The wooden sword, which lies on the floor in front of Ron in Jeff's house, goes all the way round from one side of you to the other, hitting as it goes, reaches further, and takes two hits off instead of one (`sword-reach`, `sword-sweep`, `sword-damage`). The teenager wanders about, and explodes after three hits. Start: the items screen (D-pad moves the cursor; A eats the pizza, if you've lost a heart: `:hearts` and `:use` in `items.edn`; Start or B goes back). There's always another slice in the house on Prairie Avenue, unless you're carrying one.
 
 **Shops.** Honey and Milk, in the strip mall at the west end of Prairie Avenue, sells pizza and milk for coins, from the cave or left behind by a beaten teenager: face one and press A. A screen's `:wares` in `world.cljc` say what's for sale, where, and for how much (1 to 9 coins). You can carry one of each thing. The coin counter shows on every screen.
  Select: back to the title.
@@ -277,12 +278,14 @@ Each string starts a new line, and `:page` between two of them waits for A and s
 
 **The bar:** the first row of every screen's map (`BBBBBBBBBBBBBBBB`, 16 pixels) is a black bar across the top of the screen, where the hearts are. It's the last color of `:wood` (the dark brown it was is black now; the bricks' outlines and the text box are black too), so it's the same in every screen. A screen's top, and its gap for an exit up, is the second row; leaving by the top is walking up into the bar. The map check says if a first row isn't the bar.
 
-**The sword's slash** is three pictures for each way the player faces, in `sprites/effects`:
-`slash-right-01.png` to `-03` (24x32; the left's are these, mirrored), and `slash-down-` and `slash-up-` (32x24).
-They have to use the colors of the sprite palette that stays the same (crimson, brown, skin). The first and last are the two halves of the second,
-which saves tiles, but they don't have to be. `art/slash-places` says where they go. The pictures of
-the player holding the sword are `player-sword-08.png` and so on: the swing's pictures, with a sword for the stick
-(`:sword` in `sprites/player/poses.edn`).
+**The sword's slash** is the sword at five angles for each way the player faces, from one side of them, round
+the front, to the other, in `sprites/effects`: `slash-right-01.png` to `-05` (32x48; the left's are these,
+mirrored), and `slash-down-` and `slash-up-` (48x32). The ups are the downs turned right round, which saves
+tiles, but they don't have to be. (`slash-right.ase` and `slash-down.ase` have them as frames.) Each is 8 tiles at
+most: more, and there'd be fewer sprites left for a screen's enemies. `art/slash-places` says where they go, and
+`sword-sweep` where each hits. They have to use the colors of the sprite palette that stays the same (crimson, brown, skin). While it's going round, the player's picture has nothing in their hand
+(`player-sword-14.png` and `-15`); `player-sword-08.png` and so on are the sword held up (`:sword` in
+`sprites/player/poses.edn`).
 
 **Sounds:** the stick and the sword swish, a hit thumps, a teenager explodes, coins ring, and words tick as they're typed. Each is a line in `poco/sounds.cljc`: one burst of four numbers to the sound chip, which fades it and slides its pitch by itself. To add one, give it a line there and put `(play-sound :its-name)` in `core.cljc` where it happens (it changes only A). A sound cuts off the one before it on its channel. The triangle channel is kept free for music. The Sound tab in NES.cljs, on its own console, shows each channel as it plays.
 
@@ -389,9 +392,11 @@ D-pad left and right walk, **B runs**, **A jumps**.
 
 | | Number | In the cave |
 |---|---|---|
-| Walking speed, and how quickly they get to it and stop | 1.2 pixels a frame, reached in 6 frames and coasted down from in 6 | `pace-speeds` (a speed per frame of getting going: `[1.2]` is no inertia) |
-| How long the player stands still after a swing | 3 frames | `swing-frames` (6: half of it) |
-| The sword's slash: how far it hits, how far to each side, and how long it takes | 24 pixels, 6 pixels, 9 frames | `sword-reach`, `sword-sweep`, `slash-frames-each` (3 pictures of 3) |
+| Walking speed, and how quickly they get to it and stop | 1.4 pixels a frame, reached in 5 frames and coasted down from in 5 | `pace-speeds` (a speed per frame of getting going: `[1.4]` is no inertia) |
+| How fast the legs go | a step every 6.4 frames | `stride` (32nds of a step a frame) |
+| How long the player stands still, swinging the stick | 6 frames | `swing-frames` |
+| How long B has to be held, for letting go to swing again | 16 frames | `hold-frames` |
+| The sword's slash: how far it hits in front, and how long it takes | 24 pixels, 12 frames | `sword-reach`, `slash-frames-each` (5 pictures of 2, after `raise-frames`) |
 | Running speed (B held) | 2.5 | `:run-speed` |
 | Speeding up | 0.037 walking, 0.056 running (a frame, every frame) | `:walk-accel`, `:run-accel` |
 | Slowing down, nothing held | 0.051, on the ground only | `:friction` |

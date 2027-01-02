@@ -276,6 +276,38 @@
     (is (<= (- (* 20 poco/diagonal-speed) 2) (- dy) (+ (* 20 poco/diagonal-speed) 1)))
     (is (< (+ (* dx dx) (* dy dy)) (* 1.1 straight straight)) "about as far as a straight line")))
 
+(deftest walking-diagonally
+  (let [facing (fn [m] (art/directions (harness/peek-at m :facing)))
+        going (fn [& buttons] (fn [m] (apply harness/hold! m buttons) (harness/frames! m 10) m))]
+    (testing "they go on facing the way they were"
+      (is (= :right (facing ((going :right :up) ((going :right) (game))))))
+      (is (= :up (facing ((going :right :up) ((going :up) (game)))))))
+    (testing "unless it's neither of the two ways they're going"
+      (is (= :left (facing ((going :left :up) ((going :right) (game))))))
+      (is (= :up (facing ((going :up) ((going :right :up) ((going :right) (game)))))) "or they stop going that way"))
+    (testing "x and y always move in the same frame"
+      (doseq [[a b] [[:right :down] [:left :down] [:right :up] [:left :up]]]
+        (let [m (game)]
+          (go-to! m home 112 120)
+          ;; (out of step, to start with)
+          (harness/hold! m a) (harness/frames! m 7)
+          (harness/hold! m a b) (harness/frame! m)
+          (is (= [] (loop [n 0, [x y] (harness/where m :player), wrong []]
+                      (if (= n 16)
+                        wrong
+                        (do (harness/frame! m)
+                            (let [[x2 y2] (harness/where m :player)]
+                              (recur (inc n) [x2 y2] (cond-> wrong (not= (abs (- x2 x)) (abs (- y2 y))) (conj [n (- x2 x) (- y2 y)]))))))))
+              (str a b)))))
+    (testing "with pictures of their own"
+      (let [tiles (fn [pieces] (set (map first pieces)))
+            drawn (fn [m] (set (for [i (range 64)] (harness/peek-at m (+ (harness/address-of m :oam) 1 (* 4 i))))))
+            only (fn [slant] (reduce disj (tiles (mapcat #(art/pose-pieces slant %) (range 1 5)))
+                                     (mapcat #(tiles (art/pose-pieces %1 %2)) (mapcat #(repeat 5 %) art/directions) (cycle (range 5)))))]
+        (doseq [[buttons slant] [[[:right :down] :down-right] [[:left :up] :up-left]]]
+          (is (some (only slant) (drawn ((apply going buttons) (game)))) (str slant)))
+        (is (not-any? (only :down-right) (drawn ((going :right) (game)))))))))
+
 (deftest walking-has-a-little-inertia
   (let [m (game) x0 (first (harness/where m :player))]
     (harness/hold! m :right)
@@ -454,15 +486,17 @@
                           :let [[y tile a x] (harness/bytes-at m (+ (harness/address-of m :oam) (* 4 i)) 4)]
                           :when (not= 0xFF y)]
                       [x y tile a]))
-        slash-tiles (set (for [d art/directions s (range 1 4) [tile] (art/slash-pieces d s)] tile))
+        stages (range 1 (inc art/slash-stages))
+        slash-tiles (set (for [d art/directions s stages [tile] (art/slash-pieces d s)] tile))
         slash (fn [m] (filter (fn [[_ _ tile]] (slash-tiles tile)) (oam m)))
         swing! (fn [m x y direction]
                  (go-to! m home x y)
                  (harness/poke-at! m :facing (.indexOf art/directions direction))
-                 (harness/hold! m :b) (harness/frames! m 2)
-                 (is (empty? (slash m)) "not while it's held up")
-                 (harness/hold! m) (harness/frame! m))]
-    (testing "three pictures, sweeping past, each way"
+                 (harness/hold! m :b) (harness/frame! m)
+                 (is (= 5 (pose m)) "the sword goes up first")
+                 (is (empty? (slash m)))
+                 (harness/hold! m))]
+    (testing "the sword goes all the way round, each way"
       (doseq [direction art/directions
               :let [m (armed! (game))
                     [ox oy] (art/slash-places direction)
@@ -471,18 +505,20 @@
         (swing! m 80 128 direction)
         (let [seen (loop [n 0 seen []]
                      (if (= n poco/sword-frames) seen (let [now (set (slash m))] (harness/frame! m) (recur (inc n) (conj seen now)))))]
-          (is (= (map expected [1 2 3]) (remove empty? (dedupe seen))) (str direction)))
+          (is (= (map expected stages) (remove empty? (dedupe seen))) (str direction)))
         (harness/frames! m 3)
         (is (empty? (slash m)) "and it's gone")
         (is (zero? (pose m)))))
     (testing "at the side of the screen, what's past the edge isn't drawn on the other side"
       (let [m (armed! (game))]
         (swing! m 6 128 :left)
-        (harness/frames! m 3)
-        (is (every? (fn [[x]] (< x 32)) (slash m)))))
+        (dotimes [_ poco/sword-frames]
+          (harness/frame! m)
+          (is (every? (fn [[x]] (< x 32)) (slash m))))))
     (testing "the stick has none"
       (let [m (doto (game) (harness/poke-at! :items 2r1111))]
         (swing! m 80 128 :right)
+        (harness/frames! m 3)
         (is (empty? (slash m)))))))
 
 (deftest the-sword-reaches-as-far-as-its-slash
@@ -491,8 +527,37 @@
       (harness/press! m :b) (harness/frames! m 16)
       (is (= (if hit? 1 3) (teenager-hp m)) (str gap " pixels away"))))
   (testing "and the picture agrees, to a couple of pixels"
-    (let [[ox] (art/slash-places :right)]
-      (is (<= (abs (- (+ ox 24) (+ 12 poco/sword-reach))) 2)))))
+    (let [[ox] (art/slash-places :right)
+          tip (+ ox 8 (apply max (map second (art/slash-pieces :right 3))))]
+      (is (<= (abs (- tip (+ 12 poco/sword-reach))) 3)))))
+
+(defn- teenager-off-by!
+  "A game with the sword (or the stick), facing `direction`, with the teenager standing still [dx dy] pixels from the player."
+  [[dx dy] direction sword?]
+  (let [m (in-the-park! 30 direction)
+        {:keys [x y]} (first (:enemies (the park)))]
+    (when sword? (armed! m))
+    (harness/poke-at! m :enemy-dir 4)
+    (harness/poke-at! m :enemy-timer 200)
+    (harness/set-whole! m :player/x (- x dx))
+    (harness/set-whole! m :player/y (- y dy))
+    m))
+
+(deftest the-sword-hits-all-the-way-round-the-front
+  (let [ways {:right [1 0] :left [-1 0] :down [0 1] :up [0 -1]}
+        hits (fn [off direction sword?]
+               (let [m (teenager-off-by! off direction sword?)]
+                 (harness/press! m :b) (harness/frames! m 16)
+                 (- 3 (teenager-hp m))))]
+    (doseq [direction art/directions
+            :let [[fx fy] (ways direction)
+                  ;; so far in front, and so far to the side
+                  off (fn [front side] [(+ (* fx front) (* fy side)) (+ (* fy front) (* fx side))])]]
+      (doseq [[front side] [[20 0] [18 14] [18 -14]]]
+        (is (= poco/sword-damage (hits (off front side) direction true))
+            (str "facing " direction ", " front " in front and " side " to the side: once, not at every stage")))
+      (is (zero? (hits (off 18 14) direction false)) "the stick only hits what's straight ahead")
+      (is (zero? (hits (off -20 0) direction true)) "and nobody behind"))))
 
 (defn- below-the-pickup!
   "In the house, three blocks below where the item lies, facing up, in line with it."
@@ -581,40 +646,43 @@
     (let [m (game)]
       (harness/press! m :b)
       (is (zero? (pose m)))))
-  (testing "with it, holding B holds the weapon up, and letting go swings it"
+  (testing "with it, B swings it at once, and the player stands still until it's done"
     (let [m (doto (game) (harness/poke-at! :items 2r1111) (harness/poke-at! :hearts 99))
-          start (harness/where m :player)]
-      (harness/hold! m :b) (harness/frames! m 2)
-      (is (= 5 (pose m)) "the first picture")
-      (harness/frames! m 30)
-      (is (= 5 (pose m)) "still held up as long as B is")
-      (is (= start (harness/where m :player)) "standing")
-      (testing "walking while it's up: the walk's legs under the raised weapon"
-        (harness/hold! m :b :right)
-        (let [seen (loop [n 0 seen []]
-                     (if (= n 24)
-                       seen
-                       (do (harness/frame! m) (recur (inc n) (conj seen (pose m))))))]
+          start (harness/where m :player)
+          poses-in (fn [n] (loop [n n seen []]
+                             (if (zero? n) seen (do (harness/frame! m) (recur (dec n) (conj seen (pose m)))))))]
+      (harness/hold! m :b :right)
+      (is (= (concat (repeat poco/raise-frames 5) (repeat (- poco/swing-frames poco/raise-frames) 6)) (poses-in poco/swing-frames))
+          "up, and down")
+      (is (= start (harness/where m :player)) "it didn't walk, though right was held")
+      (testing "still holding B, the weapon's held up, over the walk's legs"
+        (harness/frames! m 2)
+        (let [seen (poses-in 24)]
           (is (every? #{5 7 8 9 10} seen) "poses 7 to 10 (or 5, for a moment)")
           (is (<= 3 (count (set seen))) "the legs move")
           (is (> (first (harness/where m :player)) (first start)) "and it walks")))
-      (testing "letting go swings: the second picture, standing still"
-        (harness/hold! m :right)
-        (harness/frame! m)
-        (let [here (harness/where m :player)
-              seen (loop [n 0 seen []]
-                     (if (= n (dec (quot poco/swing-frames 2)))
-                       seen
-                       (do (harness/frame! m) (recur (inc n) (conj seen (pose m))))))]
-          (is (= [6] (distinct seen)) "the follow-through")
-          (is (= here (harness/where m :player)) "it didn't walk, though right was held"))
+      (testing "and they go on facing the same way"
+        (harness/hold! m :b :up)
+        (harness/frames! m 10)
+        (is (= (.indexOf art/directions :right) (harness/peek-at m :facing)))
+        (is (< (second (harness/where m :player)) (second start)) "walking sideways"))
+      (testing "letting go swings it again"
         (harness/hold! m)
-        (harness/frames! m 4)
-        (is (zero? (pose m)) "standing again")
+        (harness/frame! m)
+        (is (= poco/swing-frames (harness/peek-at m :swing)))
+        (harness/frames! m (+ 2 poco/swing-frames))
+        (is (zero? (pose m)) "standing again"))
+      (testing "but not if it was only up for a moment"
+        (harness/hold! m :b)
+        (harness/frames! m (+ poco/swing-frames 4))
+        (is (= 5 (pose m)))
+        (harness/hold! m)
+        (is (= [0] (distinct (poses-in 6)))))
+      (testing "and they walk afterwards"
         (harness/hold! m :right)
         (let [at (harness/where m :player)]
           (harness/frames! m 4)
-          (is (not= at (harness/where m :player)) "walks again afterwards"))))))
+          (is (not= at (harness/where m :player))))))))
 
 (deftest screens-have-palette-sets
   (testing "a block is colored by the palettes of the screen's set"
