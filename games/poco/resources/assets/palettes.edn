@@ -20,6 +20,10 @@
  :asphalt     [0x2D :white :black]
  ;; Jeff's house, and the road in front of it
  :cedar       [0x2D :brown :dark-brown]
+ ;; Prairie Avenue: gray (the road, roofs, glass), cream (trim, sidewalks) and dark brown (Dan's house)
+ :prairie     [0x2D 0x10 0x07]
+ ;; the signs of Honey and Milk and KC's Cafe: white, red and black
+ :shop-sign   [0x30 0x16 0x0F]
  :screen      [:pale-cyan 0x2D 0x00]
  ;; the curtain where you choose a player: dark red, red and gold, by number
  :curtain     [0x06 0x16 0x27]

@@ -697,13 +697,25 @@
       (walk! m :right 80)
       (walk-out! m :up 400)
       (is (= :oriole-east (screen m)))))
-  (testing "into the house on Prairie Avenue, and out"
-    (let [m (go-to! (game) :prairie-centre 112 110)]
+  (testing "through the gap in the hedge, into the house on Prairie Avenue, and out"
+    (let [m (go-to! (game) :prairie-centre 128 130)]
       (walk-out! m :up 200)
       (is (= :dans-house (screen m)))
       (harness/frames! m 3)
       (walk-out! m :down 200)
       (is (= :prairie-centre (screen m)))))
+  (testing "but not through the hedge"
+    (let [m (go-to! (game) :prairie-centre 180 130)]
+      (walk! m :up 60)
+      (is (= :prairie-centre (screen m)))
+      (is (<= 128 (+ 26 (second (harness/where m :player)))) "their feet are still on the sidewalk")))
+  (testing "into Honey and Milk, and out"
+    (let [m (go-to! (game) :strip-mall 48 110)]
+      (walk-out! m :up 200)
+      (is (= :honey-and-milk (screen m)))
+      (harness/frames! m 3)
+      (walk-out! m :down 200)
+      (is (= :strip-mall (screen m)))))
   (testing "from the field into the forest, on black, and back"
     (let [m (go-to! (game) :field-right 210 76)]
       (walk-out! m :right 200)
@@ -1520,7 +1532,7 @@
 (deftest it-is-an-mmc1-cartridge
   (let [{:keys [rom labels]} (poco/build)
         file (js/Uint8Array.from (clj->js rom))]
-    (is (= {:mapper 1 :prg-banks 8 :chr-banks 4 :mirroring :vertical}
+    (is (= {:mapper 1 :prg-banks 8 :chr-banks 8 :mirroring :vertical}
            (select-keys (nes-rom/parse-header file) [:mapper :prg-banks :chr-banks :mirroring])))
     (testing "the chip starts the game: RESET to the top of the main loop"
       (let [cart (cartridge/load file)

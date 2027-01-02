@@ -19,6 +19,9 @@
     R  road: the path in gray (only in a screen with `:palettes :streets`)
     r  the same, for Jeff's end of the street (with `:palettes :cedar-street`)
     o  a hole in the sand: a door, to the cave
+    a  Prairie Avenue's road, -  its line, l  a parking stall, k  its north sidewalk, K  the south one (only in a screen with
+       `:palettes :prairie` or `:mall`, like v, the way to a front door)
+    N over n  a tall cedar hedge, h  a low hedge (all solid)
     B  the black bar at the top of the screen: the whole first row, always
 
   A door takes you inside (or back out): `:door` says where to, and where
@@ -67,7 +70,9 @@
   {\. :grass, \f :flowers, \T :tree, \A :fir-top, \I :fir-trunk,
    \^ :dark-fir-top, \| :dark-fir-trunk, \t :dark-tree, \, :forest-floor, \: :forest-trail, \~ :water, \= :path, \# :brick,
    \d :door, \_ :void, \s :sword, \p :pizza, \c :counter, \P :pizza-for-sale, \M :milk-for-sale, \w :awning, \W :shop-window, \S :sign
-   \F :flame, \C :cauldron, \R :road, \r :cedar-road, \B :bar, \o :hole})
+   \F :flame, \C :cauldron, \R :road, \r :cedar-road, \B :bar, \o :hole
+   \a :asphalt, \l :parking, \- :center-line, \k :sidewalk, \K :south-sidewalk, \v :walkway, \h :hedge
+   \N :cedar-hedge-top, \n :cedar-hedge})
 
 (def ^:private made-letters
   "A character for each block that isn't typed in a map but put there by the build, {block-id
@@ -380,49 +385,52 @@
    ;; Prairie Avenue, south of Oriole and beside it: the roads at each end of Oriole come down to it
    [:prairie-west
     {:exits {:up :oriole-west, :left :strip-mall, :right :prairie-centre}
-     :palettes :streets
+     :area :prairie
+     :palettes :prairie
      :sign ["PRAIRIE AVENUE"]
+     :pictures [{:picture :bungalow :at [9 2]}]
      :rows ["BBBBBBBBBBBBBBBB"
-            "T...RRR........T"
-            "T...RRR.f......."
-            "T...RRR........."
-            "T.T.RRR..####..."
-            "T...RRR..####..."
-            "T...RRR........."
-            "T...RRRS........"
-            "RRRRRRRRRRRRRRRR"
-            "RRRRRRRRRRRRRRRR"
-            "RRRRRRRRRRRRRRRR"
-            "T.f............."
-            "T..####..####..."
-            "T..####..####..."
-            "TTTTTTTTTTTTTTTT"]}]
+            "T...aaa........T"
+            "T...aaa........T"
+            "T.f.aaa........T"
+            "T...aaa........T"
+            "T...aaa........T"
+            "T...aaa.f..v.f.T"
+            "hhh.aaaShhhvhhhh"
+            "kkkkaaakkkkkkkkk"
+            "aaaaaaaaaaaaaaaa"
+            "----------------"
+            "aaaaaaaaaaaaaaaa"
+            "KKKKKKKKKKKKKKKK"
+            "T..f.......f...."
+            "hhhhhhhhhhhhhhhh"]}]
 
    ;; the strip mall at the west end of Prairie Avenue, with the corner store
    [:strip-mall
     {:exits {:right :prairie-west}
-     :palettes :streets
-     :sign ["HONEY AND MILK" "CORNER STORE"]
+     :area :mall
+     :palettes :mall   ; (no grass: its palette is the signs')
+     :pictures [{:picture :mall :at [1 2]}]
      :door {:to :honey-and-milk, :x 120, :y 176, :facing :up}
      :rows ["BBBBBBBBBBBBBBBB"
             "TTTTTTTTTTTTTTTT"
-            "T..............T"
-            "T.############.T"
-            "T.wwwwwwwwwwww.T"
-            "T.#WdW#WW#WW##.T"
-            "T..S=..........T"
-            "T.RRRRRRRRRRRR.T"
-            "T.RRRRRRRRRRRRRR"
-            "T.RRRRRRRRRRRRRR"
-            "T.RRRRRRRRRRRRRR"
-            "T..............T"
-            "T..f.......T...T"
-            "T.....T......f.T"
-            "TTTTTTTTTTTTTTTT"]}]
+            "T______________T"
+            "T______________T"
+            "T______________T"
+            "T______________T"
+            "TkkkkkkkkkkkkkkT"
+            "TllllllllllllllT"
+            "Taaaaaaaaaaaaaaa"
+            "Taaaaaaaaaaaaaaa"
+            "Taaaaaaaaaaaaaaa"
+            "Taaaaaaaaaaaaaaa"
+            "TKKKKKKKKKKKKKKK"
+            "NNNNNNNNNNNNNNNN"
+            "nnnnnnnnnnnnnnnn"]}]
 
    [:honey-and-milk
     {:palettes :indoors
-     :door {:to :strip-mall, :x 64, :y 92, :facing :down}
+     :door {:to :strip-mall, :x 48, :y 76, :facing :down}
      :npcs [{:kind :shopkeeper, :x 112, :y 80
              :talks [{:done :asked-for-milk, :not-done :brought-milk
                       :says ["MILK FOR YOUR MOM? THAT'S 6 COINS." "FACE IT AND PRESS A."]}
@@ -448,49 +456,53 @@
 
    [:prairie-centre
     {:exits {:left :prairie-west, :right :prairie-east}
-     :palettes :streets
-     ;; Dan's house: bricks for now, until it's drawn (then it's a picture, like Brent's)
+     :area :dans-street   ; (its tiles don't fit with the rest of the street's)
+     :palettes :prairie
+     ;; Dan's house, behind its cedar hedge, with the big trees beside it
+     :pictures [{:picture :cedars :at [0 1]} {:picture :dans-house :at [4 1]} {:picture :big-fir :at [13 1]}]
      :door {:to :dans-house, :x 120, :y 176, :facing :up}
      :rows ["BBBBBBBBBBBBBBBB"
-            "TTTTTTTTTTTTTTTT"
-            "..f............."
-            ".....######..T.."
-            "..T..######....."
-            ".....######....."
-            ".....##d###..f.."
-            ".......=........"
-            "RRRRRRRRRRRRRRRR"
-            "RRRRRRRRRRRRRRRR"
-            "RRRRRRRRRRRRRRRR"
             "................"
-            "..####....####.."
-            "..####....####.."
-            "TTTTTTTTTTTTTTTT"]}]
+            "................"
+            "................"
+            "................"
+            "................"
+            "NNNNNNNNvNNNNNNN"
+            "nnnnnnnnvnnnnnnn"
+            "kkkkkkkkkkkkkkkk"
+            "aaaaaaaaaaaaaaaa"
+            "----------------"
+            "aaaaaaaaaaaaaaaa"
+            "KKKKKKKKKKKKKKKK"
+            "..f......f......"
+            "hhhhhhhhhhhhhhhh"]}]
 
    [:prairie-east
     {:exits {:left :prairie-centre, :up :oriole-east}
-     :palettes :streets
+     :area :prairie
+     :palettes :prairie
+     :pictures [{:picture :bungalow :at [9 2]}]
      :rows ["BBBBBBBBBBBBBBBB"
-            "T.....RRR......T"
-            "......RRR....f.T"
-            "......RRR......T"
-            ".####.RRR.####.T"
-            ".####.RRR.####.T"
-            "......RRR......T"
-            "......RRR..T...T"
-            "RRRRRRRRR......T"
-            "RRRRRRRRR......T"
-            "RRRRRRRRR......T"
-            "..........f....T"
-            ".####.####.....T"
-            ".####.####..T..T"
-            "TTTTTTTTTTTTTTTT"]}]
+            "T.....aaa......T"
+            "TA.A..aaa......T"
+            "TI.I..aaa......T"
+            "T..f..aaa......T"
+            "TA....aaa......T"
+            "TI..f.aaa..v.f.T"
+            "hhhhh.aaahhvhhhT"
+            "kkkkkkaaakkkkkkT"
+            "aaaaaaaaaaaaaaaT"
+            "--------------aT"
+            "aaaaaaaaaaaaaaaT"
+            "KKKKKKKKKKKKKKKT"
+            ".....f.....f...T"
+            "hhhhhhhhhhhhhhhT"]}]
 
    [:dans-house
     {:palettes :indoors
      ;; there's always another slice at home: it's here whenever the player isn't carrying one
      :pickup {:item :pizza, :at [11 4]}
-     :door {:to :prairie-centre, :x 112, :y 108, :facing :down}
+     :door {:to :prairie-centre, :x 128, :y 76, :facing :down}
      ;; Dan's mom and dad. Mom sends the player to Honey and Milk for some milk, and there's a heart in it
      ;; for them (:talks: see poco.story)
      :npcs [{:kind :bruno, :name "DAD", :x 72, :y 80
