@@ -18,6 +18,13 @@ Each one adds a single idea about the NES.
 A face you can move, with everything written out by hand and explained. Read
 this to see what the runtime does for you.
 
+## Jukebox
+
+[Source](https://github.com/dfornika/nes-gamedev-toolkit-clj/blob/main/games/jukebox/src/cljc/jukebox/core.cljc).
+Plays songs in four parts, and turns each part on and off so you can hear it
+alone. It's not in NES.cljs's list, so build it yourself. Put your own tunes in
+[`tunes.cljc`](https://github.com/dfornika/nes-gamedev-toolkit-clj/blob/main/games/jukebox/src/cljc/jukebox/tunes.cljc).
+
 ## Catch the Stars
 
 ![Catch the Stars: a face, a star and a spiky ball](../images/catch.png)

@@ -76,6 +76,7 @@
             [cartridj.rom :as rom]
             [cartridj.mmc1 :as mmc1]
             [cartridj.mmc3 :as mmc3]
+            [cartridj.music :as music]
             [cartridj.screen :as screen]
             [cartridj.sound :as sound]
             [cartridj.tall :as tall]))
@@ -946,6 +947,10 @@
 ;; frame the player counts down the current note's frames; at 0 it reads
 ;; the next note and gives it to the triangle channel, which then plays it
 ;; by itself until told otherwise.
+;;
+;; That's the player for a game whose songs are all plain lists of notes. One with
+;; a song in several parts has cartridj.music's instead. They're started and
+;; stopped the same way.
 
 (def ^:private music-step
   (sub/sub
@@ -999,17 +1004,18 @@
      (gen/move :music/on [:imm 1])]))
 
 (defn stop-music
-  "Stop the song, and silence the triangle channel. Uses A."
+  "Stop the song, and silence the triangle channel. (The player for songs in
+  parts silences the others, when it's next run.) Uses A."
   []
   [(gen/move :music/on [:imm 0])
    [:lda [:imm 0x80]] [:sta :triangle]
    [:lda [:imm 0]] [:sta [:+ :triangle 3]]])
 
-(defn- main-loop [exits enters updates music? levels? two-pads?]
+(defn- main-loop [exits enters updates music levels? two-pads?]
   [[:label :main]
    (call read-pad)
    (when two-pads? (call read-pad-2))
-   (when music? (call music-step))
+   (when music (call music))
 
    ;; a transition was asked for: leave one state, arrive in the other
    [:lda :rt/next]
@@ -1223,8 +1229,9 @@
                 mirroring, so the background can scroll sideways. One with a
                 :bank is kept there, and started with `banked-level`
     :tables     {label bytes}: other data to put in the ROM, each under its label
-    :songs      {name notes}: tunes (see cartridj.sound/song), started
-                with (play-song name) and stopped with (stop-music)
+    :songs      {name song}: tunes, started with (play-song name) and stopped with
+                (stop-music). Each is in up to four parts (see cartridj.music), or a
+                plain list of notes for the triangle channel (see cartridj.sound/song)
     :prg-size   16384 (default) or 32768: how much room the program has
     :bank-tables {bank-name {label bytes}}: tables kept in banks of their own
                 rather than with the program, for an :mmc1 cartridge (16 KB
@@ -1307,6 +1314,7 @@
         bank-symbols (fn [what things]
                        (into {} (for [[n t] things :when (:bank t)]
                                   [(keyword what (clojure.core/name n)) (bank-number (:bank t))])))
+        in-parts? (music/in-parts? songs)
         levels? (boolean (seq levels))
         tall? (boolean (seq tall-levels))
         _ (when-not (contains? #{nil 1 2} controllers)
@@ -1339,7 +1347,7 @@
                                                  (map #(state-sub :exit %) states))
                                                (map #(state-sub :enter %) states)
                                                (map #(state-sub :update %) states)
-                                               (seq songs)
+                                               (when (seq songs) (if in-parts? music/step music-step))
                                                levels?
                                                (= 2 controllers))
                                     (nmi levels? split tall?)
@@ -1369,9 +1377,11 @@
                                     (when tall? (when-not tall-rows (tall/code tall-levels)))
                                     (for [[label bytes] tables]
                                       [[:label label] [:db bytes]])
-                                    (for [[song-name notes] songs]
-                                      [[:label (keyword "song" (clojure.core/name song-name))]
-                                       [:db (sound/song notes)]])]
+                                    (if in-parts?
+                                      (music/data songs)
+                                      (for [[song-name notes] songs]
+                                        [[:label (music/song-label song-name)]
+                                         [:db (sound/song notes)]]))]
                              :banks (for [[bank-name in-bank] bank-tables]
                                       [bank-name (for [[label bytes] in-bank]
                                                    [[:label label] [:db bytes]])])
@@ -1398,7 +1408,8 @@
                              :mirroring (if levels? :vertical :horizontal)
                              :prg-size (if prg-size prg-size 16384)
                              :memory (memory/allocate (concat (runtime-variables state-names)
-                                                              (when (seq songs)
+                                                              (when in-parts? music/variables)
+                                                              (when (and (seq songs) (not in-parts?))
                                                                 [[:music {:at :u16 :start :u16 :wait :u8 :on :bool}]])
                                                               (when tall? tall/variables)
                                                               (when split

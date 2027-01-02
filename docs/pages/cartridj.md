@@ -80,11 +80,29 @@ A sound effect is a map:
 (sound/play jump)
 ```
 
-A tune is a list of notes, each with a length in frames (60 is about a second).
+A simple tune is a list of notes, each with a length in frames (60 is about a second).
 Give them to the runtime as `:songs {:theme [[:c4 30] [:e4 30] [:rest 10]]}` and
-start one with `(rt/play-song :theme)`. Music plays on the triangle channel, one
+start one with `(rt/play-song :theme)`. It plays on the triangle channel, one
 note at a time. [`asset-tools.midi`](reference/asset-tools.midi.html) can make such a
 list from a MIDI file.
+
+A song can also have four parts, two pulse channels, the triangle and drums, with a
+tempo, instruments and patterns that repeat:
+
+```clojure
+{:tempo 120
+ :instruments {:lead {:duty 1 :volume [12 10 9 8]}
+               :bass {}
+               :kick {:drum [[12 15] [14 9] [15 4]]}}
+ :patterns {:verse {:pulse1   [:lead [:e4 2] [:g4 2] [:a4 4]]
+                    :triangle [:bass [:a2 4] [:e2 4]]
+                    :noise    [[:kick 4] [:kick 4]]}}
+ :order [:verse]}
+```
+
+[`cartridj.music`](reference/cartridj.music.html) has the details. Sound effects and a
+song in parts don't share a channel well yet: an effect and the music change the same
+registers. Until they do, leave the channels your effects use out of your song.
 
 ## Art from a pixel editor
 
