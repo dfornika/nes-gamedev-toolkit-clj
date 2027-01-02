@@ -605,12 +605,15 @@
   "The 16x16 blocks that backgrounds are made of, as colored by palette set
   `set-name` (see `palette-set`): which of that set's four
   palettes colors them (nil if it doesn't have the tile's palette: the
-  block can't be used in a screen with that set). :kind says what it's like
+  block can't be used in a screen with that set). The set's :recolor, {palette palette},
+  says which to use in place of the one a tile is drawn in. :kind says what it's like
   to walk into: :solid blocks the player, :empty doesn't. (Its tiles' numbers
   depend on the set of tiles it's drawn from: `block-in`.)"
   [set-name]
-  (let [numbers (into {} (map-indexed (fn [i name] [name i])) (:palettes (palette-set set-name)))]
-    (into {} (for [{:keys [id palette kind]} (:metatiles background)]
+  (let [{:keys [palettes recolor]} (palette-set set-name)
+        numbers (into {} (map-indexed (fn [i name] [name i])) palettes)]
+    (into {} (for [{:keys [id palette kind]} (:metatiles background)
+                   :let [palette (get recolor palette palette)]]
                [id (cond-> {:palette (numbers palette)
                             :palette-name palette}
                      kind (assoc :kind kind))]))))
