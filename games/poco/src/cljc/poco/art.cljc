@@ -55,6 +55,11 @@
   "The numbers the game keeps for the way the player faces."
   [:down :up :left :right])
 
+(def slants
+  "The ways the player can walk diagonally. (They still face one of `directions`: these are only
+  what they look like.)"
+  [:down-right :down-left :up-right :up-left])
+
 (defn- width
   "How wide a picture made of `pieces` is, in pixels."
   [pieces]
@@ -77,6 +82,11 @@
 
 (def first-swing "The first step that has a weapon in it." 5)
 (def sword-steps "How many steps after the stick's the sword's are." 6)
+
+(def slant-steps
+  "The number of the step before the first of the four of walking diagonally: in the table of
+  pictures, a slant's are in the row of the direction with its number (see `picture-tables`)."
+  16)
 
 (def guest-palettes
   "{character [palette ...]}: the sprite palettes a character brings, in
@@ -213,12 +223,14 @@
 ;; ---------------------------------------------------------------------------
 ;; The sword's slash
 
-(def slash-stages "How many pictures the slash has, one after another." 3)
+(def slash-stages
+  "How many pictures the slash has, one after another: the sword at five angles, from one side of
+  the player, round the front, to the other." 5)
 
 (def slash-places
   "Where the slash's picture goes, for each way the player faces: how far its left and
-  top are from the player's. (Up and down are 32x24, left and right 24x32.)"
-  {:down [-8 20] :up [-8 -14] :left [-20 0] :right [12 0]})
+  top are from the player's. (Up and down are 48x32, left and right 32x48.)"
+  {:down [-16 18] :up [-16 -15] :left [-23 -5] :right [7 -5]})
 
 (defn slash-pieces
   "The pieces for `stage` (1, 2...) of the slash: sprites/effects/slash-right-01.png and
@@ -226,7 +238,7 @@
   [direction stage]
   (let [picture (fn [d] (keyword (str "slash-" (name d) "-0" stage)))]
     (if (= direction :left)
-      (flip-pieces (pieces (picture :right) false) 24)
+      (flip-pieces (pieces (picture :right) false) 32)
       (pieces (picture direction) false))))
 
 ;; ---------------------------------------------------------------------------
@@ -245,6 +257,8 @@
         (concat
          (for [direction directions, step (range steps)]
            (pose-pieces direction step))
+         (for [slant slants, step (range 1 5)]
+           (pose-pieces slant step))
          (for [kind (keys character-poses)
                direction directions
                step (range (inc (count (:walk (character-pose kind direction)))))]
@@ -266,19 +280,22 @@
 
 (def player-picture-stride
   "The player's picture for a direction and a step is at
-  direction * stride + step in `:player-pictures`."
+  direction * stride + step in `:player-pictures`, and for walking diagonally at
+  slant * stride + `slant-steps` + step."
   32)
 
 (def picture-tables
   "What poco.core/draw-picture reads, as {label bytes} for the ROM's
   :tables (see cartridj.pictures), and which of the pictures are the player's."
   (do
-    (when (< player-picture-stride steps)
+    (when (or (< player-picture-stride (+ slant-steps 5)) (> steps (inc slant-steps)))
       (throw (ex-info "The player has more pictures per direction than the table has room for" {})))
     (assoc (sprite-pictures/tables :picture all-pictures)
            :player-pictures
-           (vec (for [direction directions, step (range player-picture-stride)]
-                  (picture-number (pose-pieces direction (min step (dec steps)))))))))
+           (vec (for [[direction slant] (map vector directions slants), step (range player-picture-stride)]
+                  (picture-number (if (< slant-steps step (+ slant-steps 5))
+                                    (pose-pieces slant (- step slant-steps))
+                                    (pose-pieces direction (min step (dec steps))))))))))
 
 ;; ---------------------------------------------------------------------------
 ;; The background

@@ -12,7 +12,11 @@
 ;;
 ;; :swing is the two pictures of swinging the stick (B), one after the other.
 ;;
-;; :sword is the same two, with the wooden sword in place of the stick.
+;; :sword is the same two, with the wooden sword in place of the stick. The second has nothing
+;; in the hand, because the sword is in the slash's pictures (sprites/effects).
+;;
+;; :down-right and :up-right (and their mirrors) are only for walking diagonally: 14 stands
+;; half turned towards us, and 15 and 16 are its steps; 17, 18 and 19 are the same facing away.
 ;;
 ;; The PNGs: 01 stands facing us; 02 and 03 are steps facing right, and 04
 ;; stands facing right; 05 stands facing away, and 06 and 07 are steps facing
@@ -22,7 +26,7 @@
 {:down  {:stand :player-01
          :walk  [[:player-01 :player-06] :player-01 [:player-01 :player-07] :player-01]
          :swing [:player-08 :player-09]
-         :sword [:player-sword-08 :player-sword-09]}
+         :sword [:player-sword-08 :player-sword-14]}
  :up    {:stand :player-05
          :walk  [:player-06 :player-05 :player-07 :player-05]
          :swing [:player-10 :player-11]
@@ -30,5 +34,11 @@
  :right {:stand :player-04
          :walk  [:player-02 :player-04 :player-03 :player-04]
          :swing [:player-12 :player-13]
-         :sword [:player-sword-12 :player-sword-13]}
- :left  {:mirror :right}}
+         :sword [:player-sword-12 :player-sword-15]}
+ :left  {:mirror :right}
+ :down-right {:stand :player-14
+              :walk  [:player-15 :player-14 :player-16 :player-14]}
+ :up-right   {:stand :player-17
+              :walk  [:player-18 :player-17 :player-19 :player-17]}
+ :down-left  {:mirror :down-right}
+ :up-left    {:mirror :up-right}}

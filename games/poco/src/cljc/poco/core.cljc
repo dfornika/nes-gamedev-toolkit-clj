@@ -3,7 +3,7 @@
 
   The D-pad walks (the player faces the way they're going, and their legs
   move while they do); walk off the edge of a screen, through a gap, and you
-  arrive in the next one. B swings the stick (if the player has it). A reads
+  arrive in the next one. B swings the stick or the sword (if the player has one). A reads
   a sign (face it first). Start opens the items screen (and closes it
   again); Select goes back to the title. Before the first screen you choose
   who to play as (poco.choose).
@@ -47,8 +47,8 @@
   speed per frame of holding the D-pad, the last being full speed. Letting go,
   they coast back down through the same speeds, in the direction they were
   going, so a stop takes as many frames as the start. Make it shorter, or its
-  speeds closer to the last, for less; [1.2] is no inertia at all."
-  [0.4 0.65 0.85 1.0 1.12 1.2])
+  speeds closer to the last, for less; [1.4] is no inertia at all."
+  [0.6 0.9 1.15 1.3 1.4])
 
 (def walk-speed
   "How far the player walks each frame at full speed, in pixels."
@@ -61,11 +61,17 @@
   Scaling both by 0.7071 makes the diagonal as long as a straight step."
   (* walk-speed 0.7071))
 
+(def raise-frames
+  "How long a swing's first picture (the weapon up: see sprites/player/poses.edn) lasts, in frames."
+  2)
+
 (def swing-frames
-  "How long a swing of the stick lasts, in frames: the player stands still
-  for half of it, the weapon coming down (the swing's second picture: see
-  sprites/player/poses.edn), once B is let go. (It was 12: that felt sticky.)"
+  "How long a swing of the stick lasts, in frames. The player stands still for all of it."
   6)
+
+(def hold-frames
+  "How long the weapon has to be held up, in frames, for letting go of B to swing it again."
+  16)
 
 (def swing-reach
   "How far the stick reaches past the player's feet, in pixels: a wimpy
@@ -78,14 +84,25 @@
   24)
 
 (def sword-sweep
-  "How far to each side of the player's feet the slash hits, in pixels."
-  6)
+  "Where the sword hits at each stage of its slash, as it goes round from one side of the player to the
+  other: [from to start end]. `from` and `to` are pixels in front of the player's feet, and `start` and `end`
+  pixels across them, from 0 at the side it starts from to 1 at the other side: [side pixels further on]."
+  [[-6 12 [0 -18] [0 -1]]
+   [1 20 [0 -16] [0 1]]
+   [1 sword-reach [0 -6] [1 6]]
+   [1 20 [1 -1] [1 16]]
+   [-6 12 [1 1] [1 18]]])
 
 (def slash-frames-each
   "How long each picture of the sword's slash lasts, in frames. The player stands still for all of them."
-  3)
+  2)
 
-(def sword-frames (* art/slash-stages slash-frames-each))
+(def sword-frames (+ raise-frames (* art/slash-stages slash-frames-each)))
+
+(defn slash-stage
+  "Which of the slash's pictures (1, 2...) it's on with `left` frames of the swing left: 0 while the sword's still going up."
+  [left]
+  (if (> left (- sword-frames raise-frames)) 0 (- art/slash-stages (quot (dec left) slash-frames-each))))
 
 (def sword-damage
   "How many hits the wooden sword takes off an enemy (the stick takes one)."
@@ -163,8 +180,12 @@
 (def frames-per-step
   "How many frames of each step of the walking, as a power of two (the
   number of times to halve the frame count): 3 is 8 frames, so a step
-  takes about an eighth of a second."
+  takes about an eighth of a second. (That's in the cave: see `stride`.)"
   3)
+
+(def stride
+  "How fast the legs go outside the cave, in 32nds of a step a frame: 5 is a step every 6.4 frames."
+  5)
 
 (def feet
   "The player is 16x32, but only the feet bump into things: the box from
@@ -229,9 +250,10 @@
    [:pace   :u8   {:doc "How far into getting up to speed the player is (0: stopped, up to the number of `pace-speeds`): it goes up while the D-pad is held and down, coasting, after"}]
    [:drive  :u8   {:doc "The D-pad directions the player is moving in this frame: the ones held, or when none are, the ones they were last going in"}]
    [:drift  :u8   {:doc "The directions held last (what `drive` is while coasting)"}]
+   [:slant  :u8   {:doc "Which way the player's walking diagonally: its place in poco.art/slants, from 1 (0: they aren't)"}]
    [:pose   :u8   {:doc "What to draw: 0 standing, 1 to 4 the steps of the walk, 5 and 6 the swing, 7 to 10 the steps of the walk with the weapon held up"}]
-   [:winding :bool {:doc "B is held: the weapon is held up, ready to swing when it's let go"}]
-   [:swing  :u8   {:doc "Frames left of swinging the stick (0: not swinging)"}]
+   [:winding :u8 {:doc "Frames the weapon's been held up with B, counting to `hold-frames`, when letting go swings it"}]
+   [:swing  :u8   {:doc "Frames left of swinging the stick or sword (0: not swinging)"}]
    [:hearts :u8 {:doc "Hearts the player has left (none: the game's over)"}]
    [:heart-room :u8 {:doc "How many hearts the player can have"}]
    [:story [:bits (into {} (map-indexed (fn [i fact] [fact i]) story/facts))] {:doc "What's happened so far: a bit for each of poco.story/facts"}]
@@ -248,6 +270,7 @@
    [:say-fast :bool {:doc "A or B was pressed: the rest of the page is typed at once"}]
    [:enemy-hp [:array (max 1 (count enemies)) :u8] {:doc "Hits each enemy has left (0: gone), as numbered in `enemies`"}]
    [:enemy-hurt [:array (max 1 (count enemies)) :u8] {:doc "Frames each enemy has left of flickering after a hit (it stands stunned meanwhile)"}]
+   [:enemy-struck [:array (max 1 (count enemies)) :bool] {:doc "Each enemy that this swing has hit already"}]
    [:enemy-x [:array (max 1 (count enemies)) :u8] {:doc "Where each enemy is: the left of its picture, in pixels"}]
    [:enemy-y [:array (max 1 (count enemies)) :u8] {:doc "Where each enemy is: the top of its picture, in pixels"}]
    [:enemy-dir [:array (max 1 (count enemies)) :u8] {:doc "What each enemy is doing: 0 walking right, 1 left, 2 down, 3 up; 4 standing still; 5 chasing the player; 6 fleeing from them; 7 gone, and has left a coin"}]
@@ -539,19 +562,36 @@
    (gen/when-flag :not-zero code)])
 
 (defn- swing-box
-  "Where a weapon hits when the player faces `direction`: a box just past
-  their feet, `r` pixels deep, and as wide as the feet and `sweep` more each side (see `feet-of` for the box of an enemy it
-  has to overlap)."
-  [direction r sweep]
+  "Where the stick hits when the player faces `direction`: a box just past
+  their feet, `swing-reach` deep and as wide as they are (an enemy's feet have to overlap it)."
+  [direction]
   (let [{:keys [left top right bottom]} feet
-        [left right top bottom] (if (#{:left :right} direction)
-                                  [left right (- top sweep) (+ bottom sweep)]
-                                  [(- left sweep) (+ right sweep) top bottom])]
+        r swing-reach]
     (case direction
       :right [(inc right) top (+ right r) bottom]
       :left  [(- left r) top (dec left) bottom]
       :down  [left (inc bottom) right (+ bottom r)]
       :up    [left (- top r) right (dec top)])))
+
+(defn slash-box
+  "Where the sword hits when the player faces `direction`, at `stage` (1, 2...) of its slash: see `sword-sweep`.
+  Like the pictures, it goes round from above to below facing left or right, from left to right
+  facing down, and from right to left facing up."
+  [direction stage]
+  (let [{:keys [left top right bottom]} feet
+        [from to start end] (nth sword-sweep (dec stage))
+        across (fn [first-side last-side]
+                 (sort (for [[side more] [start end]]
+                         (if (< first-side last-side)
+                           (+ (if (zero? side) first-side last-side) more)
+                           (- (if (zero? side) first-side last-side) more)))))
+        [x1 x2] (if (= direction :up) (across right left) (across left right))
+        [y1 y2] (across top bottom)]
+    (case direction
+      :right [(+ right from) y1 (+ right to) y2]
+      :left  [(- left to) y1 (- left from) y2]
+      :down  [x1 (+ bottom from) x2 (+ bottom to)]
+      :up    [x1 (- top to) x2 (- top from)])))
 
 (defn- talk-box
   "Where someone the player faces has to be to talk to: the player's feet, and 4 pixels past them."
@@ -566,20 +606,25 @@
 
 (def ^:private boxes
   "The boxes round the player that an enemy's (or a person's) feet can be in, [left top right bottom] in pixels from the
-  top left of their picture: where the stick hits, facing each way, then where the sword does
-  (so a weapon's box is number :facing, or :facing + 4), then two more, and
+  top left of their picture: where the stick hits, facing each way (so its box is number :facing), then where the sword does at
+  each stage of its slash (see `slash-box-number`), then two more, and
   then the boxes for talking, facing each way. `in-box` and `npc-in-box` take a number."
   (let [{:keys [left top right bottom]} feet]
-    (vec (concat (for [direction art/directions] (swing-box direction swing-reach 0))
-                 (for [direction art/directions] (swing-box direction sword-reach sword-sweep))
+    (vec (concat (for [direction art/directions] (swing-box direction))
+                 (for [direction art/directions, stage (range 1 (inc art/slash-stages))] (slash-box direction stage))
                  [[left top right bottom]
                   [(- left touch-reach) (- top touch-reach) (+ right touch-reach) (+ bottom touch-reach)]]
                  (for [direction art/directions] (talk-box direction))))))
 
-(def ^:private feet-box "The number of the box that's the player's feet." 8)
-(def ^:private near-box "The number of the box that's `touch-reach` round their feet." 9)
+(defn- slash-box-number
+  "The number of the box where the sword hits, facing `direction`, at `stage` of its slash."
+  [direction stage]
+  (+ 4 (* art/slash-stages (.indexOf art/directions direction)) (dec stage)))
 
-(def ^:private talk-boxes "The number of the first of the boxes for talking: add :facing." 10)
+(def ^:private feet-box "The number of the box that's the player's feet." (+ 4 (* 4 art/slash-stages)))
+(def ^:private near-box "The number of the box that's `touch-reach` round their feet." (inc feet-box))
+
+(def ^:private talk-boxes "The number of the first of the boxes for talking: add :facing." (+ 2 feet-box))
 
 (defn- box-test
   "A subroutine: are the feet of the character in X in box Y (see `boxes`) of the player's? The
@@ -695,19 +740,17 @@
 
 (defn- step
   "What walking in a direction does. `axis` is :player/x or :player/y,
-  `sign` which way it changes, `facing` which way that makes the player
-  face, and the player crosses `edge` when the whole pixels of `axis` are
+  `sign` which way it changes, and the player crosses `edge` when the whole pixels of `axis` are
   `edge-at` or more (walking past 0 wraps round to 255, so that's how
   walking off the left or top shows up) but less than `edge-until`, if
   that's given (going off the top, the player has to get their feet
   into the top row of the screen first, or any column would be a way out)."
-  [button {:keys [axis sign facing edge edge-at edge-until]}]
+  [button {:keys [axis sign edge edge-at edge-until]}]
   (let [done (asm/genlabel "stepped")
         revert (gen/move16 axis :rt/old)
         leave [(leave-screen edge revert) [:jmp done]]]
     (drive-in button
-              [(gen/move :facing [:imm (.indexOf art/directions facing)])
-               (gen/move :moving [:imm 1])
+              [(gen/move :moving [:imm 1])
                (gen/move16 :rt/old axis)                       ; where we were
                ((if (= sign :+) gen/add16 gen/sub16) axis :speed)
                [:lda (gen/whole axis)]
@@ -885,6 +928,42 @@
 (def ^:private dpad
   (bit-or (hw/buttons :left) (hw/buttons :right) (hw/buttons :up) (hw/buttons :down)))
 
+(def ^:private face-the-way
+  "Inside `move-player`, when they're moving: face that way. Going diagonally, they go on facing whichever of the
+  two ways they already were, and with the weapon held up they don't turn at all. Changes A and X."
+  (let [done (asm/genlabel "facing")]
+    [[:lda :winding]
+     [:bne done]
+     [:ldx :facing]
+     [:lda :facing-buttons :x]
+     [:and :drive]
+     [:bne done]
+     ;; (left or right first, if it's two at once)
+     (for [direction [:right :left :down :up]]
+       [[:lda :drive]
+        [:and [:imm (hw/buttons direction)]]
+        (gen/when-flag :not-zero
+                       (gen/move :facing [:imm (.indexOf art/directions direction)])
+                       [:jmp done])])
+     [:label done]]))
+
+(def ^:private keep-in-step
+  "Inside `move-player`, going diagonally: make the parts of a pixel of x and y match, so that the two always
+  move on by a pixel in the same frame. (Otherwise they take turns, and the player goes in little stairs.) Going
+  right and up, or left and down, one grows as the other shrinks, so it's what's left of the pixel."
+  [[:lda (gen/lo :player/x)]
+   [:ldx :slant]
+   (let [opposite (asm/genlabel "opposite")
+         done (asm/genlabel "instep")]
+     [[:cpx [:imm (inc (.indexOf art/slants :down-left))]]
+      [:beq opposite]
+      [:cpx [:imm (inc (.indexOf art/slants :up-right))]]
+      [:bne done]
+      [:label opposite]
+      [:eor [:imm 0xFF]]
+      [:label done]])
+   [:sta (gen/lo :player/y)]])
+
 (def move-player
   (sub/sub
    :move-player
@@ -892,6 +971,7 @@
   anything that's gone into something solid. x and y are done separately,
   so the player slides along a wall."
    [(gen/move :moving [:imm 0])
+    (gen/move :slant [:imm 0])
     [:lda :swing]
     (gen/when-flag
      :zero
@@ -918,24 +998,23 @@
       [:ldx :pace]
       [:lda :pace-lo :x] [:sta (gen/lo :speed)]
       [:lda :pace-hi :x] [:sta (gen/hi :speed)]
-      [:lda :drive]
-      [:and [:imm (bit-or (hw/buttons :left) (hw/buttons :right))]]
+      [:ldy :drive]
+      [:lda :slant-of :y]
+      [:sta :slant]
       (gen/when-flag :not-zero
-                     [:lda :drive]
-                     [:and [:imm (bit-or (hw/buttons :up) (hw/buttons :down))]]
-                     (gen/when-flag :not-zero
-                                    [:lda :pace-diag-lo :x] [:sta (gen/lo :speed)]
-                                    [:lda :pace-diag-hi :x] [:sta (gen/hi :speed)])))
-     (step :right {:axis :player/x :sign :+ :facing :right :edge :right :edge-at 240})
-     (step :left  {:axis :player/x :sign :- :facing :left  :edge :left  :edge-at 240})
-     (step :down  {:axis :player/y :sign :+ :facing :down  :edge :down  :edge-at 208})
-     (step :up    {:axis :player/y :sign :- :facing :up    :edge :up    :edge-at 224 :edge-until 246})
+                     [:lda :pace-diag-lo :x] [:sta (gen/lo :speed)]
+                     [:lda :pace-diag-hi :x] [:sta (gen/hi :speed)]
+                     keep-in-step)
+      face-the-way)
+     (step :right {:axis :player/x :sign :+ :edge :right :edge-at 240})
+     (step :left  {:axis :player/x :sign :- :edge :left  :edge-at 240})
+     (step :down  {:axis :player/y :sign :+ :edge :down  :edge-at 208})
+     (step :up    {:axis :player/y :sign :- :edge :up    :edge-at 224 :edge-until 246})
     ;; the walk: standing still is pose 0, and walking goes round pose 1 to 4
      [:lda :moving]
      (gen/if-flag :not-zero
-                  [[:inc :walk]
-                   [:lda :walk]
-                   (repeat frames-per-step [:lsr :a])
+                  [[:lda :walk] [:clc] [:adc [:imm stride]] [:sta :walk]
+                   (repeat 5 [:lsr :a])
                    [:and [:imm 3]]
                    [:clc] [:adc [:imm 1]]
                    [:sta :pose]]
@@ -945,35 +1024,33 @@
 (def strike
   (sub/sub
    :strike
-   "The weapon comes down: the wooden sword (if the player has it) reaches
-  `sword-reach` and takes `sword-damage` hits off; otherwise the stick
-  reaches `swing-reach` and takes one. Every enemy in the screen whose feet are in
-  the box in front of the player loses that many hits, and flickers for
-  a moment, or explodes if it has none left."
-   [(gen/move :rt/temp :facing)              ; the box: see `boxes`
-    [:lda :items]
-    [:and [:imm (menu/item-bit :sword)]]
-    (gen/when-flag :not-zero (gen/add :rt/temp [:imm 4]))
-    (each-enemy
+   "The weapon's in box :rt/temp (see `boxes`): every enemy in the screen whose feet are in it, and that
+  this swing hasn't hit yet, loses as many hits as the box takes (the stick's one, the sword's
+  `sword-damage`), and flickers for a moment, or explodes if it has none left."
+   [(each-enemy
      (when-alive
-      [:ldy :rt/temp]
-      (call in-box)
+      [:lda :enemy-struck :x]
       (gen/when-flag
-       :no-carry
-       [:lda :enemy-hp :x] [:sec] [:sbc :box-damage :y]
-       ;; (not below zero)
-       (gen/when-flag :no-carry [:lda [:imm 0]])
-       [:sta :enemy-hp :x]
-       [:lda [:imm hurt-frames]] [:sta :enemy-hurt :x]
-       (play-sound :hit)
-       ;; out of hits: it explodes
-       [:lda :enemy-hp :x]
-       (gen/when-flag :zero
-                      [:sta :enemy-hurt :x]
-                      (play-sound :boom)
-                      [:lda [:imm left-a-coin]] [:sta :enemy-dir :x]
-                      [:lda [:imm away-seconds]] [:sta :enemy-timer :x]
-                      [:lda [:imm (* 4 boom-frames-each)]] [:sta :enemy-boom :x]))))]))
+       :zero
+       [:ldy :rt/temp]
+       (call in-box)
+       (gen/when-flag
+        :no-carry
+        [:inc :enemy-struck :x]
+        [:lda :enemy-hp :x] [:sec] [:sbc :box-damage :y]
+        ;; (not below zero)
+        (gen/when-flag :no-carry [:lda [:imm 0]])
+        [:sta :enemy-hp :x]
+        [:lda [:imm hurt-frames]] [:sta :enemy-hurt :x]
+        (play-sound :hit)
+        ;; out of hits: it explodes
+        [:lda :enemy-hp :x]
+        (gen/when-flag :zero
+                       [:sta :enemy-hurt :x]
+                       (play-sound :boom)
+                       [:lda [:imm left-a-coin]] [:sta :enemy-dir :x]
+                       [:lda [:imm away-seconds]] [:sta :enemy-timer :x]
+                       [:lda [:imm (* 4 boom-frames-each)]] [:sta :enemy-boom :x])))))]))
 
 (def gain-coin
   (sub/sub
@@ -1071,52 +1148,82 @@
   []
   [[:lda :items] [:and [:imm (menu/item-bit :sword)]]])
 
+(def sword-strikes
+  (sub/sub
+   :sword-strikes
+   "The sword hits whoever's where it has got to, in this frame of its swing."
+   [[:lda :facing] (repeat 4 [:asl :a]) [:ora :swing] [:tax]
+    [:lda :slash-boxes :x] [:sta :rt/temp]
+    (call strike)]))
+
+(def start-swing
+  (sub/sub
+   :start-swing
+   "The player swings the sword, or the stick if they haven't got it: they stand still, and it hits from
+  the first frame. The stick hits once, in front of them, and the sword all the way round (see `swing-stick`)."
+   [(gen/move :winding [:imm 0])
+    (gen/move :walk [:imm 0])
+    (gen/move :pace [:imm 0])
+    (gen/move :pose [:imm 5])
+    (each-enemy [:lda [:imm 0]] [:sta :enemy-struck :x])
+    (has-sword)
+    (gen/if-flag :not-zero
+                 [(gen/move :swing [:imm sword-frames])
+                  (play-sound :slash)
+                  (call sword-strikes)]
+                 [(gen/move :swing [:imm swing-frames])
+                  (play-sound :swing)
+                  (gen/move :rt/temp :facing)
+                  (call strike)])]))
+
 (def swing-stick
   (sub/sub
    :swing-stick
-   "B works the stick or sword, if the player has one. Holding B holds the
-  weapon up (the swing's first picture, over the walk's legs if they walk:
-  poses 5 and 7 to 10); letting go swings it: they stand still for
-  `swing-frames` in the swing's second picture (pose 6), and it hits as it
-  comes down. The sword's swing lasts `sword-frames`, for its slash (see `draw-slash`). Run after `move-player`, which sets the walking pose."
-   (let [follow (quot swing-frames 2)
-         released (asm/genlabel "released")
-         done (asm/genlabel "swung")]
+   "B swings the stick or sword, if the player has one, as soon as it's pressed: the weapon goes up
+  (pose 5) for `raise-frames`, then comes down (pose 6), the sword all the way round in its slash (see
+  `draw-slash`), hitting as it goes. If B's still held after that, the weapon is held up, over the
+  walk's legs if they walk (poses 5 and 7 to 10), and letting go after `hold-frames` or more swings it
+  again. Run after `move-player`, which sets the walking pose."
+   (let [done (asm/genlabel "swung")]
      [[:lda :swing]
+      (gen/when-flag
+       :not-zero
+       [:dec :swing]
+       (gen/when-flag :zero
+                      (gen/move :pose [:imm 0])
+                      [:jmp done])
+       (gen/move :pose [:imm 6])
+       (has-sword)
+       (gen/if-flag :not-zero
+                    [[:lda :swing]
+                     [:cmp [:imm (inc (- sword-frames raise-frames))]]
+                     (gen/when-flag :carry (gen/move :pose [:imm 5]))
+                     (call sword-strikes)]
+                    [[:lda :swing]
+                     [:cmp [:imm (inc (- swing-frames raise-frames))]]
+                     (gen/when-flag :carry (gen/move :pose [:imm 5]))])
+       [:jmp done])
+      [:lda :items]
+      [:and [:imm (bit-or (menu/item-bit :stick) (menu/item-bit :sword))]]
+      (gen/when-flag :zero [:jmp done])
+      (rt/when-pressed :b (call start-swing) [:jmp done])
+      [:lda :pad/held]
+      [:and [:imm (hw/buttons :b)]]
       (gen/if-flag
        :not-zero
-       [[:dec :swing]
-        [:lda :swing]
+       [[:lda :winding]
+        [:cmp [:imm hold-frames]]
+        (gen/when-flag :no-carry [:inc :winding])
+        ;; standing: pose 5; walking: pose 1 to 4, which is 7 to 10 raised
+        [:lda :pose]
         (gen/if-flag :zero
-                     (gen/move :pose [:imm 0])
-                     (gen/move :pose [:imm 6]))]
-       [[:lda :items]
-        [:and [:imm (bit-or (menu/item-bit :stick) (menu/item-bit :sword))]]
-        (gen/when-flag
-         :not-zero
-         [:lda :pad/held]
-         [:and [:imm (hw/buttons :b)]]
-         (gen/if-flag
-          :not-zero
-          [(gen/move :winding [:imm 1])
-           ;; standing: pose 5; walking: pose 1 to 4, which is 7 to 10 raised
-           [:lda :pose]
-           (gen/if-flag :zero
-                        (gen/move :pose [:imm 5])
-                        [[:clc] [:adc [:imm 6]] [:sta :pose]])]
-          [[:lda :winding]
-           (gen/when-flag :not-zero
-                          (gen/move :winding [:imm 0])
-                          [:ldx [:imm follow]]
-                          (has-sword)
-                          (gen/if-flag :not-zero
-                                       [[:ldx [:imm sword-frames]] (play-sound :slash)]
-                                       (play-sound :swing))
-                          [:stx :swing]
-                          (gen/move :walk [:imm 0])
-                          (gen/move :pace [:imm 0])
-                          (gen/move :pose [:imm 6])
-                          (call strike))]))])])))
+                     (gen/move :pose [:imm 5])
+                     [[:clc] [:adc [:imm 6]] [:sta :pose]])]
+       [[:ldx :winding]
+        (gen/move :winding [:imm 0])
+        [:cpx [:imm hold-frames]]
+        (gen/when-flag :carry (call start-swing))])
+      [:label done]])))
 
 (def ^:private enemy-blocked
   (sub/sub
@@ -1390,7 +1497,7 @@
      :box-x-size (mapv (fn [[x1 _ x2 _]] (inc (- (- x2 (:left feet)) (- x1 (:right feet))))) boxes)
      :box-y-add (mapv (fn [[_ y1 _ _]] (a-byte (- (:bottom feet) y1))) boxes)
      :box-y-size (mapv (fn [[_ y1 _ y2]] (inc (- (- y2 (:top feet)) (- y1 (:bottom feet))))) boxes)
-     :box-damage (into (vec (repeat 4 1)) (repeat 4 sword-damage))}))
+     :box-damage (into (vec (repeat 4 1)) (repeat (* 4 art/slash-stages) sword-damage))}))
 
 (def talk-to
   (sub/sub
@@ -1441,7 +1548,8 @@
    :draw-player
    "Draw the picture for the way the player faces and the step they're on:
   the table :player-pictures has the picture's number (see poco.art), by
-  facing * 32 + pose. If the pose has a weapon in it, and they have the sword, it's that one."
+  facing * 32 + pose. If the pose has a weapon in it, and they have the sword, it's that one.
+  Walking diagonally has pictures of its own, in the same table."
    [(gen/with-operand :lda (gen/whole :player/x)) [:sta :pic-x]
     (gen/with-operand :lda (gen/whole :player/y)) [:sta :pic-y]
     [:lda :facing]
@@ -1454,18 +1562,36 @@
                    (has-sword)
                    (gen/when-flag :not-zero
                                   [:txa] [:clc] [:adc [:imm art/sword-steps]] [:tax]))
+    ;; (taking a step, 1 to 4, and not with the weapon up)
+    (let [straight (asm/genlabel "straight")]
+      [[:lda :slant]
+       [:beq straight]
+       [:lda :pose]
+       [:beq straight]
+       [:cmp [:imm art/first-swing]]
+       [:bcs straight]
+       [:ldy :slant]
+       [:dey]
+       [:tya]
+       (repeat 5 [:asl :a])
+       [:ora :pose]
+       [:ora [:imm art/slant-steps]]
+       [:tax]
+       [:label straight]])
     [:lda :player-pictures :x]
     (call draw-picture)]))
 
 (def draw-slash
   (sub/sub
    :draw-slash
-   "While the sword's swinging: its slash, sweeping past in front of the player, over anyone who's
+   "While the sword's swinging: the sword, sweeping round in front of the player, over anyone who's
   there. Like `draw-picture`, but it can go off the side of the screen: x is worked out in two bytes, and a
   piece that isn't on the screen is left out (or it would come in at the other side)."
    (let [done (asm/genlabel "slashed")]
      [[:lda :swing]
       [:beq done]
+      [:cmp [:imm (inc (- sword-frames raise-frames))]]      ; (it's still going up)
+      [:bcs done]
       (has-sword)
       [:beq done]
       [:ldx :facing]
@@ -2015,6 +2141,7 @@
    (gen/move :cave-feet [:imm (+ (:y cave/start) 32)])
    (gen/move :facing [:imm (.indexOf art/directions :right)])
    (gen/move :pose [:imm 0])
+   (gen/move :slant [:imm 0])
    (gen/move :walk [:imm 0])
    ;; the coins and beetles, as the level has them (the coins already taken stay taken)
    (objects/clear things)
@@ -2170,8 +2297,8 @@
             (when (and (= state :screen) (pos? (or swing 0)))
               (let [direction (if (number? facing) (nth art/directions facing) facing)
                     [x1 y1 x2 y2] (if (contains? (set (if (map? items) (keys (filter val items)) items)) :sword)
-                                    (swing-box direction sword-reach sword-sweep)
-                                    (swing-box direction swing-reach 0))]
+                                    (slash-box direction (max 1 (slash-stage swing)))
+                                    (swing-box direction))]
                 [[:rect {:x (+ (:x player) x1) :y (+ (:y player) y1)
                          :w (inc (- x2 x1)) :h (inc (- y2 y1))
                          :color :red :label "stick"}]])))}])
@@ -2216,8 +2343,16 @@
                 :slash-x-hi (mapv #(if (neg? (first %)) 0xFF 0) places)
                 :slash-y (mapv #(bit-and 0xFF (second %)) places)
                 :slash-pictures (vec (for [direction art/directions, left (range 16)
-                                           :let [stage (- art/slash-stages (quot (dec left) slash-frames-each))]]
-                                       (art/picture-number (art/slash-pieces direction (max 1 (min art/slash-stages stage))))))})
+                                           :let [stage (max 1 (min art/slash-stages (slash-stage left)))]]
+                                       (art/picture-number (art/slash-pieces direction stage))))
+                ;; and where it hits (see `boxes`), the same way
+                :slash-boxes (vec (for [direction art/directions, left (range 16)]
+                                    (slash-box-number direction (max 1 (min art/slash-stages (slash-stage left))))))})
+             ;; the button for each way to face, and the slant for each lot of buttons
+             {:facing-buttons (mapv hw/buttons art/directions)
+              :slant-of (let [slant-of (into {} (map-indexed (fn [i [a b]] [(bit-or (hw/buttons a) (hw/buttons b)) (inc i)])
+                                                             [[:down :right] [:down :left] [:up :right] [:up :left]]))]
+                          (mapv #(get slant-of % 0) (range 16)))}
              blocks/tables
              (room/tables)
              {:message-lo (mapv (fn [start] [:lo [:+ :messages start]]) talk/starts)
