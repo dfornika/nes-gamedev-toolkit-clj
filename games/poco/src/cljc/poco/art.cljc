@@ -298,12 +298,12 @@
 
 (def ^:private picture-metatiles
   "The pictures' blocks as drawings, like those of tiles.edn's :metatiles."
-  (vec (for [[picture {:keys [blocks palettes rows doors]}] (sort-by key pictures)
+  (vec (for [[picture {:keys [blocks palettes rows doors kind]}] (sort-by key pictures)
              [[c r] id] (sort-by (fn [[[c r] _]] [r c]) blocks)]
          {:id id
           :picture picture
           :palette (get-in palettes [r c])
-          :kind (if (some #{[c r]} doors) :door :solid)
+          :kind (if (some #{[c r]} doors) :door (or kind :solid))
           :pixels (mapv #(subs % (* 16 c) (* 16 (inc c))) (subvec rows (* 16 r) (* 16 (inc r))))})))
 
 ;; Tiles with edges (:edged in tiles.edn): a path that's round at the corners.
@@ -494,10 +494,6 @@
     (fn [id]
       (mapv #(or (number %) (throw (ex-info (str "The tiles of the block " (pr-str id) " aren't in the set") {})))
             (drawing-of id)))))
-
-(def floor
-  "The four tiles of the floor (the block :void), whichever set of tiles is showing."
-  ((block-in shared-tiles) :void))
 
 (def heart-look
   "How the hearts are drawn: a sprite palette that has a red in it (not the

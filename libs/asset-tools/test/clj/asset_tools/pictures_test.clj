@@ -137,7 +137,13 @@
       (pictures/write-pictures! out made ";; generated\n")
       (is (= {:slab {:size [1 1] :palettes [[:stone]] :rows (vec (repeat 16 "3333333333333333"))}}
              (edn/read-string (slurp out))))
-      (is (.exists (io/file dir "slab.png"))))
+      (is (.exists (io/file dir "slab.png")))
+      (testing "one for a screen with another backdrop says so: here the black is see-through"
+        (let [made (pictures/import-pictures (update-in options [:specs 0] assoc :palettes [:stone] :backdrop :black))
+              wood (assoc-in options [:palettes :stone] [0x2D :white :brown])]
+          (is (= "3333333333333333" (first (:rows (:slab made)))) "a palette with black in it has that first")
+          (is (= "................" (-> (pictures/import-pictures (assoc-in wood [:specs 0 :backdrop] :black)) :slab :rows first)))
+          (is (thrown? Exception (pictures/import-pictures wood)) "and on green it has no color"))))
     (testing "mistakes name the picture and the marked file"
       (let [file (ase-file! 20 20 (palette-chunk [green black [1 2 3 255]]) (layer 1 0 0) (cel 0 2 2 16 16 (repeat 256 2)))]
         (is (thrown-with-msg? Exception #"(?s):slab.*slab\.png.*column 0, row 0.*#010203 \(not an NES color\)"

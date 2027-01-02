@@ -198,12 +198,13 @@
     (ImageIO/write image "png" (io/file file))))
 
 (defn import-pictures
-  "Make every picture of `specs`, [{:id :file :palettes :at}], with files relative
-  to `dir`. Draws each one marked (see `mark!`) in the folder `marked`, then
+  "Make every picture of `specs`, [{:id :file :palettes :at :backdrop}], with files relative
+  to `dir`. (:at and :backdrop are optional: a picture for a screen with another backdrop says which.) Draws each one marked (see `mark!`) in the folder `marked`, then
   returns {id {:size :rows :palettes :tiles}}, or throws with everything that's wrong."
   [{:keys [dir specs palettes backdrop marked]}]
-  (let [made (vec (for [{:keys [id file at] names :palettes} specs
-                        :let [f (io/file dir file)
+  (let [made (vec (for [{:keys [id file at] names :palettes own :backdrop} specs
+                        :let [backdrop (or own backdrop)
+                              f (io/file dir file)
                               _ (when-not (.exists f)
                                   (throw (ex-info (str (pr-str id) ": its picture isn't there: " f) {})))
                               p (picture (read-image f) names palettes backdrop at)

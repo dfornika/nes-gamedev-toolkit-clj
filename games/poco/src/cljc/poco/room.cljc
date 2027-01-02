@@ -52,6 +52,7 @@
    [:pickup-message 1]           ; what the game says when it's picked up
    [:pickup-top 2]               ; where it is in video memory (high byte first): its top two tiles
    [:pickup-bottom 2]            ; and its bottom two
+   [:pickup-on 4]                ; the four tiles of the floor it's on, to draw when it's been taken
    [:sign 1]                     ; the message on the sign, or `none`
    [:door-at most-doors]         ; the block each door is in (row * 16 + column), or `anywhere`
    [:door-to most-doors]         ; the screen it leads to, `to-cave`, or `none` after the last door
@@ -136,6 +137,7 @@
      :pickup-message [(if pickup (talk/number [:found (:item pickup)]) none)]
      :pickup-top  (if pickup (video-address (* 2 c) (* 2 r)) [])
      :pickup-bottom (if pickup (video-address (* 2 c) (inc (* 2 r))) [])
+     :pickup-on   (if pickup ((art/block-in (:tiles (get (into {} world/areas) (world/area-of screen)))) (:on pickup :void)) [])
      :sign        [(if sign (talk/number [:sign name]) none)]
      :door-at     (vec (for [{[c r] :at} doors] (if c (+ (* 16 r) c) anywhere)))
      :door-to     (vec (for [{:keys [to]} doors] (if (= to :cave) to-cave (world/screen-number to))))

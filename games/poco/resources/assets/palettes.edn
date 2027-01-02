@@ -24,6 +24,11 @@
  :prairie     [0x2D 0x10 0x07]
  ;; the signs of Honey and Milk and KC's Cafe: white, red and black
  :shop-sign   [0x30 0x16 0x0F]
+ ;; furnished rooms: wallpaper, boards and their seams; the fridge and stove; the sofa, rug and plant.
+ ;; They all have the floor's brown ($17, as :wood does), for what shows round the furniture
+ :home        [0x10 0x17 0x07]
+ :kitchen     [0x30 0x2D 0x17]
+ :den         [0x0A 0x0B 0x17]
  :screen      [:pale-cyan 0x2D 0x00]
  ;; the curtain where you choose a player: dark red, red and gold, by number
  :curtain     [0x06 0x16 0x27]
