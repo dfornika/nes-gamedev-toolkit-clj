@@ -657,20 +657,11 @@
 
 (def screen-data
   "Each screen drawn, as cartridj.runtime wants it (what cartridj.screen/screen
-  makes), named for the screen: {:oriole-west ...}. Plus the title."
-  (merge
-   (let [numbers (into {} (map (fn [[area {:keys [tiles]}]] [area (art/block-in tiles)])) areas)]
-     (into {} (for [[name details] screens
-                    :let [block (numbers (area-of details))]]
-                [name (screen/screen {:metatiles (into {} (map (fn [[id m]] [id (assoc m :tiles (block id))]))
-                                                       (metatiles-for name details))
-                                      :legend legend :rows (:rows details)
-                                      :font-base (tileset/tile art/tiles :font)})])))
-   {:title (screen/screen
-            {:metatiles {:sky {:tiles [0 0 0 0] :palette 3}}
-             :legend {\. :sky}
-             :rows (vec (repeat 15 "................"))
-             :font-base (tileset/tile art/tiles :font)
-             :text [[7 8 "THE LEGEND OF"]
-                    [13 11 "POCO"]
-                    [10 18 "PRESS START"]]})}))
+  makes), named for the screen: {:oriole-west ...}."
+  (let [numbers (into {} (map (fn [[area {:keys [tiles]}]] [area (art/block-in tiles)])) areas)]
+    (into {} (for [[name details] screens
+                   :let [block (numbers (area-of details))]]
+               [name (screen/screen {:metatiles (into {} (map (fn [[id m]] [id (assoc m :tiles (block id))]))
+                                                      (metatiles-for name details))
+                                     :legend legend :rows (:rows details)
+                                     :font-base (tileset/tile art/tiles :font)})]))))

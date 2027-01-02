@@ -1,0 +1,9 @@
+;; The colors of the title picture, title.png: `clojure -T:build title` turns it into tiles
+;; (see poco.import/import-title). Each 16x16 block has one of the palettes, and the backdrop, which is the sky.
+{:backdrop 0x21
+ :palettes [[0x28 0x16 0x0C]    ; the big letters
+            [0x30 0x11 0x0C]    ; snow, clouds, mountains, the small letters, and the white houses
+            [0x29 0x1A 0x0C]    ; hills, trees and lawns
+            [0x37 0x16 0x0C]]   ; the cream houses, the sidewalk and the road
+ ;; PRESS START needs six more, and a set is 256
+ :max-tiles 250}

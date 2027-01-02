@@ -214,11 +214,12 @@
     (pieces (if have? picture stand) flip? (if (< step plain) 16 raised-cut))))
 
 (defn player-in-palette
-  "The player standing, facing us, drawn in sprite palette `slot` instead of their own: for the
-  screen where you choose one, which has all four."
-  [slot]
-  (mapv (fn [[tile dx dy attributes]] [tile dx dy (bit-or slot (bit-and-not (or attributes 0) 3))])
-        (pose-pieces :down 0)))
+  "The player drawn in sprite palette `slot` instead of their own, for the title and the screen where
+  you choose one, which have all four: standing, facing us, or with a direction and step (see `pose-pieces`)."
+  ([slot] (player-in-palette slot :down 0))
+  ([slot direction step]
+   (mapv (fn [[tile dx dy attributes]] [tile dx dy (bit-or slot (bit-and-not (or attributes 0) 3))])
+         (pose-pieces direction step))))
 
 ;; ---------------------------------------------------------------------------
 ;; The sword's slash
@@ -268,7 +269,10 @@
          (for [direction directions, stage (range 1 (inc slash-stages))]
            (slash-pieces direction stage))
          (for [slot (range 4)]
-           (player-in-palette slot))))))
+           (player-in-palette slot))
+         ;; walking in, on the title
+         (for [slot (range 4), step (range 1 5)]
+           (player-in-palette slot :left step))))))
 
 (def ^:private picture-numbers (zipmap all-pictures (range)))
 

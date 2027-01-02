@@ -37,6 +37,7 @@
             [poco.sounds :refer [play-sound]]
             [poco.story :as story]
             [poco.talk :as talk]
+            [poco.title :as title-screen]
             [poco.world :as world]))
 
 ;; ---------------------------------------------------------------------------
@@ -280,6 +281,7 @@
    [:pic-x :u8 {:doc "Where draw-picture draws: the left of the picture"}]
    [:pic-y :u8 {:doc "Where draw-picture draws: the top of the picture"}]
    [:pic-count :u8 {:doc "Bytes of the picture draw-picture is drawing (4 a piece)"}]
+   [:way-in :u8 {:doc "On the title, how far the players still have to walk, in pixels"}]
    [:selected :u8 {:doc "The slot the items screen's cursor is on (0 to 7)"}]
    [:redraw :bool {:doc "The words on the items screen need writing"}]
    ;; in the cave the player has a place of their own, on the level (which is wider than a screen)
@@ -1935,8 +1937,41 @@
 ;; States
 
 (def title
-  {:enter  [(rt/draw-screen (rt/show-tiles nil) (palette-set [:imm (room/palettes-at nil)]) (rt/background :title))]
-   :update [(rt/when-pressed :start
+  "The title (poco.title): the players walk in from the right and stop, facing us, the letters gleam, and
+  PRESS START blinks. Start can be pressed at any time."
+  {:enter  [(rt/draw-screen (rt/show-tiles :title-picture)
+                            (rt/load-colors :title-colors)
+                            (rt/banked-background :title))
+            (gen/move :way-in [:imm title-screen/way-in])
+            (gen/move :rt/mask [:imm 0x1A])]     ; no sprites in the 8 pixels at the left: see title-screen/last-x
+   :exit   [(gen/move :rt/mask [:imm 0x1E])]
+   :update [(for [[slot x] (map-indexed vector title-screen/player-xs)
+                  :let [waiting (asm/genlabel "waiting")]]
+              ;; they're `way-in` pixels to the right of where they'll stop
+              [[:lda [:imm x]] [:clc] [:adc :way-in]
+               (gen/when-flag :carry [:jmp waiting])
+               [:cmp [:imm (inc title-screen/last-x)]]
+               (gen/when-flag :carry [:jmp waiting])
+               [:sta :pic-x]
+               (gen/move :pic-y [:imm title-screen/player-y])
+               [:ldx [:imm (* 5 slot)]]
+               [:lda :way-in]
+               (gen/when-flag :not-zero
+                              ;; a step every 8 pixels, and not all on the same foot
+                              [:lsr :a] [:lsr :a] [:lsr :a] [:clc] [:adc [:imm slot]] [:and [:imm 3]]
+                              [:sec] [:adc [:imm (* 5 slot)]] [:tax])
+               [:lda :title-pictures :x]
+               (call draw-picture)
+               [:label waiting]])
+            [:lda :way-in]
+            (gen/when-flag :not-zero [:dec :way-in])
+            [:lda :rt/frame] [:lsr :a] [:lsr :a] [:tay]
+            (rt/queue 0x3F01 [[:lda :title-gleam :y]])
+            (for [[frame tiles] [[0 title-screen/with-words] [44 title-screen/without-words]]]
+              [[:lda :rt/frame] [:and [:imm 63]] [:cmp [:imm frame]]
+               (gen/when-flag :equal
+                              (apply rt/queue (apply rt/tile-address title-screen/words-at) (map (fn [tile] [:imm tile]) tiles)))])
+            (rt/when-pressed :start
                              [(rt/stir-random)
                               (play-sound :item)
                               (rt/transition :choose)])]})
@@ -2305,11 +2340,11 @@
 
 (def tile-banks
   "The sets of 256 tiles that backgrounds are drawn from, besides `art/tiles`: {name tiles}, one for each
-  area of the world, and the cave's."
+  area of the world, the cave's and the title's."
   (let [areas (map (fn [[area {:keys [tiles]}]] [area tiles]) world/areas)]
-    (when (some #{:cave} (map first areas))
-      (throw (ex-info "An area can't be called :cave: that's the name of the cave's tiles" {})))
-    (into (array-map) (concat areas [[:cave cave/tiles]]))))
+    (when-let [taken (some #{:cave :title-picture} (map first areas))]
+      (throw (ex-info (str "An area can't be called " taken ": that's the name of other tiles") {})))
+    (into (array-map) (concat areas [[:cave cave/tiles] [:title-picture title-screen/tiles]]))))
 
 (defn build
   "Build the cartridge. Returns {:rom the .nes file's bytes, :name, ...}.
@@ -2324,7 +2359,7 @@
     :tile-banks tile-banks
     :fixed (blocks/draw-blocks :screen-blocks)
     :palettes art/palettes
-    :screens {:title (:title world/screen-data) :items menu/screen-data :choose choose/screen-data}
+    :screens {:title title-screen/screen-data :items menu/screen-data :choose choose/screen-data}
     ;; the screens and the words are in banks of their own: they're copied out when they're needed
     :bank-tables (-> (room/bank-tables enemies) (into blocks/bank-tables) (assoc :messages {:messages talk/table}))
     :tables (merge
@@ -2359,6 +2394,11 @@
               :message-hi (mapv (fn [start] [:hi [:+ :messages start]]) talk/starts)
               :line-lo (mapv #(bit-and % 0xFF) line-addresses)
               :line-hi (mapv #(bit-shift-right % 8) line-addresses)}
+             {:title-colors title-screen/colors
+              :title-gleam title-screen/gleam
+              ;; each player's, standing and then the four steps of the walk
+              :title-pictures (vec (for [slot (range 4), step (range 5)]
+                                     (art/picture-number (if (zero? step) (art/player-in-palette slot) (art/player-in-palette slot :left step)))))}
              {:player-colors choose/sprite-colors
               :choose-x choose/player-xs
               :choose-bob [0 1 2 1]}

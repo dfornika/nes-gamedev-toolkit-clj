@@ -87,6 +87,11 @@
   [_]
   (import/import-pictures))
 
+(defn title
+  "Turn the title picture (resources/assets/title/title.png) into tiles (see poco.import/import-title)."
+  [_]
+  (import/import-title))
+
 (defn palettes
   "Write the game's palettes as Aseprite palette files (poco.import/export-palettes)."
   [_]
