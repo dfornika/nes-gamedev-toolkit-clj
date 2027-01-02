@@ -1039,7 +1039,9 @@
 (deftest theres-always-another-slice-at-home
   (let [bit (bit-shift-left 1 (item-number :pizza))
         {[c r] :at} (:pickup (the :dans-house))
-        there? (fn [m] (not (zero? (aget (:vram m) (+ 0x2000 (* 64 r) (* 2 c))))))
+        ;; the floor two blocks further down has no pizza on it: what's the same as that is only floor
+        four (fn [m r] (vec (for [y [0 1], x [0 1]] (aget (:vram m) (+ 0x2000 (* 64 r) (* 32 y) (* 2 c) x)))))
+        there? (fn [m] (not= (four m r) (four m (+ r 2))))
         visit (fn [items]
                 (go-to! (doto (game) (harness/poke-at! :items items)) :dans-house (* 16 c) (- (* 16 (+ r 3)) 28)))]
     (is (not (there? (visit bit))) "not while the player has one")
@@ -1050,6 +1052,18 @@
       (is (= :talk (harness/state m)))
       (finish-talking! m)
       (is (not (there? m)) "and it's off the floor"))))
+
+(deftest furniture-is-in-the-way-and-a-rug-isnt
+  (let [walked (fn [x y button]
+                 (let [m (go-to! (game) :dans-house x y)
+                       from (harness/where m :player)]
+                   (walk! m button 30)
+                   (is (= :dans-house (screen m)))
+                   (not= from (harness/where m :player))))]
+    (is (walked 168 100 :left) "on the rug")
+    (is (not (walked 168 115 :down)) "into the back of the sofa")
+    (is (not (walked 140 53 :up)) "into the bookcase")
+    (is (not (walked 64 115 :down)) "into the kitchen table")))
 
 (defn- talk-to!
   "Walk up to someone in a screen and press A. Returns [the name on the window, what's on its first page]."

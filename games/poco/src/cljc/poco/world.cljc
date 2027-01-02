@@ -22,6 +22,8 @@
     a  Prairie Avenue's road, -  its line, l  a parking stall, k  its north sidewalk, K  the south one (only in a screen with
        `:palettes :prairie` or `:mall`, like v, the way to a front door)
     N over n  a tall cedar hedge, h  a low hedge (all solid)
+    b  floorboards, j  with a joint, z  a slice of pizza on them to pick up, e  the way out (a door); H, u and U the
+       papered wall behind, from the top, < > the walls at the sides, L m J the one in front (only with `:palettes :home`)
     B  the black bar at the top of the screen: the whole first row, always
 
   A door takes you inside (or back out): `:door` says where to, and where
@@ -37,6 +39,9 @@
   `:pictures` are things drawn whole, in a pixel editor (a house: see
   :pictures in tiles.edn), and where the top left block of each goes: it
   covers whatever the rows say there.
+
+  `:pickup` is the item lying on a screen, and which block it's in. Once it's taken that's drawn as
+  the black floor, or as the block it's `:on`.
 
   `:area` is the part of the world a screen is in, any name you like: `:area :forest`. The screens
   of an area share a set of 256 tiles and a list of 256 kinds of block, made from
@@ -72,7 +77,9 @@
    \d :door, \_ :void, \s :sword, \p :pizza, \c :counter, \P :pizza-for-sale, \M :milk-for-sale, \w :awning, \W :shop-window, \S :sign
    \F :flame, \C :cauldron, \R :road, \r :cedar-road, \B :bar, \o :hole
    \a :asphalt, \l :parking, \- :center-line, \k :sidewalk, \K :south-sidewalk, \v :walkway, \h :hedge
-   \N :cedar-hedge-top, \n :cedar-hedge})
+   \N :cedar-hedge-top, \n :cedar-hedge
+   \b :boards, \j :boards-joint, \z :pizza-on-boards, \e :doorway, \H :paper-top, \u :paper, \U :paper-foot
+   \< :wall-left, \> :wall-right, \m :wall-bottom, \L :wall-bottom-left, \J :wall-bottom-right})
 
 (def ^:private made-letters
   "A character for each block that isn't typed in a map but put there by the build, {block-id
@@ -499,17 +506,22 @@
             "hhhhhhhhhhhhhhhT"]}]
 
    [:dans-house
-    {:palettes :indoors
+    {:palettes :home
+     :area :dans-house
+     ;; the living room, and the kitchen in the corner of it
+     :pictures [{:picture :fridge :at [2 2]} {:picture :window :at [3 1]} {:picture :kitchen-counter :at [3 3]}
+                {:picture :bookcase :at [8 2]} {:picture :mountains :at [11 1]} {:picture :tv :at [11 3]} {:picture :plant :at [14 4]}
+                {:picture :rug :at [9 6]} {:picture :sofa :at [10 9]} {:picture :kitchen-table :at [2 9]}]
      ;; there's always another slice at home: it's here whenever the player isn't carrying one
-     :pickup {:item :pizza, :at [11 4]}
+     :pickup {:item :pizza, :at [8 6], :on :boards}
      :door {:to :prairie-centre, :x 128, :y 76, :facing :down}
      ;; Dan's mom and dad. Mom sends the player to Honey and Milk for some milk, and there's a heart in it
      ;; for them (:talks: see poco.story)
-     :npcs [{:kind :bruno, :name "DAD", :x 72, :y 80
+     :npcs [{:kind :bruno, :name "DAD", :x 192, :y 76
              :talks [{:not-done :asked-for-milk
                       :says ["YOUR MOM'S LOOKING FOR YOU."]}
                      {:says ["BE HOME BEFORE THE STREET LIGHTS COME ON."]}]}
-            {:kind :denise, :name "MOM", :x 104, :y 80
+            {:kind :denise, :name "MOM", :x 80, :y 68
              :talks [{:has :milk, :not-done :brought-milk
                       :says ["OH, YOU GOT THE MILK! THANK YOU!" :page "THAT'LL MAKE YOU STRONG." "YOU HAVE ONE MORE HEART!"]
                       :takes :milk, :does #{:asked-for-milk :brought-milk}, :heart true}
@@ -520,20 +532,20 @@
                       :says ["DID YOU GET THE MILK?" "HONEY AND MILK IS WEST DOWN THE STREET."]}
                      {:says ["THANKS AGAIN FOR THE MILK." "THERE'S PIZZA IF YOU'RE HUNGRY."]}]}]
      :rows ["BBBBBBBBBBBBBBBB"
-            "################"
-            "#______________#"
-            "#______________#"
-            "#__________p___#"
-            "#______________#"
-            "#______________#"
-            "#______________#"
-            "#______________#"
-            "#______________#"
-            "#______________#"
-            "#______________#"
-            "#______________#"
-            "#______________#"
-            "#######dd#######"]}]
+            "<HHHHHHHHHHHHHH>"
+            "<uuuuuuuuuuuuuu>"
+            "<UUUUUUUUUUUUUU>"
+            "<bbbbjbbbbbjbbb>"
+            "<bjbbbbbjbbbbbb>"
+            "<bbbjbbbzbbbbbj>"
+            "<jbbbbjbbbbbbbb>"
+            "<bbbbbbbbbbbbbb>"
+            "<bbbbbbbjbbbbjb>"
+            "<bbbbbbjbbbbbbb>"
+            "<bbbjbbbbbbjbbb>"
+            "<bjbbbbbjbbbbjb>"
+            "<bbbbbjbbbbbbbb>"
+            "LmmmmmmeemmmmmmJ"]}]
 
    ;; the trail from the field goes into the trees, down and round, to a fire that somebody's left burning
    [:dark-forest

@@ -294,16 +294,14 @@
 (def ^:private take-away-pickup
   "Inside draw-screen: if the player has already taken the item that's
   lying in this screen (see :pickup in poco.world), draw the floor over it."
-  (let [[top-left top-right bottom-left bottom-right] art/floor]
-    [[:lda (room/at :pickup-bit)]
-     [:and :items]
-     (gen/when-flag :not-zero
-                    (for [[field left right] [[:pickup-top top-left top-right]
-                                              [:pickup-bottom bottom-left bottom-right]]]
-                      [[:lda (room/at field 0)] [:sta :ppuaddr]
-                       [:lda (room/at field 1)] [:sta :ppuaddr]
-                       [:lda [:imm left]] [:sta :ppudata]
-                       [:lda [:imm right]] [:sta :ppudata]]))]))
+  [[:lda (room/at :pickup-bit)]
+   [:and :items]
+   (gen/when-flag :not-zero
+                  (for [[field left] [[:pickup-top 0] [:pickup-bottom 2]]]
+                    [[:lda (room/at field 0)] [:sta :ppuaddr]
+                     [:lda (room/at field 1)] [:sta :ppuaddr]
+                     [:lda (room/at :pickup-on left)] [:sta :ppudata]
+                     [:lda (room/at :pickup-on (inc left))] [:sta :ppudata]]))])
 
 (defn- enemies-in
   "The enemies (with their numbers) in the screen called `name`."
