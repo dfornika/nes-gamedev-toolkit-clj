@@ -1065,6 +1065,25 @@
     (is (not (walked 140 53 :up)) "into the bookcase")
     (is (not (walked 64 115 :down)) "into the kitchen table")))
 
+(deftest the-friends-rooms-are-furnished
+  (let [walked (fn [room x y button]
+                 (let [m (go-to! (game) room x y)
+                       from (harness/where m :player)]
+                   (walk! m button 30)
+                   (is (= room (screen m)))
+                   (not= from (harness/where m :player))))]
+    (is (not (walked :brents-house 88 52 :up)) "into the stereo")
+    (is (walked :tylers-house 40 124 :right) "over the train set")
+    (is (not (walked :tylers-house 200 124 :right)) "into the bookcase"))
+  (testing "in colors of their own: the same tiles as Dan's, in the palette of the same number"
+    (let [dans (art/metatiles-in :home)]
+      (doseq [[room paper den] [[:brents-room :blue-paper :blue-den] [:tylers-room :green-paper :green-den] [:jeffs-room :tan-paper :red-den]]
+              :let [theirs (art/metatiles-in room)]
+              [id drawn-in theirs-is] [[:paper :home paper] [:sofa/c0r0 :den den]]]
+        (is (= drawn-in (:palette-name (dans id))))
+        (is (= theirs-is (:palette-name (theirs id))))
+        (is (= (:palette (dans id)) (:palette (theirs id))) (str room id))))))
+
 (defn- talk-to!
   "Walk up to someone in a screen and press A. Returns [the name on the window, what's on its first page]."
   [m screen kind]

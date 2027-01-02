@@ -22,8 +22,8 @@
     a  Prairie Avenue's road, -  its line, l  a parking stall, k  its north sidewalk, K  the south one (only in a screen with
        `:palettes :prairie` or `:mall`, like v, the way to a front door)
     N over n  a tall cedar hedge, h  a low hedge (all solid)
-    b  floorboards, j  with a joint, z  a slice of pizza on them to pick up, e  the way out (a door); H, u and U the
-       papered wall behind, from the top, < > the walls at the sides, L m J the one in front (only with `:palettes :home`)
+    b  floorboards, j  with a joint, z  a slice of pizza on them to pick up, y  a sword, e  the way out (a door); H, u and U the
+       papered wall behind, from the top, < > the walls at the sides, L m J the one in front (with `:palettes :home`, or a friend's room's)
     B  the black bar at the top of the screen: the whole first row, always
 
   A door takes you inside (or back out): `:door` says where to, and where
@@ -78,7 +78,7 @@
    \F :flame, \C :cauldron, \R :road, \r :cedar-road, \B :bar, \o :hole
    \a :asphalt, \l :parking, \- :center-line, \k :sidewalk, \K :south-sidewalk, \v :walkway, \h :hedge
    \N :cedar-hedge-top, \n :cedar-hedge
-   \b :boards, \j :boards-joint, \z :pizza-on-boards, \e :doorway, \H :paper-top, \u :paper, \U :paper-foot
+   \b :boards, \j :boards-joint, \z :pizza-on-boards, \y :sword-on-boards, \e :doorway, \H :paper-top, \u :paper, \U :paper-foot
    \< :wall-left, \> :wall-right, \m :wall-bottom, \L :wall-bottom-left, \J :wall-bottom-right})
 
 (def ^:private made-letters
@@ -165,29 +165,34 @@
             "T...rrr........T"]}]
 
    [:jeffs-house
-    {:palettes :indoors   ; its own backdrop and palettes: black (see :palette-sets in tiles.edn)
+    {:palettes :jeffs-room
+     :area :jeffs-room
+     ;; Ron has his back to the fire, and the sword is in front of him
+     :pictures [{:picture :fireplace :at [6 1]} {:picture :window :at [2 1]} {:picture :armchair :at [4 5]} {:picture :stereo :at [10 3]}
+                {:picture :fish :at [11 2]} {:picture :clock :at [14 2]} {:picture :braided-rug :at [10 6]} {:picture :sofa :at [10 9]}
+                {:picture :kitchen-table :at [1 9]}]
      :door {:to :oriole-west, :x 197, :y 108, :facing :down}
      ;; the item lying on the screen, and which block it's in (column, row)
-     :pickup {:item :sword, :at [7 7]}
+     :pickup {:item :sword, :at [7 7], :on :boards}
      ;; someone to talk to: `kind` says which picture (sprites/npcs/poses.edn), x and y
      ;; where (the top left of their 16x32), and `says` what they say (see poco.talk).
      :npcs [{:kind :ron, :x 112, :y 72
              :says ["IT IS DANGEROUS TO GO ALONE!" "TAKE THE SWORD."]}]
      :rows ["BBBBBBBBBBBBBBBB"
-            "################"
-            "#______________#"
-            "#______________#"
-            "#______________#"
-            "#___F______F___#"
-            "#______________#"
-            "#______s_______#"
-            "#______________#"
-            "#______________#"
-            "#______________#"
-            "#______________#"
-            "#______________#"
-            "#______________#"
-            "#######dd#######"]}]
+            "<HHHHHHHHHHHHHH>"
+            "<uuuuuuuuuuuuuu>"
+            "<UUUUUUUUUUUUUU>"
+            "<bbbbjbbbbbjbbb>"
+            "<bjbbbbbjbbbbbb>"
+            "<bbbjbbbbbbbbbj>"
+            "<jbbbbjybbbbbbb>"
+            "<bbbbbbbbbbbbbb>"
+            "<bbbbbbbjbbbbjb>"
+            "<bbbbbbjbbbbbbb>"
+            "<bbbjbbbbbbjbbb>"
+            "<bjbbbbbjbbbbjb>"
+            "<bbbbbjbbbbbbbb>"
+            "LmmmmmmeemmmmmmJ"]}]
 
    ;; Tyler's house has a screen to itself: it's in Jeff's colors, and Brent's needs others
    [:oriole-tylers
@@ -234,50 +239,52 @@
             "T.....RRR......T"]}]
 
    [:brents-house
-    {:palettes :indoors   ; its own backdrop and palettes: black (see :palette-sets in tiles.edn)
+    {:palettes :brents-room
+     :area :brents-room
+     ;; a piano and a stereo, and the kitchen on the right
+     :pictures [{:picture :mountains :at [2 1]} {:picture :piano :at [2 3]} {:picture :stool :at [3 5]} {:picture :stereo :at [6 3]}
+                {:picture :kitchen-counter :at [10 3]} {:picture :window :at [11 1]} {:picture :fridge :at [14 2]} {:picture :rug :at [2 7]}
+                {:picture :sofa :at [3 10]} {:picture :kitchen-table :at [9 8]}]
      :door {:to :oriole-centre, :x 208, :y 108, :facing :down}
-     ;; the item lying on the screen, and which block it's in (column, row)
-     ;; someone to talk to: `kind` says which picture (sprites/npcs/poses.edn), x and y
-     ;; where (the top left of their 16x32), and `says` what they say (see poco.talk).
-     :npcs []
      :rows ["BBBBBBBBBBBBBBBB"
-            "################"
-            "#______________#"
-            "#______________#"
-            "#______________#"
-            "#______________#"
-            "#______________#"
-            "#______________#"
-            "#______________#"
-            "#______________#"
-            "#______________#"
-            "#______________#"
-            "#______________#"
-            "#______________#"
-            "#######dd#######"]}]
+            "<HHHHHHHHHHHHHH>"
+            "<uuuuuuuuuuuuuu>"
+            "<UUUUUUUUUUUUUU>"
+            "<bbbbjbbbbbjbbb>"
+            "<bjbbbbbjbbbbbb>"
+            "<bbbjbbbbbbbbbj>"
+            "<jbbbbjbbbbbbbb>"
+            "<bbbbbbbbbbbbbb>"
+            "<bbbbbbbjbbbbjb>"
+            "<bbbbbbjbbbbbbb>"
+            "<bbbjbbbbbbjbbb>"
+            "<bjbbbbbjbbbbjb>"
+            "<bbbbbjbbbbbbbb>"
+            "LmmmmmmeemmmmmmJ"]}]
 
    [:tylers-house
-    {:palettes :indoors   ; its own backdrop and palettes: black (see :palette-sets in tiles.edn)
+    {:palettes :tylers-room
+     :area :tylers-room
+     ;; Tyler's bedroom, with a train set out on the floor
+     :pictures [{:picture :bed :at [1 3]} {:picture :poster :at [4 1]} {:picture :dresser :at [3 3]} {:picture :window :at [6 1]}
+                {:picture :tv :at [8 3]} {:picture :console :at [9 5]} {:picture :desk :at [12 3]} {:picture :stool :at [13 5]}
+                {:picture :armchair :at [8 9]} {:picture :train-set :at [2 8]} {:picture :bookcase :at [13 8]}]
      :door {:to :oriole-tylers, :x 114, :y 108, :facing :down}
-     ;; the item lying on the screen, and which block it's in (column, row)
-     ;; someone to talk to: `kind` says which picture (sprites/npcs/poses.edn), x and y
-     ;; where (the top left of their 16x32), and `says` what they say (see poco.talk).
-     :npcs []
      :rows ["BBBBBBBBBBBBBBBB"
-            "################"
-            "#______________#"
-            "#______________#"
-            "#______________#"
-            "#______________#"
-            "#______________#"
-            "#______________#"
-            "#______________#"
-            "#______________#"
-            "#______________#"
-            "#______________#"
-            "#______________#"
-            "#______________#"
-            "#######dd#######"]}]
+            "<HHHHHHHHHHHHHH>"
+            "<uuuuuuuuuuuuuu>"
+            "<UUUUUUUUUUUUUU>"
+            "<bbbbjbbbbbjbbb>"
+            "<bjbbbbbjbbbbbb>"
+            "<bbbjbbbbbbbbbj>"
+            "<jbbbbjbbbbbbbb>"
+            "<bbbbbbbbbbbbbb>"
+            "<bbbbbbbjbbbbjb>"
+            "<bbbbbbjbbbbbbb>"
+            "<bbbjbbbbbbjbbb>"
+            "<bjbbbbbjbbbbjb>"
+            "<bbbbbjbbbbbbbb>"
+            "LmmmmmmeemmmmmmJ"]}]
 
    [:oriole-centre
     {:exits {:left :oriole-tylers, :right :oriole-east, :up :field-mid}
