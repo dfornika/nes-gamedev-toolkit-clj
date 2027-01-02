@@ -37,6 +37,9 @@
     (is (= 0 (harness/peek-at m :music/on)))
     (harness/press! m :start)
     (is (= 1 (harness/peek-at m :music/on)))
+    (doseq [[button n] [[:right 0] [:right 1] [:left 1] [:right 2]]]
+      (harness/press! m button)
+      (is (= n (harness/peek-at m :effect))))
     (harness/press! m :select)
     (is (= 1 (harness/peek-at m :tune)))
     (is (= (get (:labels m) :song/one-part) (harness/word-at m :music/start)))

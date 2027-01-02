@@ -5,6 +5,8 @@
     up, down   choose a part
     A          turn it on or off
     B          hear only that one; and again, all of them
+    right      play the next sound effect, over the tune
+    left       the same one again
     Select     the next tune
     Start      stop, and play from the beginning
 
@@ -13,6 +15,7 @@
   again is heard from its next note."
   (:require [zeropage.gen :as gen]
             [cartridj.font :as font]
+            [cartridj.music :as music]
             [cartridj.palette :as palette]
             [cartridj.runtime :as rt]
             [cartridj.tileset :as tileset]
@@ -23,6 +26,7 @@
    [:playing :bool]
    [:arrow-y :u8]
    [:part :u8 {:doc "Which one the arrow's at"}]
+   [:effect :u8]
    [:channels :u8 {:doc "A bit for each part that's on, as the sound chip has them"}]])
 
 (def tiles
@@ -41,6 +45,15 @@
                      :background [[:white :light-gray :gray]]
                      :sprites [[:light-orange :white :white]]}))
 
+(def effects
+  "[[title effect] ...]: some on each channel that the music lends out."
+  [["JUMP"  {:channel :pulse1 :hz 220 :duty 2 :decay 3 :sweep {:period 2 :shift 3 :up? true}}]
+   ["COIN"  {:channel :pulse2 :hz 988 :duty 2 :decay 3 :sweep {:period 7 :shift 2 :up? true}}]
+   ["HIT"   {:channel :noise :pitch 10 :decay 2}]
+   ["FALL"  {:channel :pulse1 :hz 523 :duty 2 :decay 14 :sweep {:period 7 :shift 3}}]
+   ["BOOM"  {:channel :noise :pitch 13 :decay 8}]
+   ["TICK"  {:channel :pulse1 :hz 880 :duty 1 :volume 4 :length 5}]])
+
 (def title-size 12)
 (def part-names ["PULSE 1" "PULSE 2" "TRIANGLE" "NOISE"])
 (def first-row 12)
@@ -54,7 +67,8 @@
 (def tables
   {:bits [1 2 4 8]
    :titles (mapcat (fn [[_ title _]] (letters title-size title)) tunes/all)
-   :title-at (map #(* title-size %) (range (count tunes/all)))})
+   :effect-titles (mapcat (fn [[title _]] (letters title-size title)) effects)
+   :title-at (map #(* title-size %) (range (max (count tunes/all) (count effects))))})
 
 (def ^:private song-names (mapv first tunes/all))
 
@@ -66,11 +80,22 @@
      [[:lda :tune] [:cmp [:imm i]]
       (gen/when-flag :equal (rt/play-song song))])])
 
+(defn- play-this-effect
+  "Play effect number :effect."
+  []
+  (for [[i [_ effect]] (map-indexed vector effects)]
+    [[:lda :effect] [:cmp [:imm i]]
+     (gen/when-flag :equal (music/play-effect effect))]))
+
 (def draw
   [;; the tune's name
    [:ldy :tune] [:ldx :title-at :y] [:txa] [:tay]
    (apply rt/queue (rt/tile-address 10 7)
           (for [i (range title-size)] [[:lda [:+ :titles i] :y]]))
+   ;; the sound effect's
+   [:ldy :effect] [:ldx :title-at :y] [:txa] [:tay]
+   (apply rt/queue (rt/tile-address 11 9)
+          (for [i (range title-size)] [[:lda [:+ :effect-titles i] :y]]))
    ;; ON or OFF for each part
    (for [i (range (count part-names))
          :let [[on off] [(letters 3 "ON") (letters 3 "OFF")]
@@ -88,12 +113,15 @@
             (rt/clear-background)
             (rt/text 12 3 "JUKEBOX")
             (rt/text 4 7 "TUNE:")
+            (rt/text 4 9 "SOUND:")
             (for [[i part-name] (map-indexed vector part-names)]
               (rt/text 8 (row i) part-name))
-            (rt/text 4 22 "A: ON OR OFF  B: ONLY IT")
-            (rt/text 4 24 "SELECT: NEXT TUNE")
-            (rt/text 4 26 "START: STOP OR PLAY"))
+            (rt/text 4 21 "RIGHT: SOUND  LEFT: AGAIN")
+            (rt/text 4 23 "A: ON OR OFF  B: ONLY IT")
+            (rt/text 4 25 "SELECT: NEXT TUNE")
+            (rt/text 4 27 "START: STOP OR PLAY"))
            (gen/move :channels [:imm 0x0F])
+           (gen/move :effect [:imm (dec (count effects))])    ; (so the first is next)
            (start-tune)]
    :update [(rt/when-pressed :down
                              [:inc :part] [:lda :part] [:and [:imm 3]] [:sta :part])
@@ -107,6 +135,11 @@
                              (gen/when-flag :equal [:lda [:imm 0x0F]])
                              [:sta :channels])
             (gen/move :snd-chn :channels)
+            (rt/when-pressed :right
+                             [:inc :effect] [:lda :effect] [:cmp [:imm (count effects)]]
+                             (gen/when-flag :equal (gen/move :effect [:imm 0]))
+                             (play-this-effect))
+            (rt/when-pressed :left (play-this-effect))
             (rt/when-pressed :select
                              [:inc :tune] [:lda :tune] [:cmp [:imm (count song-names)]]
                              (gen/when-flag :equal (gen/move :tune [:imm 0]))

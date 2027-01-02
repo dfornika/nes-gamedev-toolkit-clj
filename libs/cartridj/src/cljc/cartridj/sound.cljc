@@ -16,6 +16,8 @@
 
     (play jump)    ; a generator: the instructions that start it
 
+  (In a game with songs in parts, play them with cartridj.music/play-effect.)
+
   A new effect on a channel cuts off whatever that channel was playing.
 
   Music is a table of notes, played by cartridj.runtime a note at a
@@ -96,6 +98,19 @@
   (let [base (hw/registers channel)]
     (map-indexed (fn [i value] [[:lda [:imm value]] [:sta (+ base i)]])
                  (registers effect))))
+
+;; How long the chip takes to count each length down, in 120ths of a second
+(def ^:private lengths
+  [10 254 20 2 40 4 80 6 160 8 60 10 14 12 26 14 12 16 24 18 48 20 96 22 192 24 72 26 16 28 32 30])
+
+(defn frames
+  "How many frames an effect can be heard for, at most: until it's faded out, or its
+  :length is up. (A :sweep that runs off the end of the channel's range is silent sooner.)"
+  [{:keys [decay length]}]
+  (let [up (quot (inc (nth lengths (or length long-note))) 2)
+        ;; fifteen steps down to silence, each `decay` + 1 240ths of a second, and one to start
+        faded (when decay (quot (+ 4 (* 15 (inc decay))) 4))]
+    (inc (if faded (min faded up) up))))       ; (it can start partway through a frame)
 
 ;; ---------------------------------------------------------------------------
 ;; Music

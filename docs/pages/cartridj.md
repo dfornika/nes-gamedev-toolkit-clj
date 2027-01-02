@@ -100,9 +100,10 @@ tempo, instruments and patterns that repeat:
  :order [:verse]}
 ```
 
-[`cartridj.music`](reference/cartridj.music.html) has the details. Sound effects and a
-song in parts don't share a channel well yet: an effect and the music change the same
-registers. Until they do, leave the channels your effects use out of your song.
+[`cartridj.music`](reference/cartridj.music.html) has the details. In a game with
+a song in parts, play sound effects with `(music/play-effect jump)` instead of
+`sound/play`. The effect borrows its channel from the music, which carries on
+underneath and takes the channel back when the effect's over.
 
 ## Art from a pixel editor
 

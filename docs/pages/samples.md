@@ -21,8 +21,8 @@ this to see what the runtime does for you.
 ## Jukebox
 
 [Source](https://github.com/dfornika/nes-gamedev-toolkit-clj/blob/main/games/jukebox/src/cljc/jukebox/core.cljc).
-Plays songs in four parts, and turns each part on and off so you can hear it
-alone. It's not in NES.cljs's list, so build it yourself. Put your own tunes in
+Plays songs in four parts, turns each part on and off so you can hear it
+alone, and plays sound effects over them. It's not in NES.cljs's list, so build it yourself. Put your own tunes in
 [`tunes.cljc`](https://github.com/dfornika/nes-gamedev-toolkit-clj/blob/main/games/jukebox/src/cljc/jukebox/tunes.cljc).
 
 ## Catch the Stars
