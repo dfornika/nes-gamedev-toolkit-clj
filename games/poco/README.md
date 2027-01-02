@@ -115,6 +115,9 @@ What to know while drawing:
 - Each 16x16 block can have three colors and the grass's green. The drawing is never repainted.
 - Big plain areas and straight lines are cheap; slopes and details cost tiles. A house can have
   about 180 different 8x8 tiles if it has its area to itself (Brent's takes 81, Jeff's 66, Tyler's 65); the import says how many yours has.
+- Leave a see-through or plain margin round it on the canvas: what's in the top left corner is taken for the canvas.
+- Prairie Avenue has a palette of its own, `:prairie` (gray, cream and dark brown), for its houses, road and sidewalks.
+  Dan's house and the trees beside it fill an area to themselves (`:dans-street`, 231 of 256 tiles).
 - A screen has four palettes. Three are the same on every street (grass, trees, wood), so a house has the fourth, which it
   shares with the road: `:asphalt` (gray, white and black) at Brent's, `:cedar` (gray and two browns) at Jeff's and Tyler's.
   But a house can use the other three as well, a block at a time: `:palettes [:asphalt :wood]` is

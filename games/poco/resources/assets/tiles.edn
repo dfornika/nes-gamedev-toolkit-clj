@@ -25,6 +25,12 @@
   ;; Jeff's end of the street: the same, but the third is his house's (and the road's, there)
   :cedar-street {:backdrop :green
                  :palettes [:grass :trees :cedar :wood]}
+  ;; Prairie Avenue: the third is its houses', its road's and its sidewalks'
+  :prairie {:backdrop :green
+            :palettes [:grass :trees :prairie :wood]}
+  ;; the strip mall on it: the shops' signs in place of the grass, so there's no grass there (or low hedge)
+  :mall {:backdrop :green
+         :palettes [:shop-sign :trees :prairie :wood]}
   ;; the dark forest: black, with a place for a fire
   :forest {:backdrop :black
            :palettes [:forest :forest-trail :flame :wood]}
@@ -46,7 +52,14 @@
  [;; the two houses are on one canvas, at one scale (brents-house.ase is a bigger drawing of Brent's)
   {:id :brents-house, :file "sprites/free-form/jeffs-house.ase", :at [190 100], :palettes [:asphalt], :doors [[6 5]]}
   {:id :jeffs-house, :file "sprites/free-form/jeffs-house.ase", :at [60 70], :palettes [:cedar], :doors [[5 5] [6 5]]}
-  {:id :tylers-house, :file "sprites/free-form/tylers-house.ase", :palettes [:cedar], :doors [[3 5]]}]
+  {:id :tylers-house, :file "sprites/free-form/tylers-house.ase", :palettes [:cedar], :doors [[3 5]]}
+  ;; Prairie Avenue's: Dan's, as it was when he was a kid, the big trees beside it, and a neighbor's
+  {:id :dans-house, :file "sprites/free-form/dans-house.ase", :palettes [:prairie], :doors [[4 4]]}
+  {:id :cedars, :file "sprites/free-form/cedars.ase", :palettes [:trees]}
+  {:id :big-fir, :file "sprites/free-form/big-fir.ase", :palettes [:trees]}
+  {:id :bungalow, :file "sprites/free-form/bungalow.ase", :palettes [:prairie]}
+  ;; Honey and Milk is the one on the left
+  {:id :mall, :file "sprites/free-form/strip-mall.ase", :palettes [:prairie :shop-sign :wood], :doors [[2 3]]}]
 
  :sheets {:outdoors {:png "tiles/outdoors.png" :cell [16 16]}
           :scenery {:png "tiles/scenery.png" :cell [16 16]}}
@@ -355,6 +368,171 @@
   ;; a sign in the grass
   {:id :sign, :palette :grass, :over :grass, :kind :sign
    :source {:sheet :outdoors, :cell [1 1]}}
+
+  ;; Prairie Avenue: the road and its line, the sidewalks (the curb is at the road's side), the way up to a
+  ;; front door, and hedges
+  {:id :asphalt, :palette :prairie
+   :pixels ["1111111111111111"
+            "1111111111111111"
+            "1113111111111111"
+            "1111111111111111"
+            "1111111111111111"
+            "1111111111111111"
+            "1111111111113111"
+            "1111111111111111"
+            "1111111111111111"
+            "1111111111111111"
+            "1111111111111111"
+            "1111113111111111"
+            "1111111111111111"
+            "1111111111111111"
+            "1111111111111111"
+            "1111111111111111"]}
+
+  {:id :center-line, :palette :prairie
+   :pixels ["1111111111111111"
+            "1111111111111111"
+            "1111131111111111"
+            "1111111111111111"
+            "1111111111111111"
+            "1111111111111111"
+            "1111111111111111"
+            "1122222222222111"
+            "1122222222222111"
+            "1111111111111111"
+            "1111111111111111"
+            "1111111111111111"
+            "1111111111111311"
+            "1111111111111111"
+            "1111111111111111"
+            "1111111111111111"]}
+
+  {:id :parking, :palette :prairie
+   :pixels ["2211111111111111"
+            "2211111111111111"
+            "2211111111111111"
+            "2211113111111111"
+            "2211111111111111"
+            "2211111111111111"
+            "2211111111111111"
+            "2211111111111111"
+            "2211111111111111"
+            "2211111111131111"
+            "2211111111111111"
+            "2211111111111111"
+            "2211111111111111"
+            "2211111111111111"
+            "2211111111111111"
+            "2211111111111111"]}
+
+  {:id :sidewalk, :palette :prairie
+   :pixels ["1111111111111111"
+            "1222222222222222"
+            "1222222222222222"
+            "1222222222222222"
+            "1222222222222222"
+            "1222221222222222"
+            "1222222222222222"
+            "1222222222222222"
+            "1222222222222222"
+            "1222222222222222"
+            "1222222222212222"
+            "1222222222222222"
+            "1222222222222222"
+            "1222222222222222"
+            "1111111111111111"
+            "3333333333333333"]}
+
+  {:id :south-sidewalk, :palette :prairie
+   :pixels ["1111111111111111"
+            "3333333333333333"
+            "1222222222222222"
+            "1222222222222222"
+            "1222222222222222"
+            "1222222222122222"
+            "1222222222222222"
+            "1222222222222222"
+            "1222212222222222"
+            "1222222222222222"
+            "1222222222222222"
+            "1222222222222222"
+            "1222222222222222"
+            "1222222222222222"
+            "1222222222222222"
+            "1111111111111111"]}
+
+  {:id :walkway, :palette :prairie
+   :pixels [".11111111111111."
+            ".12222222222221."
+            ".12222222222221."
+            ".12222222222221."
+            ".12222222222221."
+            ".12222222222221."
+            ".12222222222221."
+            ".12222222222221."
+            ".11111111111111."
+            ".12222222222221."
+            ".12222222222221."
+            ".12222222222221."
+            ".12222222222221."
+            ".12222222222221."
+            ".12222222222221."
+            ".12222222222221."]}
+
+  ;; the cedar hedge in front of Dan's house, two blocks high
+  {:id :cedar-hedge-top, :palette :trees, :kind :solid
+   :pixels ["..1111.........."
+            ".111221...1111.."
+            ".221212..112221."
+            "22221122.211222."
+            "2222122222112222"
+            "2112222222212122"
+            "2211222222221122"
+            "2211222222221222"
+            "2221212221122222"
+            "2222112222112222"
+            "2222122222112222"
+            "2112222222212122"
+            "2211222222221122"
+            "2211222222221222"
+            "2221212221122222"
+            "2222112222112222"]}
+
+  {:id :cedar-hedge, :palette :trees, :kind :solid
+   :pixels ["2222122222112222"
+            "2112222222212122"
+            "2211222222221122"
+            "2211222222221222"
+            "2221212221122222"
+            "2222112222112222"
+            "2222122222112222"
+            "2112222222212122"
+            "2211222222221122"
+            "2211222222221222"
+            "2221212221122222"
+            "2222112222112222"
+            "2222122222112222"
+            "2112222222212122"
+            "2222222222222222"
+            "3333333333333333"]}
+
+  {:id :hedge, :palette :grass, :kind :solid
+   :pixels ["................"
+            "..11122..211122."
+            "..11122..211122."
+            "2222222222222222"
+            "2222222222211222"
+            "2221122222222222"
+            "2222222222222222"
+            "2222222222222222"
+            "2222222112222222"
+            "2222222222222212"
+            "2122222222222222"
+            "2222222222112222"
+            "2222222222222222"
+            "2222222222222222"
+            "2222222222222222"
+            "................"]}
 
   ;; the curtain round the screen where you choose a player (poco.choose), and the stage
   {:id :curtain, :palette :curtain
