@@ -127,6 +127,34 @@
       (is (= [:hero :imp] (map :character (:frames art))))
       (is (= [0 1] (map #(nth % 3) (:sprites imp))) "the first tile uses the shared palette (0), the second the imp's (slot 1)"))))
 
+(deftest a-shared-palette-can-be-one-characters-own
+  (let [dir (temp-dir)
+        slots (fn [art] (into {} (map (juxt :name #(mapv last (:sprites %)))) (:frames art)))]
+    (picture! dir "hero-01.png" colors (vec (repeat 8 "aabbcc..")))
+    (picture! dir "rock-01.png" colors (vec (repeat 8 "aabbcc..")))
+    (let [frames (mapv #(sprites/read-frame (io/file dir %)) ["hero-01.png" "rock-01.png"])
+          same [0x16 0x27 0x30]]
+      (is (= {:hero-01 [0] :rock-01 [1]}
+             (slots (sprites/build frames {:shared #{:hero} :palettes [same same] :own {:hero 0}})))
+          "the rock doesn't use the hero's, though it has the same colors")
+      (let [art (sprites/build frames {:shared #{:hero} :palettes [same [0x0F]] :own {:hero 0}})]
+        (is (= [:rock] (keys (:guests art))) "and brings its own if no other has them")
+        (is (= {:hero-01 [0] :rock-01 [2]} (slots art))))
+      (is (thrown-with-msg? clojure.lang.ExceptionInfo #"hero-01: the tile"
+                            (sprites/build frames {:shared #{:hero} :palettes [[0x0F] same] :own {:hero 0}}))
+          "the hero can't use the others"))))
+
+(deftest a-part-of-a-character-shares-its-guest-palettes
+  (let [dir (temp-dir)]
+    (picture! dir "hero-01.png" colors (vec (repeat 8 "aa......")))
+    (picture! dir "imp-body-01.png" colors (vec (repeat 8 "bbcc....")))
+    (picture! dir "imp-hat-01.png" (assoc colors \e 0x12 \f 0x22) (vec (repeat 8 "ddeeff..")))
+    (let [art (sprites/build (mapv #(sprites/read-frame (io/file dir %)) ["hero-01.png" "imp-body-01.png" "imp-hat-01.png"])
+                             {:shared #{:hero} :parts {:imp-hat :imp-body}})]
+      (is (= [:imp-body] (keys (:guests art))))
+      (is (= [:hero :imp-body :imp-body] (map :character (:frames art))))
+      (is (= #{1 2} (set (map (comp last first :sprites) (rest (:frames art))))) "a slot each, not both the first"))))
+
 (deftest a-guest-that-doesnt-fit-in-the-slots-left-is-an-error
   (let [dir (temp-dir)]
     (picture! dir "hero-01.png" colors ["aabbcc.." "aabbcc.." "aabbcc.." "aabbcc.." "aabbcc.." "aabbcc.." "aabbcc.." "aabbcc.."])

@@ -27,6 +27,8 @@ Change something, save, run that line again: a new game, in under a second.
 | `resources/assets/tiles.edn` | **The background's tiles**: each a cell of a tilesheet (`tiles/outdoors.png`) or a drawing in text (`. 1 2 3`), its palette by name, and what it's like to walk into (`:kind`). `:over` draws one on another (the stick on the floor). The colors are in `palettes.edn`. See "Drawing the background". |
 | `src/cljc/poco/art.cljc` | **How things look**: reads those files, and puts the pictures and colors together; which picture is which step of the walk (`poses`, from `poses.edn`). |
 | `resources/assets/items.edn`, `palettes.edn` | **The items**, as data: each one's drawing (text, a letter a pixel), palette (by name), words, and whether you start with it. `src/cljc/poco/items.cljc` reads and checks them (`cartridj.assets`). |
+| `resources/assets/players.edn` | **Who you can play as**: four names, and three colors each. See "Choosing a player". |
+| `src/cljc/poco/choose.cljc` | **The screen where you choose**: the curtain, the stage, the words, and who stands where. |
 | `src/cljc/poco/menu.cljc` | **The items screen's layout** (slots, where the words go). |
 | `src/cljc/poco/talk.cljc` | **What the game says** in its window: finding an item, signs (a screen's `:sign` in `world.cljc`), and people (`:says`). See "Talking". |
 | `src/cljc/poco/story.cljc` | **What the game remembers**, and what people say because of it (their `:talks` in `world.cljc`). See "The story". |
@@ -170,18 +172,22 @@ side-on art only needs to be made facing right.
 
 **Colors of the sprites:** the NES has four sprite palettes of three colors,
 and every 8x8 tile of a picture has to fit in one of them (the importer says
-which tile doesn't). The player's pictures get *shared* palettes, which are
-always loaded (three right now: the fewer the player takes, the more is left
-for everyone else). Every other character (the teenager, the NPCs) brings
-*guest* palettes, only for the tiles that don't fit the shared ones, and a
+which tile doesn't). Two are always loaded (`shared-palettes` in `import.clj`):
+
+- **The player's** (slot 0): dark (hair, trousers and shoes), shirt, and skin. Nothing else is
+  drawn in it, so changing its three colors makes a different player and changes nothing else.
+  The stick and the sword in the player's hand are in the player's picture, so they change too. Keep the dark
+  one lighter than black: the floors indoors are black, and hair and legs wouldn't show.
+- **Everything that stays the same** (slot 1): crimson, brown and skin, for the hearts, the coins, the
+  explosion, the slash, and the people who suit it.
+
+The other two are for *guests*: the other characters (the teenager, the NPCs) bring
+palettes for the tiles that don't fit slot 1, one or two each, and a
 screen that has that character in it loads them (`:npcs` and `:enemies` in
-`world.cljc`) into the slots after the shared ones. So each screen can have one
-guest's colors, not two: the importer says so if a character needs more than
-there's room for, and the game won't build with two guests in a screen. A
-character that only uses the player's colors costs nothing. Right now the
-player takes three (brown, crimson and steel blue, in pairs, with skin), and
-the fourth slot is the screen's guest: the teenager's (black, steel blue, skin)
-in the park, Bruno's (black, skin) in the house.
+`world.cljc`). A character that only uses slot 1's colors costs nothing (Bruno). The teenager
+brings one (black, steel blue, skin); Ron, Denise and the shopkeeper bring two. So far a screen can only have
+one guest, even if they bring one palette: the game won't build with two. The importer says so if a
+character needs more than there's room for.
 
 **The teenager** (`enemies/poses.edn`): a standing picture and two steps for
 each way he faces (right, down, up; left is right mirrored). Three modes: he
@@ -241,7 +247,12 @@ D-pad: walk. A: read a sign or talk to someone (face them, close up; A or B clos
  Select: back to the title.
 Walk through a gap in the trees into the next screen, or into the brick house's door to go inside (and out again through the door at the bottom). There's a stick lying on the floor inside: walk over it to pick it up (then look in the items screen). You start without it; `starting` in `poco.items` says what you begin with. Walking diagonally is no faster than straight: both directions are slowed to 0.7071 (1 / the square root of 2) of the speed. The player takes six frames to get up to speed and coasts for about as long when the D-pad is let go (`pace-speeds`); a door stops them.
 
-**Hearts and damage:** the player starts with `start-hearts` (3, in `core.cljc`; someone can give them room for more, up to `most-hearts`, 5), drawn as sprites in the top left (a full heart for each left, an outline for each lost: `art/hearts`, in the red of one of the player's palettes). An enemy that touches the player (and isn't stunned) takes a heart off them, and then they flicker for `invincible-frames` (60), when nothing can hurt them. With no hearts left it's game over: back to the title, and Start gives a new game with all of them.
+**Choosing a player:** Start on the title goes to a stage with a red curtain, where Dan, Brent, Jeff and Tyler stand under an
+arrow. Left and right move it, Start or A begins, and B goes back. They're one drawing in four sets of colors (`players.edn`), and
+play the same. On that screen each has a sprite palette, all four there are. After that the one who was chosen (`:who`) has the
+player's, which every screen loads as it's drawn (`player-palette` in `core.cljc`). The arrow starts on whoever was played last.
+
+**Hearts and damage:** the player starts with `start-hearts` (3, in `core.cljc`; someone can give them room for more, up to `most-hearts`, 5), drawn as sprites in the top left (a full heart for each left, an outline for each lost: `art/hearts`, in the red of the sprite palette that isn't the player's). An enemy that touches the player (and isn't stunned) takes a heart off them, and then they flicker for `invincible-frames` (60), when nothing can hurt them. With no hearts left it's game over: back to the title, and Start gives a new game with all of them.
 
 **Talking:** words come up in a window with a frame, typed out a letter at a time, with the name of whoever's talking in the top of it. A or B finishes the page, then goes on to the next one or closes the window. Everyone stays where they are meanwhile. Write what someone says as sentences, and the game wraps them (24 letters a line, three lines a page):
 
@@ -263,7 +274,7 @@ Each string starts a new line, and `:page` between two of them waits for A and s
 
 **The sword's slash** is three pictures for each way the player faces, in `sprites/effects`:
 `slash-right-01.png` to `-03` (24x32; the left's are these, mirrored), and `slash-down-` and `slash-up-` (32x24).
-They have to use the colors of one of the player's palettes. The first and last are the two halves of the second,
+They have to use the colors of the sprite palette that stays the same (crimson, brown, skin). The first and last are the two halves of the second,
 which saves tiles, but they don't have to be. `art/slash-places` says where they go. The pictures of
 the player holding the sword are `player-sword-08.png` and so on: the swing's pictures, with a sword for the stick
 (`:sword` in `sprites/player/poses.edn`).

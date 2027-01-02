@@ -51,15 +51,28 @@
                   (filter #(re-find #"-\d+$" %)))]
     (vec (distinct (concat (mapcat names (butlast pictures)) used)))))
 
+(def shared-palettes
+  "The sprite palettes that are always loaded (NES color numbers). The first is the
+  player's and nobody else's, so that another player can be him in other colors:
+  dark (hair, trousers and shoes), shirt, and skin. The second is for everything that
+  stays the same whoever is playing: the hearts, the coins, the explosion, the slash, and
+  whoever's drawn in brown, red and skin."
+  [[0x07 0x16 0x37]
+   [0x05 0x07 0x37]])
+
 (defn import-sprites
   "`only` is a vector of picture names (\"player-03\"), or nil for all that
   are in the game (see `in-game`)."
   [only]
   (let [art (sprites/import! pictures output
                              :only (or only (in-game))
-                             ;; the player's palettes are always loaded; everyone else
-                             ;; brings what the player's don't have (see asset-tools.sprites)
-                             :shared #{:player}
+                             ;; these are always loaded; everyone else brings what the
+                             ;; second one doesn't have (see asset-tools.sprites)
+                             :palettes shared-palettes
+                             :shared #{:player :player-sword}
+                             :own {:player 0 :player-sword 0}
+                             ;; drawn over the rest of them, so their colors are loaded together
+                             :parts {:denise-shorts :denise-body :ron-moustache :ron-body}
                              ;; tile 0 is the blank one (poco.core/tiles), so ours start at 1
                              :first-tile 1)]
     (println (count (:frames art)) "frames:" (mapv :name (:frames art)))

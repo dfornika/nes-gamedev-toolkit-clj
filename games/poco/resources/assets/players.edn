@@ -1,0 +1,15 @@
+;; Who you can play as, in the order they stand in on the screen where you choose
+;; (poco.choose). They're all the same drawing (sprites/player) in other colors, its
+;; three in this order, as NES color numbers or names (cartridj.palette/colors):
+;;
+;;   dark    hair, eyes, trousers and shoes (and the stick). Not black: the floors
+;;           indoors are, and it wouldn't show
+;;   shirt
+;;   skin    (and the sword)
+;;
+;; There are four: the screen gives each a sprite palette, and that's all there are. A name is
+;; capitals, up to five letters.
+[{:id :dan,   :name "DAN",   :colors [0x07 0x16 0x37]}   ; brown hair, red shirt
+ {:id :brent, :name "BRENT", :colors [0x07 0x11 0x37]}   ; brown hair, blue shirt
+ {:id :jeff,  :name "JEFF",  :colors [0x07 0x30 0x27]}   ; brown hair, white shirt
+ {:id :tyler, :name "TYLER", :colors [0x16 0x0A 0x36]}]  ; red hair, dark green shirt

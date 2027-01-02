@@ -86,8 +86,18 @@
 
 (def guest-slot
   "The first sprite palette slot that guests' palettes go in: after the
-  shared ones (the player's)."
+  shared ones."
   (count (:palettes art)))
+
+(def player-slot
+  "The sprite palette that's the player's, and nobody else's (see
+  poco.import/shared-palettes): dark, shirt and skin. Nothing that should stay the same
+  when the player's colors change can use it."
+  0)
+
+(def ^:private lasting-palettes
+  "The shared sprite palettes that aren't the player's, as [slot colors]."
+  (vec (remove #(= player-slot (first %)) (map-indexed vector (:palettes art)))))
 
 (defn missing
   "The pictures `poses` names that haven't been imported."
@@ -193,6 +203,13 @@
         have? (every? frames (if (vector? picture) picture [picture]))]
     (pieces (if have? picture stand) flip? (if (< step plain) 16 raised-cut))))
 
+(defn player-in-palette
+  "The player standing, facing us, drawn in sprite palette `slot` instead of their own: for the
+  screen where you choose one, which has all four."
+  [slot]
+  (mapv (fn [[tile dx dy attributes]] [tile dx dy (bit-or slot (bit-and-not (or attributes 0) 3))])
+        (pose-pieces :down 0)))
+
 ;; ---------------------------------------------------------------------------
 ;; The sword's slash
 
@@ -235,7 +252,9 @@
          (for [n (range 1 5)]
            (pieces (keyword (str "explosion-0" n)) false))
          (for [direction directions, stage (range 1 (inc slash-stages))]
-           (slash-pieces direction stage))))))
+           (slash-pieces direction stage))
+         (for [slot (range 4)]
+           (player-in-palette slot))))))
 
 (def ^:private picture-numbers (zipmap all-pictures (range)))
 
@@ -396,13 +415,13 @@
 
 (def cursor-look
   "How the items screen's cursor is drawn: a sprite palette that has white
-  in it (the importer picked the palettes, so look), and which of that
+  in it, if there is one, or its lightest color, and which of that
   palette's colors it is."
-  (or (first (for [[i p] (map-indexed vector (:palettes art))
+  (or (first (for [[i p] lasting-palettes
                    [c color] (map-indexed vector p)
                    :when (= color 0x30)]
                {:palette i :digit (inc c)}))
-      {:palette 0 :digit 3}))
+      {:palette (ffirst lasting-palettes) :digit 3}))
 
 (def cursor
   "One corner of the cursor, 8x8: the box round an item on the items screen
@@ -414,6 +433,12 @@
                (str d ".......")
                (str d ".......")
                "........" "........" "........"])))
+
+(def arrow
+  "The left half of an arrow pointing down, 8x16, in the lightest color of a player's palette (their
+  skin). poco.choose draws the right half as its mirror image."
+  (let [row (fn [n] (str (apply str (repeat (- 8 n) ".")) (apply str (repeat n "3"))))]
+    (chr/tiles (mapv row [3 3 3 3 3 3 3 3 8 7 6 5 4 3 2 1]))))
 
 (def ^:private shared
   "The background's graphics that every set of tiles starts with, so that they have the same numbers in
@@ -429,20 +454,9 @@
    [:box-font box-font]
    [:window window]])
 
-(def shared-tiles
-  "The tiles that every set starts with (see `shared`), without the names."
-  (vec (mapcat second shared)))
-
-(def tiles
-  "The background's graphics on the title and the items screen, with names (see
-  cartridj.tileset): the first pattern table. The world's blocks aren't here: each
-  area of it has a set of tiles of its own (`tile-set`, poco.world/areas)."
-  (tileset/tileset (-> shared
-                       (into [[:font font/tiles]
-                              [:slot items/slot]])
-                       ;; each item's picture: 2x2 tiles
-                       (into (for [{:keys [id drawing]} items/items]
-                               [(keyword "item" (name id)) drawing])))))
+(def stage-blocks
+  "The blocks of the screen where you choose a player (poco.choose)."
+  [:curtain :curtain-left-edge :curtain-right-edge :curtain-top :swag-left :swag-right :stage])
 
 (def ^:private block-drawings
   "{id [top-left top-right bottom-left bottom-right]}: the tiles each of the background's blocks is drawn with."
@@ -450,6 +464,22 @@
 
 (defn- drawing-of [id]
   (or (block-drawings id) (throw (ex-info (str "There's no block called " (pr-str id)) {}))))
+
+(def shared-tiles
+  "The tiles that every set starts with (see `shared`), without the names."
+  (vec (mapcat second shared)))
+
+(def tiles
+  "The background's graphics on the title, the items screen and where you choose a player, with names (see
+  cartridj.tileset): the first pattern table. The world's blocks aren't here: each
+  area of it has a set of tiles of its own (`tile-set`, poco.world/areas)."
+  (tileset/tileset (-> shared
+                       (into [[:font font/tiles]
+                              [:slot items/slot]
+                              [:stage (vec (distinct (mapcat drawing-of stage-blocks)))]])
+                       ;; each item's picture: 2x2 tiles
+                       (into (for [{:keys [id drawing]} items/items]
+                               [(keyword "item" (name id)) drawing])))))
 
 (defn tile-set
   "The tiles that a background made of the blocks `ids` is drawn from: the `shared-tiles`, then
@@ -470,14 +500,14 @@
   ((block-in shared-tiles) :void))
 
 (def heart-look
-  "How the hearts are drawn: a sprite palette that has a red in it (the
-  importer picked the palettes, so look), the digit of that red, and the
-  digit of the lightest color there, for the shine."
-  (or (first (for [[i p] (map-indexed vector (:palettes art))
+  "How the hearts are drawn: a sprite palette that has a red in it (not the
+  player's), the digit of that red, and the digit of the lightest color
+  there, for the shine."
+  (or (first (for [[i p] lasting-palettes
                    [c color] (map-indexed vector p)
                    :when (#{0x05 0x06 0x15 0x16 0x26} color)]
                {:palette i :red (inc c) :shine (inc (.indexOf (vec p) (apply max p)))}))
-      {:palette 0 :red 1 :shine 3}))
+      {:palette (ffirst lasting-palettes) :red 1 :shine 3}))
 
 (defn- heart-tile [full?]
   (let [r (str (:red heart-look)) w (str (if full? (:shine heart-look) (:red heart-look))) i (if full? r ".")]
@@ -515,17 +545,17 @@
 
 (def cave-sprite-palette
   "The colors of the cave's beetles (:beetle in palettes.edn), as NES color
-  numbers, for the sprite palette after the player's (the guests' slot,
+  numbers, for the sprite palette after the shared ones (the guests' slot,
   which the cave has no guests for)."
   (mapv palette/color (:beetle palette-colors)))
 
 (def coin-slot
-  "The sprite palette the coins and the coin counter are drawn in: the player's
-  palette with their colors (:coin in palettes.edn, in the order the importer
-  put them in sprites.edn: it's an error if there's no such palette)."
+  "The sprite palette the coins and the coin counter are drawn in: the
+  shared palette with their colors (:coin in palettes.edn, in the order they're
+  in poco.import/shared-palettes: it's an error if there's no such palette)."
   (let [colors (mapv palette/color (:coin palette-colors))]
-    (or (first (keep-indexed (fn [i p] (when (= colors (vec p)) i)) (:palettes art)))
-        (throw (ex-info (str ":coin in palettes.edn is " (pr-str colors) " (NES color numbers), which isn't one of the player's sprite palettes, in that order: "
+    (or (first (for [[i p] lasting-palettes :when (= colors (vec p))] i))
+        (throw (ex-info (str ":coin in palettes.edn is " (pr-str colors) " (NES color numbers), which isn't one of the shared sprite palettes besides the player's, in that order: "
                              (pr-str (:palettes art)))
                         {:coin colors})))))
 
@@ -552,6 +582,7 @@
   (tileset/tileset [[:blank  [chr/blank]]
                     [:sprites (map chr/tile (:tiles art))]
                     [:cursor [cursor]]
+                    [:arrow arrow]
                     [:heart [(:full hearts)]]
                     [:heart-empty [(:empty hearts)]]
                     [:beetle-a beetle-a]
@@ -604,7 +635,7 @@
 
 (def palettes
   "Four background palettes (each three colors besides the backdrop) and
-  four for sprites: the player's, which the importer found in the pictures,
+  four for sprites: the shared ones (the player's, and the one for hearts and coins),
   and a guest's after them (a screen loads the guest it needs: see
   poco.core/show-screen). Colors are names (see cartridj.palette/colors) or numbers."
   (palette/palettes

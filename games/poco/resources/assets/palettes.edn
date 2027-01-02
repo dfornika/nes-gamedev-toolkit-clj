@@ -21,11 +21,12 @@
  ;; Jeff's house, and the road in front of it
  :cedar       [0x2D :brown :dark-brown]
  :screen      [:pale-cyan 0x2D 0x00]
+ ;; the curtain where you choose a player: dark red, red and gold, by number
+ :curtain     [0x06 0x16 0x27]
  ;; the cave's rock: light blue, blue and dark blue, by number
  :cave-rock   [0x21 0x12 0x02]
- ;; the cave's sprites (see creatures.edn). A sprite palette is three colors, and there are
- ;; four, the player's three and one more: the beetle has that one (white, green, dark green),
- ;; and the coin and counter use the player's, so :coin has to be one of the colors of
- ;; `:palettes` in sprites/sprites.edn, in that order: peach, brown, dark red
+ ;; the cave's sprites (see creatures.edn). The beetle has the sprite palette after the shared
+ ;; ones (white, green, dark green). The coin and counter use a shared one, so :coin has to be
+ ;; one of poco.import/shared-palettes besides the player's, in that order: dark red, brown, peach
  :beetle      [0x30 0x09 0x08]
  :coin        [0x05 0x07 0x37]}

@@ -5,7 +5,8 @@
   move while they do); walk off the edge of a screen, through a gap, and you
   arrive in the next one. B swings the stick (if the player has it). A reads
   a sign (face it first). Start opens the items screen (and closes it
-  again); Select goes back to the title.
+  again); Select goes back to the title. Before the first screen you choose
+  who to play as (poco.choose).
 
   This file is the rules. How things look is in poco.art, and where they
   are in poco.world: that's what to change most. The rest is the machinery
@@ -28,6 +29,7 @@
             [poco.art :as art]
             [poco.blocks :as blocks]
             [poco.cave :as cave]
+            [poco.choose :as choose]
             [poco.items :as items]
             [poco.menu :as menu]
             [poco.music :as music]
@@ -217,7 +219,8 @@
 (defn variables
   "The game's variables (a function, so that there's room for however many `enemies` there are)."
   []
-  [[:screen   [:enum (zipmap (range) world/screen-names)] {:doc "Which screen the player is in"}]
+  [[:who      [:enum (zipmap (range) (map :id choose/players))] {:doc "Who the player chose to be (see poco.choose)"}]
+   [:screen   [:enum (zipmap (range) world/screen-names)] {:doc "Which screen the player is in"}]
    [:player {:x :u8.8, :y :u8.8}]                      ; fixed point: it can move by parts of a pixel
    [:facing [:enum (zipmap (range) art/directions)] {:doc "The way the player faces"}]
    [:moving :bool {:doc "Walking this frame"}]
@@ -315,7 +318,7 @@
 (def ^:private guest-palettes
   "Inside draw-screen: load the sprite palettes of the guest character
   that's in this screen (see asset-tools.sprites): the people and enemies of the
-  screen need theirs, in the slots after the player's. A screen can have one
+  screen need theirs, in the slots after the shared ones. A screen can have one
   guest's palettes, not two."
   [(for [slot (range (quot room/guest-colors 3))
          :let [color (fn [i] (room/at :guest (+ i (* 3 slot))))]]
@@ -325,6 +328,17 @@
                      (video-address (+ 0x3F11 (* 4 (+ art/guest-slot slot))))     ; the first of its three colors
                      (for [i (range 3)]
                        [[:lda (color i)] [:sta :ppudata]]))])])
+
+(def ^:private player-palette
+  "Inside draw-screen: load the sprite palette of whoever was chosen, and the one after it, which choosing
+  borrowed (see poco.choose). Uses A and X."
+  [[:lda :who] [:asl :a] [:asl :a] [:tax]
+   (video-address (+ 0x3F11 (* 4 art/player-slot)))
+   (for [i [1 2 3]]
+     [[:lda [:+ :player-colors i] :x] [:sta :ppudata]])
+   (video-address (+ 0x3F11 (* 4 (inc art/player-slot))))
+   (for [color choose/lasting-colors]
+     [[:lda [:imm color]] [:sta :ppudata]])])
 
 (defn- copy-on
   "Inside draw-screen: copy `n` bytes (256 at most) of the screen the player is going into
@@ -377,6 +391,7 @@
    [[:lda [:imm 0x0F]] [:sta :ppudata]]
    load-screen
    screen-background
+   player-palette
    guest-palettes
    take-away-pickup
    (palette-set (room/at :palettes))
@@ -1799,9 +1814,39 @@
   {:enter  [(rt/draw-screen (rt/show-tiles nil) (palette-set [:imm (room/palettes-at nil)]) (rt/background :title))]
    :update [(rt/when-pressed :start
                              [(rt/stir-random)
-                              start-game
                               (play-sound :item)
-                              (rt/transition :screen)])]})
+                              (rt/transition :choose)])]})
+
+(def choose-player
+  "Choosing who to play as (poco.choose). Left and right move the arrow, round and round, Start or A
+  starts the game, and B goes back to the title. The arrow starts on whoever was played last."
+  (let [step (fn [button by]
+               (rt/when-pressed button
+                                [[:lda :who] [:clc] [:adc [:imm by]] [:and [:imm 3]] [:sta :who]
+                                 (play-sound :cursor)]))]
+    {:enter  [(rt/draw-screen
+               (rt/show-tiles nil)
+               (palette-set [:imm (room/palettes-at :stage)])
+               (video-address 0x3F10)
+               [:ldx [:imm 0]]
+               (gen/do-while :not-equal
+                             [:lda :player-colors :x] [:sta :ppudata]
+                             [:inx] [:cpx [:imm 16]])
+               (rt/background :choose))]
+     :update [(step :right 1)
+              (step :left 3)
+              (for [[slot x] (map-indexed vector choose/player-xs)]
+                (draw [:imm x] [:imm choose/player-y] (art/player-in-palette slot)))
+              ;; the arrow, a pixel or two up and down
+              [:ldx :who]
+              [:lda :choose-x :x] [:sta :rt/temp]
+              [:lda :rt/frame] [:lsr :a] [:lsr :a] [:lsr :a] [:and [:imm 3]] [:tax]
+              [:lda :choose-bob :x] [:clc] [:adc [:imm choose/arrow-y]] [:sta :rt/temp2]
+              (rt/metasprite :rt/temp :rt/temp2 choose/arrow)
+              [:lda :pad/pressed] [:and [:imm (bit-or (hw/buttons :start) (hw/buttons :a))]]
+              (gen/when-flag :not-zero
+                             (rt/stir-random) start-game (play-sound :item) (rt/transition :screen))
+              (rt/when-pressed :b (rt/transition :title))]}))
 
 (defn- unless-leaving
   "Run `body` unless something this frame has already asked to go somewhere else: through
@@ -1955,7 +2000,7 @@
                                                (rt/animated :rt/sx (field :y) (beetle true) (assoc with-y :every 8)))]})))]))))
 
 (defn- cave-sprite-colors
-  "Inside draw-screen: the beetle's colors, in the guests' sprite palette (the coins use the player's)."
+  "Inside draw-screen: the beetle's colors, in the guests' sprite palette (the coins use a shared one)."
   []
   [(video-address (+ 0x3F11 (* 4 art/guest-slot)))
    (for [color art/cave-sprite-palette]
@@ -2154,7 +2199,7 @@
     :tile-banks tile-banks
     :fixed (blocks/draw-blocks :screen-blocks)
     :palettes art/palettes
-    :screens {:title (:title world/screen-data) :items menu/screen-data}
+    :screens {:title (:title world/screen-data) :items menu/screen-data :choose choose/screen-data}
     ;; the screens and the words are in banks of their own: they're copied out when they're needed
     :bank-tables (-> (room/bank-tables enemies) (into blocks/bank-tables) (assoc :messages {:messages talk/table}))
     :tables (merge
@@ -2181,6 +2226,9 @@
               :message-hi (mapv (fn [start] [:hi [:+ :messages start]]) talk/starts)
               :line-lo (mapv #(bit-and % 0xFF) line-addresses)
               :line-hi (mapv #(bit-shift-right % 8) line-addresses)}
+             {:player-colors choose/sprite-colors
+              :choose-x choose/player-xs
+              :choose-bob [0 1 2 1]}
              {:item-palettes menu/palettes
               :bit-of menu/bit-of
               :slot-x (mapv #(first (menu/slot-pixels %)) (range items/slots))
@@ -2196,5 +2244,6 @@
                      [:screen screen]
                      [:items items-screen]
                      [:talk talk]
-                     [:cave cave-state]]
+                     [:cave cave-state]
+                     [:choose choose-player]]
               (seq songs) (music/with-music songs))}))

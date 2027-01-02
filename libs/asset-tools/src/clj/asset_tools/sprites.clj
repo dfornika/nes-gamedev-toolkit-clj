@@ -27,6 +27,9 @@
     the shared ones: they go in the slots after the shared palettes, and a
     screen that shows that character loads them (there are only four slots, so
     the fewer the player takes, the more a guest can have).
+  - with `:own` as well, a shared palette can be kept for one character, such
+    as a player whose colors can change: nobody else's tiles are put in it,
+    even if its colors would suit them.
   - the tiles' drawings (strings of . 1 2 3, as cartridj.chr reads them),
     with identical ones shared, and for each frame the sprites to draw:
     [tile dx dy palette]. Tiles with nothing in them are left out.
@@ -139,17 +142,17 @@
 
 (defn- guest-palettes
   "{character [palette ...]} for the characters that aren't `shared`: just
-  the colors of the tiles that fit none of the `shared-palettes`, in at
-  most the slots that are left of `max-palettes`."
-  [frames shared-palettes shared max-palettes]
+  the colors of the tiles that fit none of the `shared-palettes` they can use
+  (`usable`, of a character), in at most the slots that are left of `max-palettes`."
+  [frames shared-palettes usable who-is shared max-palettes]
   (let [slots (- max-palettes (count shared-palettes))
-        by-character (group-by (comp character :name) (remove #(shared (character (:name %))) frames))]
+        by-character (group-by (comp who-is :name) (remove #(shared (who-is (:name %))) frames))]
     (into {}
           (for [[who fs] by-character
                 :let [left-over (vec (for [{:keys [colors]} fs
                                            t (tile-grid colors)
                                            :let [used (tile-colors t)]
-                                           :when (and (seq used) (not (some #(every? (set %) used) shared-palettes)))]
+                                           :when (and (seq used) (not (some #(every? (set %) used) (usable who))))]
                                        (:colors t)))]
                 :when (seq left-over)]
             (let [found (png/palettes-for left-over transparent)]
@@ -190,22 +193,32 @@
   (default 4), :first-tile (the number of the first tile in CHR, default
   0), and :shared (a set of characters, as in the namespace's doc: then the
   result also has :guests, {character [palette ...]}, and each frame its
-  :character)."
-  [frames {:keys [palettes max-palettes first-tile shared] :or {max-palettes 4 first-tile 0}}]
+  :character). With :shared there's also :own, {character index}: the one of
+  the shared palettes that's that character's, and nobody else's (two can have
+  the same one); and :parts, {character character}, for a picture that's drawn
+  over another: it's part of that character, and shares its guest palettes."
+  [frames {:keys [palettes max-palettes first-tile shared own parts] :or {max-palettes 4 first-tile 0}}]
   (let [problems (vec (concat (mapcat :problems frames) (mapcat tile-problems frames)))
         _ (when (seq problems)
             (throw (ex-info (str (count problems) " problem" (when (> (count problems) 1) "s") " with the pictures:\n  "
                                  (str/join "\n  " problems))
                             {:problems problems})))
         grouped? (boolean shared)
+        who-is (fn [frame-name] (let [who (character frame-name)] (get parts who who)))
         palettes (cond
                    palettes (mapv vec palettes)
-                   grouped? (let [mine (filter #(shared (character (:name %))) frames)]
+                   grouped? (let [mine (filter #(shared (who-is (:name %))) frames)]
                               (if (seq mine) (sprite-palettes mine max-palettes) []))
                    :else (sprite-palettes frames max-palettes))
-        guests (when grouped? (guest-palettes frames palettes shared max-palettes))
-        ;; the palettes a frame's tiles can use: the shared ones, then its character's own
-        palettes-of (fn [frame-name] (into palettes (get guests (character frame-name))))
+        ;; the shared palettes as a character can use them: one that isn't for them is
+        ;; empty, so nothing fits it, and the others keep their numbers
+        usable (fn [who]
+                 (let [mine (get own who)
+                       taken (set (vals own))]
+                   (vec (map-indexed (fn [i p] (if (if mine (= i mine) (not (taken i))) p [])) palettes))))
+        guests (when grouped? (guest-palettes frames palettes usable who-is shared max-palettes))
+        ;; the palettes a frame's tiles can use: the shared ones, then its character's guests
+        palettes-of (fn [frame-name] (let [who (who-is frame-name)] (into (usable who) (get guests who))))
         ;; every tile needs a palette that has all its colors
         unplaced (for [{:keys [name colors]} frames
                        t (tile-grid colors)
@@ -241,7 +254,7 @@
                          placed)]
              [numbers
               (conj out {:name name
-                         :character (character name)
+                         :character (who-is name)
                          :sprites (vec (for [[[t p _] [n flips]] (map vector placed looks)]
                                          [(+ first-tile n) (* 8 (:col t)) (* 8 (:row t)) (bit-or p flips)]))})]))
          [{} []]

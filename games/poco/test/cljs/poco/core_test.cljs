@@ -19,6 +19,7 @@
             [poco.story :as story]
             [poco.talk :as talk]
             [poco.cave :as cave]
+            [poco.choose :as choose]
             [poco.core :as poco]
             [poco.world :as world]
             [nes.cartridge :as cartridge]
@@ -81,14 +82,19 @@
 
 (defn- the [screen-name] (get (into {} world/screens) screen-name))
 
+(defn- start!
+  "From the title into the first screen, as whoever the arrow's on."
+  [m]
+  (harness/press! m :start) (harness/frames! m 3)
+  (harness/press! m :start) (harness/frames! m 3)
+  m)
+
 (defn- game
   "A game, started: in the first screen, at the start."
   []
   (let [m (harness/boot! (harness/console (poco/build)))]
     (harness/frames! m 2)
-    (harness/press! m :start)
-    (harness/frames! m 3)
-    m))
+    (start! m)))
 
 (defn- go-to!
   "Into screen `to`, the player's top left at x, y, the screen drawn afresh
@@ -345,7 +351,7 @@
     (is (= (art/pieces :ron-moustache-01 false) (take 2 (art/character-pieces :ron))))
     (is (= (art/pieces :ron-body-01 false) (drop 2 (art/character-pieces :ron)))))
   (is (= [#{} #{:denise-body}] (map art/guests-of [:bruno :denise])) "so they can be in a room together")
-  (is (= 3 art/guest-slot) "the player takes three palettes, leaving the fourth to a screen's guest")
+  (is (= 2 art/guest-slot) "the player has one palette and the hearts and coins another, leaving two to a screen's guest")
   (testing "everything a character is drawn in is a palette the cartridge has"
     (doseq [kind [:teenager :ron :shopkeeper :bruno :denise]
             step (range 3)
@@ -355,6 +361,17 @@
   (testing "no screen has two guests"
     (doseq [[screen {:keys [npcs enemies]}] world/screens]
       (is (<= (count (distinct (mapcat #(art/guests-of (:kind %)) (concat npcs enemies)))) 1) (str screen)))))
+
+(deftest the-players-sprite-palette-is-only-the-players
+  (let [slots (fn [pieces] (set (map #(bit-and (nth % 3) 3) pieces)))]
+    (testing "every picture of the player is drawn in it, and only it"
+      (doseq [direction art/directions, step (range art/steps)]
+        (is (= #{art/player-slot} (slots (art/pose-pieces direction step))) (str direction step))))
+    (testing "and nothing else is, so the player's colors can change by themselves"
+      (doseq [{:keys [name character sprites]} (:frames art/art)
+              :when (not (#{:player :player-sword} character))]
+        (is (not (contains? (slots sprites) art/player-slot)) (str name)))
+      (is (not-any? #{art/player-slot} [(:palette art/heart-look) (:palette art/cursor-look) art/coin-slot poco/beetle-palette])))))
 
 (defn- in-the-park!
   "A game with the stick, in the park next to the teenager: `gap` pixels
@@ -854,6 +871,61 @@
     (harness/frames! m 3)
     (is (= :title (harness/state m)))))
 
+(defn- choosing
+  "The screen where you choose a player."
+  []
+  (let [m (harness/boot! (harness/console (poco/build)))]
+    (harness/frames! m 2)
+    (harness/press! m :start) (harness/frames! m 3)
+    m))
+
+(defn- who [m] (:id (nth choose/players (harness/peek-at m :who))))
+
+(defn- sprite-palette
+  "The three colors of sprite palette `slot` in the PPU."
+  [m slot]
+  (mapv #(aget (:vram m) (+ 0x3F11 (* 4 slot) %)) (range 3)))
+
+(defn- arrow-x
+  "The left of the arrow: where its first tile is."
+  [m]
+  (let [tile (tileset/tile art/sprite-tiles :arrow)
+        oam (fn [i field] (harness/peek-at m (+ (harness/address-of m :oam) (* 4 i) field)))]
+    (first (for [i (range 64) :when (and (= tile (oam i 1)) (zero? (bit-and 0x40 (oam i 2))) (< (oam i 0) 240))] (oam i 3)))))
+
+(deftest choosing-a-player
+  (let [m (choosing)]
+    (is (= :choose (harness/state m)))
+    (is (= (screen/nametable choose/screen-data) (vec (for [i (range 1024)] (aget (:vram m) (+ 0x2000 i))))) "the curtain and the names")
+    (is (= (map :colors choose/players) (map #(sprite-palette m %) (range 4))) "each player in their own colors")
+    (testing "the arrow goes along them, and round"
+      (is (= [:dan (first choose/player-xs)] [(who m) (arrow-x m)]))
+      (doseq [[button expected] [[:right :brent] [:right :jeff] [:right :tyler] [:right :dan] [:left :tyler] [:left :jeff]]]
+        (harness/press! m button) (harness/frames! m 2)
+        (is (= expected (who m)))
+        (is (= (nth choose/player-xs (harness/peek-at m :who)) (arrow-x m)))))
+    (testing "B goes back to the title, and it remembers"
+      (harness/press! m :b) (harness/frames! m 3)
+      (is (= :title (harness/state m)))
+      (harness/press! m :start) (harness/frames! m 3)
+      (is (= [:choose :jeff] [(harness/state m) (who m)])))))
+
+(deftest whoever-is-chosen-is-played
+  (doseq [[n {:keys [id colors]}] (map-indexed vector choose/players)
+          :let [m (choosing)]]
+    (dotimes [_ n] (harness/press! m :right) (harness/frames! m 2))
+    (harness/press! m (if (even? n) :start :a)) (harness/frames! m 3)
+    (is (= [:screen id] [(harness/state m) (who m)]))
+    (let [right? #(= [colors (vec (second (:palettes art/art)))] [(sprite-palette m 0) (sprite-palette m 1)])]
+      (is (right?) (str id " has their colors, and the hearts have theirs"))
+      (testing "everywhere"
+        (doseq [s [park house :dans-house :dark-forest]]
+          (go-to! m s 100 100)
+          (is (right?) (str id " in " s)))
+        (harness/poke-at! m :rt/next 4) (harness/frames! m 3)
+        (is (= :cave (harness/state m)))
+        (is (right?) (str id " in the cave"))))))
+
 (deftest the-player-starts-with-the-starting-items
   (let [m (game)]
     (is (= 2r1110 (harness/peek-at m :items)) "all but the stick")))
@@ -886,11 +958,10 @@
   (let [m (open-items (game))
         oam (harness/address-of m :oam)
         corner #(mapv (fn [k] (harness/peek-at m (+ oam (* 4 %) k))) [0 3])]
-    (harness/frames! m 2)                 ; (it blinks: this is in the on half)
-    (is (= (let [[x y] (menu/slot-pixels 0)] [y x]) [(first (corner 0)) (second (corner 0))])
+    ;; (it blinks: when it's off, the first sprites are the hearts)
+    (is (some (fn [_] (harness/frame! m) (= (reverse (menu/slot-pixels 0)) (corner 0))) (range 40))
         "its top left corner is at the slot's top left")
     (harness/press! m :right)
-    ;; (when it blinks off, the first sprites are the hearts)
     (is (some (fn [_] (harness/frame! m) (= (reverse (menu/slot-pixels 1)) (corner 0))) (range 40))
         "and it moves to the next")))
 
@@ -1023,7 +1094,7 @@
       (hears :honey-and-milk :shopkeeper "SHOPKEEPER" "PIZZA IS 3 COINS."))
     (testing "a new game starts the story again"
       (harness/press! m :select) (harness/frames! m 3)
-      (harness/press! m :start) (harness/frames! m 3)
+      (start! m)
       (is (= #{} (story m)))
       (is (= poco/start-hearts (room) (harness/peek-at m :hearts))))))
 
@@ -1443,8 +1514,7 @@
     (harness/poke-at! m :hearts 1)
     (harness/frames! m 3)
     (is (= :title (harness/state m)))
-    (harness/press! m :start)
-    (harness/frames! m 3)
+    (start! m)
     (is (= poco/start-hearts (hearts m)) "a new game has all the hearts again")))
 
 (deftest it-is-an-mmc1-cartridge
@@ -1951,7 +2021,7 @@
   (let [m (harness/boot! (harness/console (poco/build :songs tunes)))]
     (harness/frames! m 5)
     (is (= :rest (triangle m)) "no tune for the title")
-    (harness/press! m :start) (harness/frames! m 3)
+    (start! m)
     (is (= :c4 (triangle m)))
     (testing "the next note, and round again"
       (is (= [:c4 :e4 :rest :c4] (map first (partition-by identity (repeatedly 50 #(do (harness/frame! m) (triangle m))))))))

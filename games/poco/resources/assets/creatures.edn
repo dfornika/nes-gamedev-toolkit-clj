@@ -2,7 +2,7 @@
 ;; each drawn in a PNG of its own in sprites/cave/ (open them in Aseprite or any
 ;; pixel editor, and zoom in: they're tiny). The beetle's colors are the palette
 ;; :beetle in palettes.edn (white, green, dark green), the coins' are :coin (peach,
-;; brown, dark red: the player's colors); draw with exactly those three (Aseprite's
+;; brown, dark red: the sprite palette that isn't the player's); draw with exactly those three (Aseprite's
 ;; NES palette has them), or transparent. Then run `clojure -T:build tiles`, which
 ;; reads the cells below into sheets.edn.
 ;;
