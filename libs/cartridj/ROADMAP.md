@@ -151,9 +151,9 @@ and y mean different things), and scrolling for the platformer's long levels.
 ## 7. Sound
 
 `cartridj.sound` plays effects and a table of triangle notes, and
-`cartridj.music` plays songs in four parts (`games/jukebox` is for trying
-them). Next: effects that borrow a channel from the music and give it back,
-MIDI files with several tracks, and songs kept in banks. For more than that
+`cartridj.music` plays songs in four parts, with effects cutting in
+(`games/jukebox` is for trying them). Next: MIDI files with several tracks,
+and songs kept in banks. For more than that
 (vibrato, slides, echo), FamiTone2 or the FamiStudio driver are
 the ones to learn from (check their licenses), fed by a tracker. Port the
 parts we need into generators rather than adopting an assembler's syntax:

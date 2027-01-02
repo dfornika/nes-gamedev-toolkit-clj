@@ -50,6 +50,14 @@
   nothing's more than a frame out.) If the game missed a frame it plays two,
   to keep the beat.
 
+  Sound effects (see cartridj.sound) borrow a channel from the music:
+
+    (play-effect {:channel :pulse1 :hz 220 :decay 3})
+
+  The music carries on underneath, unheard on that channel, and when the
+  effect's over its note comes back, as far along as it would have been. Don't use
+  cartridj.sound/play with a song in parts: the player would write over the effect.
+
   A game whose songs are all plain lists of notes (cartridj.sound/song)
   doesn't use any of this: the runtime has a smaller player for those. Next to a
   song in parts, a list is played by this one, and sounds the same."
@@ -295,7 +303,10 @@
    [:music-note [:soa 4 {:wait :u8       ; steps until the next one
                          :length :u8     ; how many steps the next ones last
                          :voice :u8
-                         :place :u8}]]]) ; how far into the voice it is
+                         :place :u8      ; how far into the voice it is
+                         :level :u8      ; what its first register should be now
+                         :pitch :u8      ; ...and the note's pitch, or the drum's
+                         :lent :u8}]]])  ; frames until it's back from a sound effect
 
 (def ^:private most-behind
   "If the game misses more frames than this, the tune waits instead."
@@ -304,9 +315,36 @@
 (def ^:private silence-all
   (sub/sub
    :music-silence
-   "Silence all four channels. Uses A."
-   [[:lda [:imm 0x30]] [:sta :pulse1] [:sta :pulse2] [:sta :noise]
-    [:lda [:imm 0x80]] [:sta :triangle]]))
+   "Silence the channels, but for any that are lent to a sound effect. Uses A, X and Y."
+   [[:ldx [:imm 3]]
+    (gen/do-while :positive
+                  [:lda [:imm 0x30]]
+                  [:cpx [:imm 2]]
+                  (gen/when-flag :equal [:lda [:imm 0x80]])
+                  [:sta :music-note/level :x]
+                  [:pha] [:txa] [:asl :a] [:asl :a] [:tay] [:pla]
+                  [:pha] [:lda :music-note/lent :x] [:cmp [:imm 1]] [:pla]
+                  (gen/when-flag :no-carry [:sta :pulse1 :y])
+                  [:dex])]))
+
+(def ^:private sound-note
+  (let [drum (asm/genlabel "drum")
+        done (asm/genlabel "sounded")]
+    (sub/sub
+     :music-sound-note
+     "Give part X's pitch to its channel, which starts the wave again. Uses A and Y."
+     [[:cpx [:imm 3]] [:beq drum]
+      [:ldy :music-note/pitch :x]
+      [:lda :music-periods/hi :y] [:pha]
+      [:lda :music-periods/lo :y] [:pha]
+      [:txa] [:asl :a] [:asl :a] [:tay]              ; (its registers)
+      [:pla] [:sta [:+ :pulse1 2] :y]
+      [:lda [:imm 0x08]] [:sta [:+ :pulse1 1] :y]    ; no sweep (and 8, or it would mute the low notes)
+      [:pla] [:sta [:+ :pulse1 3] :y]
+      [:jmp done]
+      [:label drum]
+      [:lda [:imm 0x08]] [:sta [:+ :noise 3]]
+      [:label done]])))
 
 (def ^:private start-song
   (sub/sub
@@ -323,10 +361,10 @@
     (gen/add16 :music/order [:imm 2])
     (gen/move16 :music/left [:imm 0])
     (gen/move16 :music/part-step [:imm 0xFFFF])    ; the first step is right away
-    [:ldx :rt/frame] [:dex] [:stx :music/frame]
+    (gen/move :music/behind [:imm 1])
     [:ldx [:imm 3]]
     (gen/do-while :positive
-                  [:lda [:imm 0]] [:sta :music-note/voice :x]
+                  [:lda [:imm 0]] [:sta :music-note/voice :x] [:sta :music-note/pitch :x]
                   [:lda [:imm 1]] [:sta :music-note/place :x]
                   [:dex])]))
 
@@ -369,6 +407,7 @@
         voice (asm/genlabel "voice")
         note (asm/genlabel "note")
         drum (asm/genlabel "drum")
+        start (asm/genlabel "start")
         rest (asm/genlabel "rest")
         done (asm/genlabel "read-note")]
     (sub/sub
@@ -405,22 +444,14 @@
       [:bcs done]                                    ; carry on
       [:cpx [:imm 3]] [:beq drum]
 
-      ;; the pitch. Writing the last register starts the wave again
-      [:tya] [:asl :a] [:sta :rt/temp2]              ; (part x 4: its registers)
-      [:ldy :rt/temp]
-      [:lda :music-periods/hi :y] [:pha]
-      [:lda :music-periods/lo :y]
-      [:ldy :rt/temp2]
-      [:sta [:+ :pulse1 2] :y]
-      [:lda [:imm 0x08]] [:sta [:+ :pulse1 1] :y]    ; no sweep (and 8, or it would mute the low notes)
-      [:pla] [:sta [:+ :pulse1 3] :y]
-      [:lda [:imm 1]] [:sta :music-note/place :x]
-      [:jmp done]
-
+      [:sta :music-note/pitch :x]
+      [:jmp start]
       [:label drum]                                  ; the note is its voice
       [:sta :music-note/voice :x]
+      [:label start]
       [:lda [:imm 1]] [:sta :music-note/place :x]
-      [:sta [:+ :noise 3]]
+      [:lda :music-note/lent :x]
+      (gen/when-flag :zero (call sound-note))
       [:jmp done]
 
       [:label rest]                                  ; to the voice's end, if it's not there already
@@ -436,13 +467,16 @@
 
 (def ^:private play-frame
   (let [stays (asm/genlabel "stays")
+        lent (asm/genlabel "lent")
+        ours (asm/genlabel "ours")
         each (asm/genlabel "each-voice")
         tone (asm/genlabel "tone")
         done (asm/genlabel "stopped")]
     (sub/sub
      :music-frame
      "A frame of the song: a step, if it's time for one, and then each
-  channel's volume. Uses A, X and Y."
+  channel's volume. A channel that's lent out is left alone until its
+  time's up, and then it gets its note back too. Uses A, X and Y."
      [[:sec]                                         ; (the 1 that the rate is less by)
       [:lda :music/part-step] [:adc :music/rate] [:sta :music/part-step]
       [:lda [:+ :music/part-step 1]] [:adc [:+ :music/rate 1]] [:sta [:+ :music/part-step 1]]
@@ -466,19 +500,39 @@
       [:ldy :music-note/place :x]
       [:lda [:ind :music/at] :y]
       [:beq stays]
-      [:sta :rt/temp]
+      [:sta :music-note/level :x]
       [:iny]
       [:cpx [:imm 3]] [:bne tone]
-      [:lda [:ind :music/at] :y] [:sta [:+ :noise 2]]
+      [:lda [:ind :music/at] :y] [:sta :music-note/pitch :x]
       [:iny]
       [:label tone]
       [:tya] [:sta :music-note/place :x]
-      [:txa] [:asl :a] [:asl :a] [:tay]
-      [:lda :rt/temp] [:sta :pulse1 :y]
       [:label stays]
+      [:lda :music-note/lent :x]
+      [:beq ours]
+      [:dec :music-note/lent :x]
+      [:bne lent]
+      (call sound-note)
+      [:label ours]
+      [:txa] [:asl :a] [:asl :a] [:tay]
+      [:lda :music-note/level :x] [:sta :pulse1 :y]
+      [:cpx [:imm 3]]
+      (gen/when-flag :equal (gen/move [:+ :noise 2] [:+ :music-note/pitch 3]))
+      [:label lent]
       [:dex]
       [:bpl each]
       [:label done]])))
+
+(def ^:private count-effects
+  (sub/sub
+   :music-count-effects
+   "With no song playing, count down the channels lent to effects, which
+  end by themselves. Uses A and X."
+   [[:ldx [:imm 3]]
+    (gen/do-while :positive
+                  [:lda :music-note/lent :x]
+                  (gen/when-flag :not-zero [:dec :music-note/lent :x])
+                  [:dex])]))
 
 (def step
   "Subroutine: play the song, if there is one, up to this frame. The runtime
@@ -489,26 +543,36 @@
     (sub/sub
      :music-step
      "Play the song, if there is one: a frame of it for every frame since the last time."
-     [[:lda :music/on]
-      [:bne playing]
-      [:lda :music/sounding]                         ; it's just been stopped
-      (gen/when-flag :not-zero
-                     (gen/move :music/sounding [:imm 0])
-                     (call silence-all))
-      [:jmp done]
-
-      [:label playing]
-      [:lda :music/wait]
-      (gen/when-flag :not-zero (call start-song))
-      [:lda :rt/frame] [:sec] [:sbc :music/frame]
+     [[:lda :rt/frame] [:sec] [:sbc :music/frame]
       [:beq done]
       [:cmp [:imm (inc most-behind)]]
       (gen/when-flag :carry [:lda [:imm most-behind]])
       [:sta :music/behind]
       (gen/move :music/frame :rt/frame)
+      [:lda :music/on]
+      [:bne playing]
+      [:lda :music/sounding]                         ; it's just been stopped
+      (gen/when-flag :not-zero
+                     (gen/move :music/sounding [:imm 0])
+                     (call silence-all))
+      (call count-effects)
+      [:jmp done]
+
+      [:label playing]
+      [:lda :music/wait]
+      (gen/when-flag :not-zero (call start-song))
       [:label again]
       (call play-frame)
       [:lda :music/on] [:beq done]                   ; that was the end
       [:dec :music/behind]
       [:bne again]
       [:label done]])))
+
+(defn play-effect
+  "Start a sound effect (see cartridj.sound/registers) in a game with a song in parts,
+  whether or not one's playing. It borrows its channel from the music until it's over, or
+  until another effect on the same channel cuts it off. Uses A."
+  [{:keys [channel] :as effect}]
+  [(sound/play effect)
+   [:lda [:imm (sound/frames effect)]]
+   [:sta [:+ :music-note/lent (.indexOf parts channel)]]])

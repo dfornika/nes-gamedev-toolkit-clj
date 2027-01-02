@@ -6,7 +6,9 @@
             [cartridj.harness :as harness]
             [cartridj.music :as music]
             [cartridj.music-model :as model]
-            [cartridj.runtime :as rt]))
+            [cartridj.runtime :as rt]
+            [cartridj.sound :as sound]
+            [nes.machine :as machine]))
 
 (def song
   {:tempo 150
@@ -92,6 +94,89 @@
       (is (zero? (harness/peek-at m :music/on)))
       (is (every? #(nil? (model/differences (zipmap model/parts (repeat {:level :silent :started? false})) %))
                   (repeatedly 20 #(model/listen! m)))))))
+
+(def ^:private effects
+  {:pulse1 {:channel :pulse1 :hz 220 :decay 2 :sweep {:period 2 :shift 3 :up? true}}
+   :pulse2 {:channel :pulse2 :hz 110 :duty 1 :volume 7 :length 2}
+   :noise  {:channel :noise :pitch 13 :decay 8}})
+
+(defn- with-effect
+  "A game with `songs` where A plays `effect`, about to play the first frame of :it if `play?`."
+  [effect songs play?]
+  (rt/program {:name "effects.nes" :tiles [chr/blank] :palettes (vec (repeat 32 0x0F)) :songs songs
+               :initial :on
+               :states [[:on {:enter [(when play? (rt/play-song :it))]
+                              :update [(rt/when-pressed :a (music/play-effect effect))
+                                       (rt/when-pressed :start (rt/play-song :it))
+                                       (rt/when-pressed :b (rt/stop-music))]}]]}))
+
+(defn- registers-of [{:keys [^js mem]} channel]
+  (let [at ({:pulse1 0x4000 :pulse2 0x4004 :noise 0x400C} channel)] (mapv #(aget mem (+ at %)) (range 4))))
+
+(defn- during
+  "Check the frames of an effect that's just been played: it's let alone, and the other
+  channels play on. Returns the frame after the last of them, when the music's back."
+  [m {:keys [channel] :as effect} expected from]
+  (let [n (sound/frames effect)]
+    (doseq [f (range from (+ from (dec n)))]
+      (let [heard (model/listen! m)]
+        (when-not (= (sound/registers effect) (registers-of m channel))
+          (is (= (sound/registers effect) (registers-of m channel)) (str channel " frame " f)))
+        (when-let [d (seq (remove #(= channel (first %)) (model/differences (nth expected f) heard)))]
+          (is (nil? d) (str "the others, frame " f)))))
+    (+ from (dec n))))
+
+(deftest effects-borrow-a-channel
+  (let [expected (vec (take 400 (model/frames song)))]
+    (doseq [[channel effect] effects
+            :let [built (with-effect effect {:it song} true)]
+            at [0 1 5 13 26 41 54 83 120]]
+      (let [m (doto (harness/boot! (harness/console built)) (harness/frame!))]
+        (is (nil? (wrong m expected at)))
+        (harness/hold! m :a)
+        (is (every? #(= channel (first %)) (model/differences (nth expected at) (model/listen! m))))
+        (is (= (sound/registers effect) (registers-of m channel)) "it's started at once")
+        (harness/hold! m)
+        (let [back (during m effect expected (inc at))
+              heard (model/listen! m)]
+          (is (:started? (heard channel)) "the channel's started again for the music")
+          (is (nil? (model/differences (assoc-in (nth expected back) [channel :started?] true) heard))
+              (str channel " after an effect at " at ": the note's as far along as it would have been"))
+          (is (nil? (wrong m (drop (inc back) expected) 60)) "and on as if nothing happened, for more than a pattern"))))))
+
+(deftest effects-without-a-song
+  (let [effect (:pulse1 effects)
+        m (harness/boot! (harness/console (with-effect effect {:it song} false)))]
+    (harness/frames! m 3)
+    (harness/press! m :a)
+    (harness/frames! m 100)
+    (is (= (sound/registers effect) (registers-of m :pulse1)) "nobody touches it")
+    (harness/press! m :start)
+    (is (= 0x30 (bit-and 0x30 (first (registers-of m :pulse1)))) "its time's long up: the song has the channel")
+    (testing "stopping or starting the song doesn't cut it off"
+      (doseq [button [:b :start]]
+        (harness/frames! m 50)
+        (harness/press! m :a)
+        (harness/press! m button)
+        (harness/frames! m 3)
+        (is (= (sound/registers effect) (registers-of m :pulse1)))))))
+
+(deftest effects-last-as-long-as-we-think
+  ;; on a whole console, with its sound chip: when does each go quiet?
+  (doseq [effect (concat (vals effects)
+                         [{:channel :pulse1 :hz 587 :volume 3 :length 5} {:channel :pulse2 :hz 440 :decay 0}
+                          {:channel :pulse1 :hz 440 :volume 9} {:channel :noise :pitch 3 :decay 15}
+                          {:channel :pulse1 :hz 440 :decay 15 :length 8}])]
+    (let [m (machine/create (js/Uint8Array.from (clj->js (:rom (with-effect effect {:it song} false)))))
+          low (atom 9) high (atom -9), n (sound/frames effect)
+          moved (fn [] (reset! low 9) (reset! high -9) (machine/frame! m) (> (- @high @low) 1e-6))]
+      (machine/set-sink! m (fn [l _] (swap! low min l) (swap! high max l)))
+      (dotimes [_ 8] (machine/frame! m))
+      (machine/button! m 1 :a true)
+      (let [heard (vec (repeatedly (+ n 12) moved))
+            start (.indexOf heard true), end (.lastIndexOf (to-array heard) true)
+            lasted (inc (- end start))]
+        (is (<= (- n 2) lasted (inc n)) (str (pr-str effect) " lasts " lasted " pictures; we say " n))))))
 
 (deftest plain-lists-sound-the-same
   (let [tune [[:c3 10] [:rest 3] [:e3 255] [:g3 1] [:g3 2] [:rest 40]]
